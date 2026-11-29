@@ -1,6 +1,6 @@
 # Jira · Confluence 연결 안내
 
-- **대상:** 이 저장소에서 일하면서 Jira로 할 일을, Confluence로 계획·결정을 관리하는 팀원
+- **상태:** 팀 기간(~2026-11-29)의 Jira `KAN`·Confluence 연결 방식이다. 프로젝트 종료 뒤 할 일은 GitHub 이슈로 관리하며 Jira 키는 쓰지 않아도 된다. 다시 Jira를 쓰게 되면 이 문서를 따른다.
 - **갱신:** 2026-10-30 (§4 문서 공간 대폭 수정 전 알림 규칙 추가 — 2026-10-30 협업 방안). 2026-10-29 (§4 문서 기록의 Jira 코멘트 연결 규칙 추가)
 - **규칙 원본:** 이 문서는 팀 관례 안내다. 브랜치·커밋·시험 규칙의 원본은 루트 `AGENTS.md`, ADR이다. Jira 키는 저장소 규칙이 아니므로 키가 없다고 push·머지를 막지 않는다.
 
@@ -73,5 +73,4 @@ python tools/jira_refs.py report --range origin/main..HEAD --format json   # 다
 ## 6. 처음 설정 체크리스트
 
 - [ ] Jira 관리자: GitHub for Jira 앱 설치, `rosy-platform` 연결, 백필 확인
-- [ ] 팀원: 첫 브랜치를 `feat/kan-<번호>-<주제>`로 만들고 `python tools/jira_refs.py check` 확인
 - [ ] PM: 스프린트 리뷰 페이지에 `report` 표 붙이는 순서를 리뷰 안건에 넣음
