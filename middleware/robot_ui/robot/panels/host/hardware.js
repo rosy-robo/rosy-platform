@@ -1,5 +1,4 @@
-// D-359 §5.3 — 끌 때 이유를 같이 준다. 켜거나 짧은 요청 중 잠금이면 이유를 지운다.
-function setOff(control, off, reason = "") { control.disabled = Boolean(off); if (off && reason) control.setAttribute("reason", reason); else control.removeAttribute("reason"); }
+import { setOff } from "/common/cause-line.js";
 // D-204 device surface: CORE owns the board probe and short hardware test.
 
 const REFRESH_MS = 10_000;

@@ -1,8 +1,7 @@
 import { actionIcon, confirmIrreversible } from "/common/ui.js";
 import { NETWORK_MODE_LABEL, enumLabel, EVIDENCE_LABEL } from "/common/core_ui_logic.js";
 
-// D-359 §5.3 — 끌 때 이유를 같이 준다. 켜거나 짧은 요청 중 잠금이면 이유를 지운다.
-function setOff(control, off, reason = "") { control.disabled = Boolean(off); if (off && reason) control.setAttribute("reason", reason); else control.removeAttribute("reason"); }
+import { setOff } from "/common/cause-line.js";
 // Read-only host-agent views. An unreachable agent remains visibly unavailable.
 function el(tag, cls, text) {
   const node = document.createElement(tag); if (tag === "ui-status") node.setAttribute("state", "ready");

@@ -2,8 +2,7 @@ import { HeadlessState } from "/common/core_ui_logic.js";
 import { poseUnavailableReason } from "./pose-evidence.js";
 import { createNode } from "/assets/dom.js";
 import { createFormErrors } from "/common/form-controls.js";
-// D-359 §5.3 — 끌 때 이유를 같이 준다. 켜거나 짧은 요청 중 잠금이면 이유를 지운다.
-function setOff(control, off, reason = "") { control.disabled = Boolean(off); if (off && reason) control.setAttribute("reason", reason); else control.removeAttribute("reason"); }
+import { setOff } from "/common/cause-line.js";
 export function mount(el, ctx) {
   const head = createNode("ui-head", "", "웨이포인트 준비");
   const help = createNode("p", "", "현재 위치를 웨이포인트로 저장합니다. 위치 정보가 들어오면 저장할 수 있습니다.");
