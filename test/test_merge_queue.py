@@ -51,7 +51,7 @@ def test_list_prints_queue_fields_and_body_session_line(monkeypatch, capsys):
                   "3 AWAITING_CHECKS PR #43 fix: no body", "session=unknown"):
         assert piece in out
     graphql = calls[-1]
-    assert "mergeQueue" in graphql[3] and "owner=livsbittt" in " ".join(graphql)
+    assert "mergeQueue" in graphql[3] and "owner=rosy-robo" in " ".join(graphql)
 
 
 def test_list_prints_empty_queue(monkeypatch, capsys):

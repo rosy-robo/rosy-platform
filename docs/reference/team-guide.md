@@ -26,7 +26,7 @@ flowchart TD
 
 ### 1.2 org 초대 수락
 
-메일의 초대 링크, 또는 https://github.com/orgs/livsbittt/invitation 에서 **Join**.
+메일의 초대 링크, 또는 https://github.com/orgs/rosy-robo/invitation 에서 **Join**.
 수락 후 `rosy-platform`의 주제 브랜치에 push할 권한을 확인한다. 권한이 없으면 리드에게 팀 소속과 **write** 권한을 확인받는다. `main`은 PR로 반영한다.
 
 ### 1.3 클론과 작성자 설정

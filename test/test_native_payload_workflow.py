@@ -181,7 +181,7 @@ def test_the_job_runs_in_the_builder_image_pinned_by_digest():
     default = workflow.get("on", workflow.get(True))["workflow_dispatch"]["inputs"]["builder_image"]["default"]
     assert job["container"]["image"] == "${{ needs.guard.outputs.builder_image }}"
     assert job["container"]["credentials"]["password"] == "${{ github.token }}"
-    assert default.startswith("ghcr.io/livsbittt/rosy-payload-builder@sha256:")
+    assert default.startswith("ghcr.io/rosy-robo/rosy-payload-builder@sha256:")
     text = _run_text()
     assert "rosy-payload-builder@sha256:[0-9a-f]{64}$" in text  # a tag or another image stops the job
     assert text.index('[[ "$BUILDER_IMAGE" =~') < text.index("build-native-payload.sh")
