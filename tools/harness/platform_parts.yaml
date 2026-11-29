@@ -54,14 +54,13 @@ concerns: [learning, decision, control, safety, contracts, other]
 # Capability view (2026-10-27): every root also carries one `capability:`, the
 # Jira role Epic that reviews it. It does not change part, concern or import
 # rules; folders stay where D-427 put them. `platform` is shared code with no
-# role owner (reviewed by the `*` CODEOWNERS default). Owners are GitHub logins;
-# docs/reference/team-guide.md Â§5.1 maps them to people.
+# role owner (reviewed by the `*` CODEOWNERS default). Owners are GitHub logins.
 # Checked against .github/CODEOWNERS by test/architecture/test_capability_owners.py.
 capabilities:
   fleet: {epic: KAN-19, owners: [livsbittt]}
-  pinky: {epic: KAN-20, owners: [WINNAKEN]}
-  omx: {epic: KAN-21, owners: [ddaokki, livsbittt]}
-  vision_ai: {epic: KAN-22, owners: [now2466]}
+  pinky: {epic: KAN-20, owners: [livsbittt]}
+  omx: {epic: KAN-21, owners: [livsbittt]}
+  vision_ai: {epic: KAN-22, owners: [livsbittt]}
   platform: {epic: null, owners: []}
 
 # App view (2026-11-18 release split, step 1): every root also carries one
@@ -212,7 +211,6 @@ roots:
     concern: contracts
     capability: platform
     app: core
-    reviewers: [ddaokki, livsbittt]
 
   - path: contracts/motion
     part: contracts
@@ -222,7 +220,6 @@ roots:
     concern: contracts
     capability: platform
     app: core
-    reviewers: [WINNAKEN]
     note: >-
       D-442(a) ROS-free Motion Intent and DeviceControlPort shapes. The Pinky B
       writer binding consumes GuardedMotion carrying BaseTwist; full producer admission and the
@@ -238,7 +235,6 @@ roots:
     concern: control
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
   - path: middleware/drive/behaviors
     layout_target: middleware/drive/behaviors
     part: middleware
@@ -247,7 +243,6 @@ roots:
     concern: control
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
     import_prefix: [core_features.line_follow, core_features.docking, core_features.navigation, core_features.localization, core_features.swarm, core_features.road_behaviour, core_features.traffic_policy]
     source_packages:
       line_follow: core_features.line_follow
@@ -266,7 +261,6 @@ roots:
     concern: control
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
     import_prefix: [control.control_node, control.goal_node, control.wander_node, control.safety_node]
     source_packages: {"": control}
     note: D-649 legacy ROS adapters installed by control; final legacy writer stays excluded.
@@ -284,7 +278,6 @@ roots:
     concern: control
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
   - path: middleware/core/services/core_features/safety_gate
     layout_target: middleware/core/services/core_features/safety_gate
     part: middleware
@@ -296,7 +289,6 @@ roots:
     concern: safety
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
   - path: middleware/core/services/core_features/action_rules
     layout_target: middleware/core/services/core_features/action_rules
     part: middleware
@@ -310,7 +302,6 @@ roots:
     concern: decision
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
   - path: middleware/core/events
     part: middleware
     d427_target: middleware/core/events
@@ -320,7 +311,6 @@ roots:
     concern: control
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
   - path: middleware/core/api
     layout_target: middleware/core/api  # D-626 current layout; d427_target is the ownership ID
     part: middleware
@@ -332,7 +322,6 @@ roots:
     concern: control
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
   - path: middleware/drive/planning/nav2
     layout_target: middleware/drive/planning/nav2
     part: middleware
@@ -343,7 +332,6 @@ roots:
     concern: control
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
   - path: middleware/drive/planning/nav2/native_map
     layout_target: middleware/drive/planning/nav2/native_map
     part: middleware
@@ -352,7 +340,6 @@ roots:
     concern: safety
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
     note: D-783 guarded native map producers, canonical identity, SDK/build and plugin boundary.
   - path: middleware/perception
     part: middleware
@@ -386,7 +373,6 @@ roots:
     concern: control
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
     note: D-630 Drive algorithms; installed by the existing control distribution.
   - path: middleware/drive/motion_limits
     layout_target: middleware/drive/motion_limits
@@ -400,7 +386,6 @@ roots:
     concern: safety
     capability: platform
     app: pinky
-    reviewers: [WINNAKEN]
     note: D-630 policy/clearance and existing sensor-only adapter; no new final writer.
   - path: middleware/drivers/imu_bno055
     part: middleware
@@ -515,7 +500,6 @@ roots:
     concern: control
     capability: platform
     app: core
-    reviewers: [ddaokki, livsbittt]
     api: true
   - path: middleware/skills/manipulation
     part: middleware
@@ -551,7 +535,6 @@ roots:
     concern: control
     capability: platform
     app: omx-cell
-    reviewers: [ddaokki, livsbittt]
   - path: operations/site_execution/src/rosy/execution/api
     layout_target: operations/site_execution/src/rosy/execution/api
     part: operations
@@ -1105,7 +1088,6 @@ roots:
     concern: other
     capability: platform
     app: core
-    reviewers: [WINNAKEN]
 
   # --- top-level non-part roots ----------------------------------------------
   - path: profiles
@@ -1154,7 +1136,6 @@ roots:
     concern: other
     capability: platform
     app: repo
-    reviewers: [ddaokki, livsbittt]
   - path: tools/capture
     part: tools
     d427_target: tools/capture

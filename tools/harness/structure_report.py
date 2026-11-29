@@ -44,7 +44,7 @@ PENDING = {
     "operations/fleet/fleet/server/traffic_reservations.py": "D-517: move or retire at the M4 re-judge",
     "operations/fleet/fleet/server/segment_store.py": "D-517: move or retire at the M4 re-judge",
 }
-#: path prefix -> Jira Epic (team-guide 5.1); first match wins, no match = Epic undecided.
+#: path prefix -> Jira Epic ; first match wins, no match = Epic undecided.
 EPICS = (
     ("middleware/devices/omx", "KAN-21"), ("integrations/robots/omx", "KAN-21"),
     ("learning/curation/omx", "KAN-21"), ("learning/training/omx", "KAN-21"),
@@ -152,7 +152,7 @@ def issue(data: dict) -> str:
     out = ["### 문제와 원하는 결과", "",
            f"크기 단위 한도({size_limits.UNIT_LIMIT:,}줄)를 넘은 단위가 {len(data['units_over_limit'])}개입니다. "
            "아래는 `python tools/harness/structure_report.py`의 측정이며 `size_ratchet.txt`와 같은 counter입니다.",
-           "", table, "", "### 담당자와 수정 경로", "", "담당: 미정(리드 배정, team-guide 5.1)", ""]
+           "", table, "", "### 담당자와 수정 경로", "", "담당: 미정(리드 배정)", ""]
     for p in picks:
         out.append(f"- `{p['unit']}` / `{p['group']}` {p['lines']}줄, Epic {p['epic'] or '미정'}: "
                    + ", ".join(f"`{f}`" for f in p["files"]))
