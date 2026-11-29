@@ -42,7 +42,7 @@ flowchart LR
 Atlassian의 **GitHub for Jira** 앱을 연결하면 키가 들어간 브랜치·커밋·PR·빌드가 Jira 이슈 화면의 개발 패널에 자동으로 나타난다. 저장소에는 설정 파일이 필요 없다.
 
 1. Jira 사이트 관리자가 Jira **앱 → Atlassian Marketplace**에서 *GitHub for Jira*를 설치한다.
-2. 앱 설정에서 GitHub 조직 `robotics-team-1213`을 연결하고, 저장소 접근을 `rosy-platform`으로 제한한다. GitHub 조직 소유자의 승인이 필요하다.
+2. 앱 설정에서 GitHub 조직 `rosy-robo`를 연결하고, 저장소 접근을 `rosy-platform`으로 제한한다. GitHub 조직 소유자의 승인이 필요하다.
 3. 연결 뒤 기존 기록을 가져오는 백필이 끝나면, 키가 있는 PR 하나를 열어 이슈 화면에 나타나는지 확인한다.
 
 **스마트 커밋은 쓰지 않는다.** 앱의 스마트 커밋(`KAN-27 #comment …`로 Jira 댓글·상태 전환)은 커밋 작성자 이메일이 Jira 계정 이메일과 같아야 동작한다. 이 저장소는 공개라 커밋 이메일은 GitHub noreply 주소나 공개해도 되는 등록 주소를 쓴다([팀 가이드](team-guide.md) §1.3). 그 때문에 개인 Jira 이메일로 맞추지 않는다. 앱의 기본 연결(키가 들어간 브랜치·커밋·PR 표시)은 이메일과 상관없이 동작한다. §4의 문서 기록용 코멘트는 Atlassian 연결 도구로 갱신하며, 그 밖의 Jira 댓글이나 상태 변경은 사람이 Jira에서 한다.
