@@ -933,6 +933,19 @@ def test_union_of_a_status_edit_and_an_append_leaves_a_duplicate_row_that_lint_r
     assert "D-1: duplicate index row" in harness.validate_adr_log(adr, {})
 
 
+def test_proposed_adrs_lapse_after_30_days_into_one_summary_warning(tmp_path):
+    from datetime import date
+    (tmp_path / "D-1-old.md").write_text("## D-1 a\n\n**Status:** Proposed (2026-09-01)\n", encoding="utf-8")
+    (tmp_path / "D-2-young.md").write_text("## D-2 b\n\n**Status:** Proposed (2026-11-20)\n", encoding="utf-8")
+    (tmp_path / "D-3-done.md").write_text("## D-3 c\n\n**Status:** Accepted (2026-09-01)\n", encoding="utf-8")
+    (tmp_path / "D-4-nodate.md").write_text("## D-4 d\n\n**Status:** Proposed\n", encoding="utf-8")
+    lapsed = harness.lapsed_proposed(tmp_path, date(2026, 11, 30))
+    assert lapsed == ["D-1"]
+    [line] = harness.lapse_warning(lapsed)
+    assert "1 Proposed" in line and "D-1093" in line
+    assert harness.lapse_warning([]) == []
+
+
 def test_adr_reserve_claims_above_every_source_and_skips_taken_refs(tmp_path, monkeypatch, capsys):
     repo = _repo(tmp_path / "r")
     (repo / "docs" / "adr").mkdir(parents=True)
