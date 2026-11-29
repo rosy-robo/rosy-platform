@@ -255,6 +255,30 @@ def _domain_stylesheets(html: str) -> list[str]:
     return hrefs
 
 
+_LEGACY_CUTOVER_ASSETS = frozenset({
+    cutover_ds_links.TOKENS_CSS,
+    *cutover_ds_links.LEGACY_UI_CSS,
+    "ui.js",
+})
+_LEGACY_ASSET_REF_RE = re.compile(
+    r"""<(?:link|script)\b[^>]*\b(?:href|src)=(["'])[^"']*common/("""
+    + "|".join(re.escape(name) for name in sorted(_LEGACY_CUTOVER_ASSETS))
+    + r""")(?:\?[^"']*)?\1""",
+    re.I,
+)
+
+
+def _common_link_and_script_assets(html: str) -> tuple[set[str], set[str]]:
+    stripped = re.sub(r"<!--.*?-->", "", html, flags=re.S)
+    links = {
+        m.group("asset")
+        for m in cutover_ds_links._LINK_RE.finditer(stripped)
+        if cutover_ds_links._REL_STYLESHEET_RE.search(m.group(0))
+    }
+    scripts = {m.group("asset") for m in cutover_ds_links._SCRIPT_RE.finditer(stripped)}
+    return links, scripts
+
+
 def test_cutover_dry_run_on_all_tracked_product_html_preserves_all_link_gates():
     pages = _tracked_product_token_pages()
     assert len(pages) >= 40, f"expected >= 40 tracked product HTML pages linking tokens.css, got {len(pages)}"
@@ -265,10 +289,28 @@ def test_cutover_dry_run_on_all_tracked_product_html_preserves_all_link_gates():
 
         assert cutover_ds_links.cutover_html(transformed) == transformed, f"{rel}: cutover not idempotent"
 
+        trans_stripped = re.sub(r"<!--.*?-->", "", transformed, flags=re.S)
+        remnants = [asset for _, asset in _LEGACY_ASSET_REF_RE.findall(trans_stripped)]
+        assert not remnants, f"{rel}: legacy DS links remained after cutover: {remnants}"
+
+        orig_links, orig_scripts = _common_link_and_script_assets(original)
+        trans_links, trans_scripts = _common_link_and_script_assets(transformed)
+        assert cutover_ds_links.ROSY_TOKENS_CSS in trans_links, (
+            f"{rel}: {cutover_ds_links.ROSY_TOKENS_CSS} missing after cutover"
+        )
+        if orig_links & cutover_ds_links.LEGACY_UI_CSS:
+            assert cutover_ds_links.ROSY_UI_CSS in trans_links, (
+                f"{rel}: {cutover_ds_links.ROSY_UI_CSS} missing after cutover"
+            )
+        if "ui.js" in orig_scripts:
+            assert cutover_ds_links.ROSY_UI_JS in trans_scripts, (
+                f"{rel}: {cutover_ds_links.ROSY_UI_JS} missing after cutover"
+            )
+
         if not re.search(r"\bdata-theme-pin\b", original, re.I):
             assert registry._THEME_JS.search(transformed), f"{rel}: _THEME_JS failed after cutover"
 
-        if "/common/ui.js" in original or "./common/ui.js" in original:
+        if "ui.js" in orig_scripts:
             assert test_shared_controls.loads_shared_ui(page, transformed), (
                 f"{rel}: loads_shared_ui failed after cutover"
             )
