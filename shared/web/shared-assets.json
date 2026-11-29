@@ -2,6 +2,9 @@
   "description": "Shared web_common assets every server may expose under /common/. The only allowlist: servers read this file instead of keeping their own list, and never scan the folder (the list is the path-traversal defence).",
   "shared_assets": {
     "tokens.css": "text/css",
+    "rosy-ds/rosy-tokens.css": "text/css",
+    "rosy-ds/rosy-ui.css": "text/css",
+    "rosy-ds/rosy-ui.js": "text/javascript",
     "components.css": "text/css",
     "stage-strip.css": "text/css",
     "readout-strip.css": "text/css",

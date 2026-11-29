@@ -105,7 +105,7 @@ def test_stage_strip_uses_role_tokens_and_no_motion():
     assert "counter-increment: ui-stage" in css, "순번은 CSS counter가 나른다(JS 없음)"
     assert "counter(ui-stage)" in css, "표식이 순번을 보여 준다"
     assert "ui-stage" not in COMPONENTS.read_text(encoding="utf-8"), (
-        "단계 스트립은 자기 시트에 산다 — components.css는 D-766 한도(942줄)에서 동결됐다")
+        "단계 스트립은 자기 구역/시트에 산다 — 호환 이행 기간 동안 components.css와 분리 유지 (D-1091)")
 
 
 

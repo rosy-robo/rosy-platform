@@ -32,7 +32,7 @@ def test_every_manifest_asset_exists_as_a_plain_file():
     for name in ASSETS:
         # One level only: D-370 role icons, D-654 brand assets, C15 vendored three.js and robot meshes are listed by name.
         folder, _, base = name.rpartition("/")
-        assert folder in ("", "icons", "brand", "vendor", "meshes") and base and not base.startswith("."), name
+        assert folder in ("", "icons", "brand", "vendor", "meshes", "rosy-ds") and base and not base.startswith("."), name
         assert ".." not in name and "\\" not in name, name
         assert (WEB / name).is_file(), f"manifest names a missing file: {name}"
 

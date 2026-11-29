@@ -1,0 +1,49 @@
+version: 2.0.0
+adr: D-1091
+entrypoints:
+  tokens: rosy-ds/rosy-tokens.css
+  styles: rosy-ds/rosy-ui.css
+  script: rosy-ds/rosy-ui.js
+compatibility_shims:
+  - /common/tokens.css
+  - /common/ui.js
+  - /common/components.css
+  - /common/stage-strip.css
+  - /common/component-controls.css
+  - /common/app-shell.css
+  - /common/readout-strip.css
+  - /common/task-chooser.css
+limits:
+  css_bundle_ceiling_lines: 800
+  css_bundle_warn_lines: 760
+  python_ceiling_lines: 600
+  test_ceiling_lines: 1500
+  pr_max_files: 30
+  details_l1_max: 2
+  details_l2_per_l1_max: 3
+  details_page_max: 8
+  details_max_nesting: 0
+  preact_freeze_count: 9
+custom_elements:
+  - ui-button
+  - ui-field
+  - ui-tag
+  - ui-text
+  - ui-evidence
+  - ui-triage
+  - ui-grid
+  - ui-head
+  - ui-chip
+  - ui-shell
+  - ui-topbar
+  - ui-brand
+  - ui-section
+  - ui-empty
+  - ui-actions
+  - ui-status
+logical_test_suites:
+  - 1_tokens_and_parity
+  - 2_components_and_gallery
+  - 3_shell_ia_and_density
+  - 4_safety_a11y_and_csp
+  - 5_cross_app_sync
