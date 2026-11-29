@@ -22,7 +22,7 @@ schema: rosy.host-services/1
 # other repository and more than three tags of one, so test and rollback builds do not pile up on a host again.
 images:
   model: [ros, rosy-omx-g2, rosy-omx-pilot, rosy-omx-probe, rosy-omx-workstation]
-  site: [harborlogi, ghcr.io/robotics-team-1213/harborlogi, nginx, rosy-site-account, rosy-site-fleet, rosy-site-postgres, rosy-site-proxy, rosy-site-vision]  # account: D-962 independent service; Harbor moved from model PC to fleet-r (ADR 0021 / D-994)
+  site: [harborlogi, ghcr.io/livsbittt/harborlogi, nginx, rosy-site-account, rosy-site-fleet, rosy-site-postgres, rosy-site-proxy, rosy-site-vision]  # account: D-962 independent service; Harbor moved from model PC to fleet-r (ADR 0021 / D-994)
   # arm-cell (role cell): runs the cell fleet/vision/proxy images; postgres stays until the R fallback cleanup
   omx: [rosy-site-fleet, rosy-site-postgres, rosy-site-proxy, rosy-site-vision]
 roles:

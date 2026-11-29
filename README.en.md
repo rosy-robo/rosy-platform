@@ -2,7 +2,7 @@
 
 한국어: [README.md](README.md)
 
-[![ci](https://github.com/robotics-team-1213/rosy-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/robotics-team-1213/rosy-platform/actions/workflows/ci.yml)
+[![ci](https://github.com/livsbittt/rosy-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/livsbittt/rosy-platform/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![ROS 2](https://img.shields.io/badge/ROS%202-Jazzy-22314E)
 ![Python](https://img.shields.io/badge/python-3.12-3776AB)
@@ -20,7 +20,7 @@ The goal is a general execution platform where business apps assign tasks to rob
 | New team member | [Handoff](docs/reference/handoff.md): what we build and how far we got → [Team guide](docs/reference/team-guide.md): from accepting the invite to your first PR |
 | Person · agent on the lab shared checkout | [Working on shared git](docs/reference/shared-checkout.md): work location and stop conditions |
 | PR author · reviewer · publisher | [Working with git](docs/reference/git-workflow.md): branch · commit · PR · push rules · [PR pipeline](docs/reference/pr-pipeline.md) · [Contributing](.github/CONTRIBUTING.md) |
-| Concurrent work · shift owner | [Task split and handoff](docs/reference/team-guide.md#36-동시-작업과-인수인계) · [Task · bug issue forms](https://github.com/robotics-team-1213/rosy-platform/issues/new/choose) |
+| Concurrent work · shift owner | [Task split and handoff](docs/reference/team-guide.md#36-동시-작업과-인수인계) · [Task · bug issue forms](https://github.com/livsbittt/rosy-platform/issues/new/choose) |
 | Build · sim · test · deploy | [Developer guide](docs/reference/developer-guide.md) |
 | Product app developer | [Applications](applications/README.md): where to develop per product · [Fleet app](applications/fleet/README.md): screens and app entry points |
 | Current implementation · verification status | [STATUS.md](STATUS.md): gates per module |

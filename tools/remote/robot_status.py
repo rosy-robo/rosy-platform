@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lab_hosts  # noqa: E402
 from core_common.protocol.discovery_txt import parse_txt_pairs  # noqa: E402
 
-REPO = "robotics-team-1213/rosy-platform"
+REPO = "livsbittt/rosy-platform"
 BROWSE = "timeout 8 avahi-browse -rpt _rosy._tcp"
 
 

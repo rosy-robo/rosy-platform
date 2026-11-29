@@ -12,7 +12,7 @@ import structure_jira  # noqa: E402
 PICK = {"unit": "fleet", "group": "operations/fleet/fleet/server/tracking*", "lines": 1271,
         "files": ["operations/fleet/fleet/server/tracking.py", "operations/fleet/fleet/server/tracking_routes.py"],
         "epic": "KAN-19"}
-URL = "https://github.com/robotics-team-1213/rosy-platform/issues/1"
+URL = "https://github.com/livsbittt/rosy-platform/issues/1"
 
 
 class FakeJira:

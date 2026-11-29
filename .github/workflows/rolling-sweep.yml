@@ -95,7 +95,7 @@ jobs:
     if: needs.plan-sweep.outputs.has_work == 'true'
     runs-on: ubuntu-26.04
     container:
-      image: ghcr.io/robotics-team-1213/rosy-ci@sha256:8d4c773c166b46ccdaad27a891cdf2aed429b6b42644b8b33696ca36da9b25af
+      image: ghcr.io/livsbittt/rosy-ci@sha256:8d4c773c166b46ccdaad27a891cdf2aed429b6b42644b8b33696ca36da9b25af
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}

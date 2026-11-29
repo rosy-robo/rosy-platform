@@ -33,7 +33,7 @@ Verified twice on 2026-09-26: releases 013 and 014 on a Pinky Pro running image 
    existing tags. Never reuse an id: an existing id is only re-checked, never overwritten.
    Reserve it before any manual, delta or branch release, with the same tag `robot_cd.py`
    uses (D-553 addendum 3); `Reference already exists` (HTTP 422) means the id is taken, take the next:
-   `gh api --method POST repos/robotics-team-1213/rosy-platform/git/refs -f ref=refs/tags/payload-reserved-<id> -f sha=$(git rev-parse origin/main)`
+   `gh api --method POST repos/livsbittt/rosy-platform/git/refs -f ref=refs/tags/payload-reserved-<id> -f sha=$(git rev-parse origin/main)`
    ```bash
    gh workflow run build-native-payload.yml --ref main -f release_id=<id>
    # The run is titled "Pinky payload <id>"; take its id instead of reading the list by eye.
@@ -222,7 +222,7 @@ published here.
   (rosy-pinky-9dfk, 2026.10.02-026) committed on 2026-10-02. To keep one robot off (bench
   work), write `false`:
   ```bash
-  rssh 'sudo -n install -d -m 0755 /var/lib/rosy/updates && echo "{\"enabled\": false, \"repo\": \"robotics-team-1213/rosy-platform\"}" | sudo -n tee /var/lib/rosy/updates/config.json'
+  rssh 'sudo -n install -d -m 0755 /var/lib/rosy/updates && echo "{\"enabled\": false, \"repo\": \"livsbittt/rosy-platform\"}" | sudo -n tee /var/lib/rosy/updates/config.json'
   ```
   For a test or drive, put a hold on the robot instead (`rosy-update-hold.ps1 -Robot <ip> -Hold ...`).
 
@@ -230,7 +230,7 @@ published here.
   ```powershell
   python tools/release/publish_payload_release.py --tarball <P>\<id>.tar.gz --canary <canary-ip> --robot <other-ip>
   ```
-  It creates GitHub Release `payload-<id>` on `robotics-team-1213/rosy-platform` (tag on the tarball's
+  It creates GitHub Release `payload-<id>` on `livsbittt/rosy-platform` (tag on the tarball's
   `source-revision.txt`) with the tarball, `rollout.json` and `rollout.json.sig`. The rollout
   names the canary by hostname (`ssh hostname`) and is signed with the release key, then
   verified before upload. An existing tag is refused; `--resume` re-attaches to it.

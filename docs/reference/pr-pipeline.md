@@ -101,11 +101,11 @@ Fleet와 명시된 계정 SSO 여정 외의 CORE 브라우저 시험은 기본 �
 | auto-merge·merge queue | auto-merge 켜짐(`pr_land`가 `gh pr merge --auto`로 건다, D-1055). ruleset `main-protection`의 merge queue는 `HEADGREEN`·MERGE·한 묶음 최대 4개·최소 대기 2분·검사 한도 90분(2026-11-21 확인). 필수 검사는 `merge_group`에도 보고해야 한다 |
 
 ```bash
-gh api repos/robotics-team-1213/rosy-platform
-gh api repos/robotics-team-1213/rosy-platform/rulesets
-gh api repos/robotics-team-1213/rosy-platform/rulesets/<ruleset-id>
+gh api repos/livsbittt/rosy-platform
+gh api repos/livsbittt/rosy-platform/rulesets
+gh api repos/livsbittt/rosy-platform/rulesets/<ruleset-id>
 ```
 
 일반 branch protection 조회의 404만으로 보호 규칙이 없다고 판단하지 않는다. ruleset 상세 규칙도 확인한다. 관문 code owner·에이전트 신원 분리, 훅 분리·공유 Log 개선은 D-762의 선행 조건에 따라 별도 적용한다. merge queue·auto-merge와 PR 경로 전환은 D-1055로 적용했다.
 
-비공개 [`rosy-ops`](https://github.com/robotics-team-1213/rosy-ops)는 해당 저장소의 `AGENTS.md`를 따른다. 게시 담당은 독립 검토한 head와 `config` 잡의 성공을 확인해 같은 SHA를 squash 병합한다. 이 확인은 팀의 수동 절차이며 서버의 승인 강제와 구분한다. 설정 CI는 배포·호스트 격리·기능 수용을 증명하지 않는다.
+비공개 [`rosy-ops`](https://github.com/livsbittt/rosy-ops)는 해당 저장소의 `AGENTS.md`를 따른다. 게시 담당은 독립 검토한 head와 `config` 잡의 성공을 확인해 같은 SHA를 squash 병합한다. 이 확인은 팀의 수동 절차이며 서버의 승인 강제와 구분한다. 설정 CI는 배포·호스트 격리·기능 수용을 증명하지 않는다.

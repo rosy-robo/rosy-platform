@@ -26,13 +26,13 @@ flowchart TD
 
 ### 1.2 org 초대 수락
 
-메일의 초대 링크, 또는 https://github.com/orgs/robotics-team-1213/invitation 에서 **Join**.
+메일의 초대 링크, 또는 https://github.com/orgs/livsbittt/invitation 에서 **Join**.
 수락 후 `rosy-platform`의 주제 브랜치에 push할 권한을 확인한다. 권한이 없으면 리드에게 팀 소속과 **write** 권한을 확인받는다. `main`은 PR로 반영한다.
 
 ### 1.3 클론과 작성자 설정
 
 ```bash
-git clone https://github.com/robotics-team-1213/rosy-platform.git
+git clone https://github.com/livsbittt/rosy-platform.git
 cd rosy-platform
 git config user.name  "<내 GitHub 아이디>"
 git config user.email "<내 GitHub 이메일>"
@@ -130,8 +130,8 @@ python tools/harness/rosy_harness.py lint
 
 | 무엇 | 어디 | 누가 보나 |
 |---|---|---|
-| 코드, ADR, SRS, API reference, 계획·검증 문서 | GitHub `robotics-team-1213/rosy-platform` | **전 세계 공개** |
-| 환경 설정, 내부 운영 절차, 고정 버전·배포·복구 기록 | [비공개 `rosy-ops`](https://github.com/robotics-team-1213/rosy-ops) | 저장소 접근 권한이 있는 팀원 |
+| 코드, ADR, SRS, API reference, 계획·검증 문서 | GitHub `livsbittt/rosy-platform` | **전 세계 공개** |
+| 환경 설정, 내부 운영 절차, 고정 버전·배포·복구 기록 | [비공개 `rosy-ops`](https://github.com/livsbittt/rosy-ops) | 저장소 접근 권한이 있는 팀원 |
 | 원본 영상·MCAP·운영 DB | 접근 제한 자료 저장소 | 자료별 허용 대상 |
 | 버그, 할 일, 진행 상황 | GitHub Issues, 저장소 문서. Projects는 접근 가능한 보드가 있을 때 연결 | 공개 |
 | 회의록, 일정 — **사람이 쓰는 것** | Notion 팀 페이지 (리드가 게스트로 초대) | 팀 |
@@ -182,7 +182,7 @@ git commit -m "feat(fleet): 한 줄 요약"
 git push -u origin feat/<짧은-주제>
 ```
 
-작업 전에 [작업 이슈 양식](https://github.com/robotics-team-1213/rosy-platform/issues/new/choose)으로 담당 경로와 완료 조건을 남긴다(§3.6). 미커밋 변경이 있으면 먼저 그 작업의 담당과 내용을 확인하고, 정리하려고 지우거나 stash하지 않는다.
+작업 전에 [작업 이슈 양식](https://github.com/livsbittt/rosy-platform/issues/new/choose)으로 담당 경로와 완료 조건을 남긴다(§3.6). 미커밋 변경이 있으면 먼저 그 작업의 담당과 내용을 확인하고, 정리하려고 지우거나 stash하지 않는다.
 
 시험 PC에 닿지 못하는 개인 클론은 3번의 결과를 보관하고, 생성 기록(`python tools/harness/rosy_harness.py generate`), 변경 diff의 공개 범위, 안전 경로의 독립 리뷰·trailer를 확인해 필요한 변경을 커밋한다. 에이전트 작업은 [PR 파이프라인](pr-pipeline.md)의 최종 SHA 독립 검토까지 마친 뒤 다음 push를 실행한다. 예외는 시험 PC에 닿지 못하는 개인 클론의 주제 브랜치 push에만 적용한다. lint·시험 실패에는 적용하지 않는다.
 
@@ -239,7 +239,7 @@ git push
 
 ### 3.6 동시 작업과 인수인계
 
-1. **시작 전에 이슈를 맡는다.** [작업 양식](https://github.com/robotics-team-1213/rosy-platform/issues/new/choose)에 담당 GitHub 아이디, 고칠 경로, 완료 조건, 선행 이슈·PR을 적는다. 할당 권한이 없으면 댓글로 담당 의사를 밝힌다. 같은 경로의 열린 이슈·PR과 실험실 워크트리 작업을 확인한다. 각 담당자는 GitHub에 아직 없는 실험실 작업도 요약해 겹침을 알린다.
+1. **시작 전에 이슈를 맡는다.** [작업 양식](https://github.com/livsbittt/rosy-platform/issues/new/choose)에 담당 GitHub 아이디, 고칠 경로, 완료 조건, 선행 이슈·PR을 적는다. 할당 권한이 없으면 댓글로 담당 의사를 밝힌다. 같은 경로의 열린 이슈·PR과 실험실 워크트리 작업을 확인한다. 각 담당자는 GitHub에 아직 없는 실험실 작업도 요약해 겹침을 알린다.
 2. **경로가 겹치면 순서를 정한다.** 서로 다른 모듈은 각 브랜치에서 진행한다. 같은 파일은 통합 담당자 한 명과 먼저 머지할 PR을 이슈에 적고, 후속 담당자는 그 변경을 받아 시작한다. API reference·ADR Log·공용 계약처럼 소비자가 많은 파일은 계약 변경과 소비자 변경의 순서도 적는다. 로컬 번호 선점은 다른 클론의 충돌을 막지 못한다(§3.4).
 3. **진행 상황은 이슈와 Draft PR에 남긴다.** 상태는 준비 / 진행 / 막힘 / 리뷰 / 완료 중 하나로 제목 아래나 댓글에 적는다. 막힘에는 이유와 풀리는 조건을 적고, Projects 보드가 있으면 같은 상태로 맞춘다. 보드가 없어도 이슈·PR만으로 진행할 수 있다.
 4. **중단·교대할 때 아래 기록을 남긴다.** 공개 범위만 넣고, 비공개 접속 값은 §2의 경로로 전달한다. 에이전트는 사용자가 외부 게시를 요청한 경우에만 GitHub 댓글·이슈·PR을 작성한다. 그렇지 않으면 커밋된 브랜치와 기록을 전달해 사람이 게시할 수 있게 한다.
@@ -324,4 +324,4 @@ KAN-23은 특정 경로의 담당이 아니다. Epic의 역할을 GitHub 경로 
 
 온보딩 명령이나 훅이 바뀌면 해당 PR에서 이 가이드도 고친다. 문서 표현과 기준 문서의 역할은 [D-777](../adr/D-777-concise-human-agent-documentation.md)을 따른다.
 
-이슈 양식은 [GitHub issue forms 문법](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms)을 따른다. 기본 브랜치 반영 뒤 [새 이슈 화면](https://github.com/robotics-team-1213/rosy-platform/issues/new/choose)에서 작업·버그 양식을 확인한다. Projects는 접근 가능한 보드가 있을 때 같은 상태로 연결하며, 보드가 없어도 Issues로 작업을 추적한다.
+이슈 양식은 [GitHub issue forms 문법](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms)을 따른다. 기본 브랜치 반영 뒤 [새 이슈 화면](https://github.com/livsbittt/rosy-platform/issues/new/choose)에서 작업·버그 양식을 확인한다. Projects는 접근 가능한 보드가 있을 때 같은 상태로 연결하며, 보드가 없어도 Issues로 작업을 추적한다.

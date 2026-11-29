@@ -29,7 +29,7 @@ def fake_run_gh(monkeypatch, data):
     def fake(repo, *args):
         calls.append(args)
         if args[:3] == ("repo", "view", "--json"):
-            return "robotics-team-1213/rosy-platform\n"  # real gh -q output ends with a newline
+            return "livsbittt/rosy-platform\n"  # real gh -q output ends with a newline
         if args[:2] == ("api", "graphql"):
             return json.dumps({"data": data(args)})
         raise AssertionError(args)
@@ -51,7 +51,7 @@ def test_list_prints_queue_fields_and_body_session_line(monkeypatch, capsys):
                   "3 AWAITING_CHECKS PR #43 fix: no body", "session=unknown"):
         assert piece in out
     graphql = calls[-1]
-    assert "mergeQueue" in graphql[3] and "owner=robotics-team-1213" in " ".join(graphql)
+    assert "mergeQueue" in graphql[3] and "owner=livsbittt" in " ".join(graphql)
 
 
 def test_list_prints_empty_queue(monkeypatch, capsys):
@@ -122,7 +122,7 @@ def test_list_adds_a_queued_pr_the_entries_list_missed(monkeypatch, capsys):
 def test_list_says_when_no_queue_is_visible(monkeypatch, capsys):
     fake_run_gh(monkeypatch, lambda args: {"repository": {"mergeQueue": None, "pullRequests": {"nodes": []}}})
     assert merge_queue.main(["list"], repo=ROOT) == 0
-    assert "robotics-team-1213/rosy-platform main: no merge queue visible" in capsys.readouterr().out
+    assert "livsbittt/rosy-platform main: no merge queue visible" in capsys.readouterr().out
 
 
 def test_default_repository_is_this_checkout_not_the_working_directory(monkeypatch, tmp_path):

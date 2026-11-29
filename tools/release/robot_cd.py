@@ -528,7 +528,7 @@ def load_config(path):
         if flag in config and type(config[flag]) is not bool:
             raise ValueError(f"{flag} must be an explicit boolean")
     if config.get("os_engineering") is True:
-        if config.get("repo") != "robotics-team-1213/rosy-platform":
+        if config.get("repo") != "livsbittt/rosy-platform":
             raise ValueError("OS engineering publisher is bound to the reviewed repository")
         for field in ("source_repository", "os_cms_private_key"):
             if not isinstance(config.get(field), str) or not Path(config[field]).is_absolute():

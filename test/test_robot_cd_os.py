@@ -53,7 +53,7 @@ class Coordinator:
     """One coordinator journal; no signing or network is used in these phases."""
     def __init__(self, tmp_path):
         self.config = {"repo_id": 7, "os_engineering": True}
-        self.repo = "robotics-team-1213/rosy-platform"
+        self.repo = "livsbittt/rosy-platform"
         self.folder = tmp_path
         self.state = {"deployed_sha": "b" * 40, "delivery_base_sha": "b" * 40}
         self.calls, self.checkpoints = [], []
@@ -175,7 +175,7 @@ def test_real_coordinator_routes_opted_in_os_without_robot_contact(tmp_path, mon
     from robot_cd import Coordinator as RealCoordinator, write_json
     write_json(tmp_path / "state.json", {"sha": SHA, "phase": "done", "deployed_sha": SHA, "delivery_base_sha": SHA,
                                          "os_published_sha": "b" * 40})
-    c = RealCoordinator(dict(repo="robotics-team-1213/rosy-platform", repo_id=7,
+    c = RealCoordinator(dict(repo="livsbittt/rosy-platform", repo_id=7,
         state_dir=tmp_path, os_engineering=True), gh=lambda *args: "")
     backend = Coordinator(tmp_path)
     api = backend.api
@@ -201,7 +201,7 @@ def test_os_publication_waits_for_its_own_reason(tmp_path, monkeypatch, state, p
     from robot_cd import Coordinator as RealCoordinator, write_json
     write_json(tmp_path / "state.json", {"sha": SHA, "deployed_sha": SHA, "delivery_base_sha": SHA,
                                          "os_published_sha": "b" * 40, **state})
-    c = RealCoordinator({"repo": "robotics-team-1213/rosy-platform", "repo_id": 7, "state_dir": tmp_path,
+    c = RealCoordinator({"repo": "livsbittt/rosy-platform", "repo_id": 7, "state_dir": tmp_path,
                          "os_engineering": True, **config}, gh=lambda *args: "")
     c.source_changes = lambda base, head: [{"filename": path} for path in paths]
     assert c.os_publication_due(SHA) is False
@@ -212,7 +212,7 @@ def test_an_unchanged_source_is_compared_once(tmp_path, monkeypatch):
     from robot_cd import Coordinator as RealCoordinator, write_json
     write_json(tmp_path / "state.json", {"sha": SHA, "phase": "done", "deployed_sha": SHA, "delivery_base_sha": SHA,
                                          "os_published_sha": "b" * 40})
-    c = RealCoordinator({"repo": "robotics-team-1213/rosy-platform", "repo_id": 7, "state_dir": tmp_path,
+    c = RealCoordinator({"repo": "livsbittt/rosy-platform", "repo_id": 7, "state_dir": tmp_path,
                          "os_engineering": True}, gh=lambda *args: "")
     calls = []
     c.source_changes = lambda base, head: calls.append(head) or [{"filename": "docs/a.md"}]

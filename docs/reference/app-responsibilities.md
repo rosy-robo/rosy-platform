@@ -59,7 +59,7 @@ Harbor는 항만 업무 위치·화물·지시·계획 버전·업무 장부·�
 | 상태·영상·학습 | Monitoring의 읽기, Media의 세션·미디어 관리, Learning의 자료·평가·승격 증거 | host 복구·업무 완료·장치 admission·최종 명령 |
 | 설치 호스트 | 서비스별 배포·DB·TLS·자격과 자원 예산 | 같은 PC라는 이유의 원장·계정·명령 권한 통합 |
 
-공통 서비스 소유·분류는 [카탈로그](common-services.md), 현재·목표 호스트는 [관제 배치표](../deployment/control-units.md#현장-배치표)가 정본이다. Harbor 내부 책임 결정과 구현·로그인 연동 상태는 [팀 저장소](https://github.com/robotics-team-1213/harborlogi)의 문서·PR을 따른다. 공통 Account 연동 원칙을 Harbor 로그인 설치·현장 수용 완료로 쓰지 않는다.
+공통 서비스 소유·분류는 [카탈로그](common-services.md), 현재·목표 호스트는 [관제 배치표](../deployment/control-units.md#현장-배치표)가 정본이다. Harbor 내부 책임 결정과 구현·로그인 연동 상태는 [팀 저장소](https://github.com/livsbittt/harborlogi)의 문서·PR을 따른다. 공통 Account 연동 원칙을 Harbor 로그인 설치·현장 수용 완료로 쓰지 않는다.
 
 ## 현재 이행 항목
 

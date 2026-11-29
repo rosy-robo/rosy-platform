@@ -37,7 +37,7 @@ flowchart LR
 
 | 무엇 | 어디 | 공개? |
 |---|---|---|
-| `main`, 주제 브랜치 | `origin` (`github.com/robotics-team-1213/rosy-platform`) | **전 세계 공개** |
+| `main`, 주제 브랜치 | `origin` (`github.com/livsbittt/rosy-platform`) | **전 세계 공개** |
 | 진행 중 작업 공간 | `.worktrees/` (gitignore) | 로컬 |
 | 보관 태그 `archive/*`, 미커밋 스냅샷 `refs/wip/*`, ADR 번호 선점 `refs/adr/D-*` | 실험실 clone에만 | **push 금지** |
 | 실제 주소·계정·채운 장치 설정 | gitignored `private/` (예: `private/lab-hosts.json`) | 금지 |
