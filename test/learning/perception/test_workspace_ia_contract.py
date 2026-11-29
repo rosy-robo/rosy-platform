@@ -165,13 +165,21 @@ def test_remaining_fleet_pages_cap_details_and_have_zero_nesting():
         assert scan.max_nesting == 0, f'{rel}: nested <details> depth {scan.max_nesting} > 0'
 
 
+_EXCLUDED_HTML_PARTS = frozenset({'test', 'vendor', 'node_modules'})
+
+
 def _tracked_product_html_surfaces():
     tracked = subprocess.check_output(
         ['git', '-C', str(ROOT), 'ls-files', '--', *PRODUCT_HTML_ROOTS],
         text=True,
         encoding='utf-8',
     ).splitlines()
-    return sorted(rel for rel in tracked if rel.endswith('.html') and rel not in TRACK2_CAPPED_PAGES)
+    return sorted(
+        rel for rel in tracked
+        if rel.endswith('.html')
+        and not (_EXCLUDED_HTML_PARTS & set(Path(rel).parts))
+        and rel not in TRACK2_CAPPED_PAGES
+    )
 
 
 def test_all_other_product_html_surfaces_cap_details_and_have_zero_nesting():
@@ -183,7 +191,8 @@ def test_all_other_product_html_surfaces_cap_details_and_have_zero_nesting():
             ['git', '-C', str(ROOT), 'ls-files', '--',
              'applications', 'deploy', 'learning', 'middleware', 'operations', 'shared'],
             text=True, encoding='utf-8',
-        ).splitlines() if rel.endswith('.html')
+        ).splitlines()
+        if rel.endswith('.html') and not (_EXCLUDED_HTML_PARTS & set(Path(rel).parts))
     }
     uncovered = sorted(all_product - set(surfaces) - fleet_checked - TRACK2_CAPPED_PAGES)
     assert not uncovered, f'uncovered tracked product HTML surfaces: {uncovered}'
