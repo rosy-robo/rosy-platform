@@ -81,3 +81,11 @@ def test_all_lcd_modules_import_rosy_lcd_tokens():
 def test_surfaces_yaml_points_robot_face_token_copy_to_rosy_lcd_tokens():
     rows = {row["id"]: row for row in registry.load()}
     assert rows["robot-face"]["token_copy"] == "middleware/robot_ui/face/emotion/rosy_lcd_tokens.py"
+
+
+def test_lcd_consumers_have_no_raw_rgb_literals():
+    import re
+    pat = re.compile(r"^[A-Z_]+\s*=\s*\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)", re.M)
+    for path in LCD_CONSUMERS:
+        hits = pat.findall(path.read_text(encoding="utf-8"))
+        assert not hits, f"{path.name} defines raw RGB constant(s) instead of importing rosy_lcd_tokens: {hits}"
