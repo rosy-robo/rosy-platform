@@ -5,7 +5,7 @@ python tools/harness/structure_jira.py PICKS_JSON GITHUB_ISSUE_URL
 PICKS_JSON is ``structure_report.py --picks-json`` output. For each pick it looks for a task this
 tool made for the same group: open, it only comments the new issue link; closed, it skips (a person
 already decided, e.g. "not one responsibility"); none, it creates a task under the pick's Epic (none: "[Epic 미정]" and "리드 배정 필요"),
-unassigned (team-guide 5.1: the lead assigns). Environment: JIRA_BASE_URL, JIRA_EMAIL,
+unassigned (the lead assigns). Environment: JIRA_BASE_URL, JIRA_EMAIL,
 JIRA_API_TOKEN (an Atlassian API token), JIRA_PROJECT (default KAN), JIRA_ISSUE_TYPE (default Task).
 Exit 0 when every pick was created or commented; 1 when any Jira call failed.
 """

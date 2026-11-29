@@ -17,10 +17,8 @@ ROSY Platform은 관측한 세계 상태, 현장 미션 조정, 로봇의 안전
 
 | 나는 | 여기부터 |
 |---|---|
-| 새 팀원 | [인수인계](docs/reference/handoff.md): 무엇을 만들고 어디까지 왔는가 → [팀 가이드](docs/reference/team-guide.md): 초대 수락부터 첫 PR까지 |
 | 실험실 공유 체크아웃의 사람·에이전트 | [같이 하는 깃](docs/reference/shared-checkout.md): 작업 위치와 중단 조건 |
 | PR 작성·검토·게시 담당 | [git으로 일하는 법](docs/reference/git-workflow.md): 브랜치·커밋·PR·push 규칙 · [PR 파이프라인](docs/reference/pr-pipeline.md) · [기여 안내](.github/CONTRIBUTING.md) |
-| 동시 작업·교대 담당 | [작업 분담과 인수인계](docs/reference/team-guide.md#36-동시-작업과-인수인계) · [작업·버그 이슈 양식](https://github.com/rosy-robo/rosy-platform/issues/new/choose) |
 | 빌드·시뮬·테스트·배포 담당 | [개발 가이드](docs/reference/developer-guide.md) |
 | 제품 앱 개발자 | [Applications](applications/README.md): 제품별 개발 위치 · [Fleet 앱](applications/fleet/README.md): 화면과 앱 진입점 |
 | 현재 구현·검증 상태 확인 | [STATUS.md](STATUS.md): 모듈별 게이트 |
@@ -83,7 +81,7 @@ flowchart TB
 | 배포 | [로봇 배포](docs/deployment/) · [현장 PC 배포](deploy/site/README.md) |
 | 보정 체계 | [보정 체계](docs/reference/calibration-system.md) — 코드 · 화면 · 절차 · 이력 |
 | 영상 기록 | [학습 데이터 영상](docs/reference/video-records-learning.md) · [실물·시뮬 시연 영상](docs/reference/video-records-demo.md) |
-| 협업 | [인수인계](docs/reference/handoff.md) · [git으로 일하는 법](docs/reference/git-workflow.md) · [보류 브랜치](docs/reference/held-branches.md) |
+| 협업 | [git으로 일하는 법](docs/reference/git-workflow.md) · [보류 브랜치](docs/reference/held-branches.md) |
 | 기록 | [해결 기록](docs/solutions/) · [docs 모듈 색인](docs/index.md) |
 
 문서끼리 다르면 **SRS · API reference · ADR**이 이긴다.

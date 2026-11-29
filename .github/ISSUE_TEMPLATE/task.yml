@@ -1,5 +1,5 @@
-name: 작업 제안과 담당 범위
-description: 기능·문서·개선 작업의 담당 경로와 완료 조건을 정합니다.
+name: 작업 제안
+description: 기능·문서·개선 작업의 수정 경로와 완료 조건을 정합니다.
 body:
   - type: markdown
     attributes:
@@ -22,10 +22,9 @@ body:
   - type: textarea
     id: ownership
     attributes:
-      label: 담당자와 수정 경로
-      description: 담당 GitHub 아이디, 수정할 경로, 함께 고치는 작업을 적어 주세요. 미정이면 미정이라고 적습니다.
+      label: 수정 경로
+      description: 수정할 경로와 함께 고치는 작업을 적어 주세요.
       placeholder: |
-        담당: @아이디
         수정 경로:
         겹치는 이슈 / 선행 PR: 없음
     validations:
