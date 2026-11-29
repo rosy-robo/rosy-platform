@@ -4,9 +4,10 @@ import { register } from "node:module";
 
 register("./resolve-console-assets.mjs", import.meta.url);
 
-const { canonicalArmId, normalizeWorkcellObservations, isArmAttentionOrLive } = await import(
+const { canonicalArmId, normalizeWorkcellObservations, isArmAttentionOrLive, createCellCockpitStage } = await import(
   "/console/assets/cell-cockpit-stage.js"
 );
+const { applyUnitScope } = await import("/console/assets/unit-scope.js");
 const { activeCellWorkRows } = await import(
   "/console/assets/cell-context-panel.js"
 );
@@ -133,7 +134,7 @@ test("isArmAttentionOrLive and activeCellWorkRows isolate active work and attent
 
 test("cell-cockpit-stage keeps previously-live camera visible during disconnect and avoids #seq re-render churn", async () => {
   const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../../../../applications/fleet/web/shared/cell-cockpit-stage.js", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../../../../applications/fleet/web/cell/cell-cockpit-stage.js", import.meta.url), "utf8");
   assert.match(src, /hasFrame/);
   assert.doesNotMatch(src, /onLoad=\$\(\(\) => \{ if \(standbyRef\.current\) standbyRef\.current\.hidden = true; \}\)/);
 });
@@ -203,4 +204,117 @@ test("cameraRoiEntries and renderOmxInspector attach pixel ROI overlays only on 
   } finally {
     globalThis.document = prevDoc;
   }
+});
+
+test("createCellCockpitStage renders cameras, arms, and live toggle in pure DOM without Preact", (t) => {
+  const prevDoc = globalThis.document;
+  const mkEl = (tag) => {
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      localName: String(tag).toLowerCase(),
+      nodeType: 1,
+      id: "",
+      className: "",
+      hidden: false,
+      tabIndex: 0,
+      children: [],
+      attributes: {},
+      dataset: {},
+      listeners: {},
+      parentNode: null,
+      classList: {
+        add: (...names) => {
+          const cur = new Set(el.className.split(/\s+/).filter(Boolean));
+          for (const n of names) cur.add(n);
+          el.className = [...cur].join(" ");
+        },
+        remove: (...names) => {
+          const drop = new Set(names);
+          el.className = el.className.split(/\s+/).filter((n) => n && !drop.has(n)).join(" ");
+        },
+        contains: (name) => el.className.split(/\s+/).includes(name),
+        toggle: (name, force) => {
+          const on = force === undefined ? !el.classList.contains(name) : Boolean(force);
+          if (on) el.classList.add(name); else el.classList.remove(name);
+          return on;
+        },
+      },
+      get childElementCount() { return el.children.length; },
+      get firstChild() { return el.children[0] || null; },
+      get firstElementChild() { return el.children[0] || null; },
+      _insert(child, before = null) {
+        const n = typeof child === "string" ? { nodeType: 3, textContent: child, parentNode: el } : child;
+        if (n.parentNode) n.parentNode.removeChild(n);
+        n.parentNode = el;
+        const idx = before ? el.children.indexOf(before) : -1;
+        if (idx >= 0) el.children.splice(idx, 0, n); else el.children.push(n);
+      },
+      append(...nodes) { for (const n of nodes) if (n != null) el._insert(n); },
+      insertBefore(n, before) { el._insert(n, before || null); return n; },
+      removeChild(n) { const i = el.children.indexOf(n); if (i >= 0) { el.children.splice(i, 1); n.parentNode = null; } return n; },
+      replaceChildren(...nodes) { el.children = []; el.append(...nodes); },
+      setAttribute(k, v) { el.attributes[k] = String(v); },
+      getAttribute(k) { return Object.hasOwn(el.attributes, k) ? el.attributes[k] : null; },
+      hasAttribute(k) { return Object.hasOwn(el.attributes, k); },
+      removeAttribute(k) { delete el.attributes[k]; },
+      toggleAttribute(k, force) { const on = force === undefined ? !el.hasAttribute(k) : Boolean(force); if (on) el.setAttribute(k, ""); else el.removeAttribute(k); return on; },
+      addEventListener(type, fn) { (el.listeners[type] ??= []).push(fn); },
+      querySelector(sel) { return sel.startsWith(".") ? findAll(el, (n) => n.classList?.contains?.(sel.slice(1)))[0] || null : null; },
+    };
+    return el;
+  };
+  const findAll = (root, pred, out = []) => {
+    if (!root || root.nodeType !== 1) return out;
+    if (pred(root)) out.push(root);
+    for (const c of root.children || []) findAll(c, pred, out);
+    return out;
+  };
+  const docEl = mkEl("html");
+  globalThis.document = {
+    documentElement: docEl,
+    hidden: false,
+    createElement: mkEl,
+    createElementNS: (_ns, tag) => mkEl(tag),
+    querySelector: () => null,
+  };
+  const disposes = [];
+  applyUnitScope({ role: "cell", drive: false, arms: true, children: false }, docEl);
+  t.after(() => {
+    for (const fn of disposes) fn?.();
+    applyUnitScope(null, docEl);
+    globalThis.document = prevDoc;
+  });
+
+  const obs = normalizeWorkcellObservations({
+    workcells: [{
+      arms: [{ arm_id: "arm_a", source_id: "arm_a_follower", label: "Arm A", fresh: true, positions: { joint1: 0.1 } }],
+      cameras: [{ source_id: "omx_overhead", role: "overhead", label: "셀 상단", fresh: true }],
+    }],
+  }, 5000);
+  let selectedArm = null;
+  const stage = createCellCockpitStage({
+    scope: {
+      onDispose: (fn) => { if (fn) disposes.push(fn); },
+      listen() {},
+      capture: () => ({ signal: undefined, check() {} }),
+    },
+    call: async () => ({}),
+    view: { workcellObs: obs, controlUnit: { unit_id: "CELL-AB" }, sitePointsCameras: { omx_overhead: {} } },
+    auth: { locked: false },
+    selection: { get: () => selectedArm, set: (id) => { selectedArm = id; }, subscribe: () => () => {} },
+    isOperator: () => true,
+  });
+  stage.render();
+  assert.equal(stage.element.hidden, false);
+  const camTile = findAll(stage.element, (n) => n.classList?.contains("cell-stage-cam"))[0];
+  assert.equal(camTile.dataset.cameraSource, "omx_overhead");
+  const armBtn = findAll(stage.element, (n) => n.classList?.contains("cell-stage-arm"))[0];
+  assert.equal(armBtn.dataset.armId, "arm_a");
+  armBtn.listeners.click[0]();
+  assert.equal(selectedArm, "arm_a");
+  const liveBtn = findAll(stage.element, (n) => n.tagName === "UI-BUTTON" && n.hasAttribute("aria-pressed") && !n.dataset.roiToggle)[0];
+  assert.equal(liveBtn.getAttribute("aria-pressed"), "true");
+  liveBtn.listeners.click[0]();
+  assert.equal(liveBtn.getAttribute("aria-pressed"), "false");
+  for (const fn of disposes.splice(0)) fn?.();
 });

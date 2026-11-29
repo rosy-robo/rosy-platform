@@ -1,7 +1,7 @@
 // The clear step of one open arm incident, shared by the alert drawer (queues.js rows) and the ARM-CELL context panel.
 // Clearing stays a named operator's action through the existing clear POST; the server keeps every check.
-import { html, useState } from "/common/vendor/htm-preact.esm.min.js";
-import { UiButton } from "/common/preact-ui.js";
+import { node, patchText } from "/common/control-dom.js";
+import { setOff } from "/common/cause-line.js";
 import { INCIDENT_CAUSES, INCIDENT_BASES } from "/console/assets/cell-frames.js";
 import { OBS_BASE, isHomeRecovery } from "/console/assets/cell-obs-model.js";
 
@@ -100,63 +100,143 @@ export function armIncidentAlertRows(obs) {
   return rows;
 }
 
-export function IncidentClearBody({ arm, incident, clearReason, onClearIncident }) {
+const CLEAR_BODY_STATE = new WeakMap();
+
+export function clearIncidentClearBody(container) {
+  const st = CLEAR_BODY_STATE.get(container);
+  if (st?.busy) {
+    // Keep the WeakMap entry while the clear POST is in flight so reopening cannot double-submit.
+    st.checked = false;
+    container?.replaceChildren();
+    return;
+  }
+  CLEAR_BODY_STATE.delete(container);
+  container?.replaceChildren();
+}
+
+function buildOptionSelect(ariaLabel, items, initialValue) {
+  const select = document.createElement("select");
+  select.className = "ui-field";
+  select.setAttribute("aria-label", ariaLabel);
+  for (const [value, label] of items) {
+    const opt = node("option", label);
+    opt.value = value;
+    select.append(opt);
+  }
+  select.value = initialValue;
+  return select;
+}
+
+/** Pure-DOM equivalent of IncidentClearBody for non-Preact containers. */
+export function renderIncidentClearBody(container, { arm, incident, clearReason, onClearIncident }) {
+  if (!container) return;
   const plan = armIncidentClearPlan(incident);
-  const [checked, setChecked] = useState(false);
-  const [cause, setCause] = useState(INCIDENT_CAUSES[0][0]);
-  const [basis, setBasis] = useState(INCIDENT_BASES[0][0]);
-  const [note, setNote] = useState(plan.note || "");
-  const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState("");
   const detailHref = `/console/cell?focus=arm:${encodeURIComponent(arm.sourceId)}#observation-heading`;
-
   if (plan.mode === "next_step") {
-    return html`<div class="cell-context-clear" data-arm-incident-step="">
-      <p><strong>다음 단계</strong> · ${plan.step}</p>
-      <a class="ui-action-link" data-kind="primary" href=${detailHref}>셀 화면에서 복구 열기</a>
-    </div>`;
+    CLEAR_BODY_STATE.delete(container);
+    const root = node("div", "", "cell-context-clear");
+    root.setAttribute("data-arm-incident-step", "");
+    const p = node("p");
+    p.append(node("strong", "다음 단계"), ` · ${plan.step}`);
+    const link = node("a", "셀 화면에서 복구 열기", "ui-action-link");
+    link.setAttribute("data-kind", "primary");
+    link.setAttribute("href", detailHref);
+    root.append(p, link);
+    container.replaceChildren(root);
+    return;
   }
 
-  async function submitClear() {
-    const text = note.trim();
-    if (!checked) { setFeedback(CHECK_FIRST_REASON); return; }
-    if (!text) { setFeedback("확인한 내용을 적어야 해제할 수 있습니다."); return; }
-    setBusy(true);
-    setFeedback("");
-    try {
-      const result = await onClearIncident(arm, incident, { note: text, cause, basis });
-      setChecked(false);
-      setFeedback(result?.nextStep ? `해제하지 않았습니다. 다음 단계 · ${result.nextStep}`
-        : result?.holdCleared ? "해제했습니다. 팔 보류도 풀었습니다." : "해제했습니다.");
-    } catch (err) {
-      setFeedback(err?.status === 403 ? "이름 있는 운영자만 해제할 수 있습니다."
-        : err?.status === 409 ? "이미 해제된 사건입니다."
-        : "해제하지 못했습니다. 다시 시도하세요.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const key = `${arm.sourceId}|${incident.incident_id}|${plan.checks.join("|")}`;
+  let st = CLEAR_BODY_STATE.get(container);
+  if (!st || st.key !== key) {
+    st = {
+      key, arm, incident, clearReason, onClearIncident,
+      checked: false, cause: INCIDENT_CAUSES[0][0], basis: INCIDENT_BASES[0][0],
+      note: plan.note || "", busy: false, feedback: "",
+    };
+    const root = node("div", "", "cell-context-clear");
+    root.setAttribute("data-arm-incident-clear", "");
+    const checkLabel = node("label", "", "ui-check");
+    const checkbox = document.createElement("input");
+    checkbox.className = "ui-field";
+    checkbox.type = "checkbox";
+    checkLabel.append(checkbox, ` 현장에서 직접 확인했습니다: ${plan.checks.join(" · ")}`);
 
-  const reasonText = busy ? "해제 요청을 처리하는 중입니다." : clearReason || (checked ? "" : CHECK_FIRST_REASON);
-  return html`<div class="cell-context-clear" data-arm-incident-clear="">
-    <label class="ui-check">
-      <input type="checkbox" class="ui-field" checked=${checked} disabled=${Boolean(clearReason) || busy}
-        onChange=${(e) => setChecked(e.target.checked)} />
-      ${" "}현장에서 직접 확인했습니다: ${plan.checks.join(" · ")}
-    </label>
-    <input class="ui-field" type="text" maxLength=${400} value=${note} aria-label="확인한 내용"
-      placeholder="팔과 집게를 확인한 내용 (필수)" onInput=${(e) => setNote(e.target.value)} />
-    <details>
-      <summary class="ui-disclosure-row">원인 기록 (선택)</summary>
-      <select class="ui-field" aria-label="정지 원인" value=${cause} onChange=${(e) => setCause(e.target.value)}>
-        ${INCIDENT_CAUSES.map(([v, label]) => html`<option key=${v} value=${v}>${label}</option>`)}
-      </select>
-      <select class="ui-field" aria-label="판단 근거" value=${basis} onChange=${(e) => setBasis(e.target.value)}>
-        ${INCIDENT_BASES.map(([v, label]) => html`<option key=${v} value=${v}>${label}</option>`)}
-      </select>
-    </details>
-    <${UiButton} kind="primary" type="button" disabled=${Boolean(reasonText)} reason=${reasonText}
-      onClick=${submitClear}>확인했습니다 · 해제</${UiButton}>
-    ${feedback ? html`<p class="hint" role="status">${feedback}</p>` : null}
-  </div>`;
+    const noteInput = document.createElement("input");
+    noteInput.className = "ui-field";
+    noteInput.type = "text";
+    noteInput.setAttribute("maxlength", "400");
+    noteInput.setAttribute("aria-label", "확인한 내용");
+    noteInput.setAttribute("placeholder", "팔과 집게를 확인한 내용 (필수)");
+    noteInput.value = st.note;
+
+    const details = node("details");
+    const summary = node("summary", "원인 기록 (선택)", "ui-disclosure-row");
+    const causeSelect = buildOptionSelect("정지 원인", INCIDENT_CAUSES, st.cause);
+    const basisSelect = buildOptionSelect("판단 근거", INCIDENT_BASES, st.basis);
+    details.append(summary, causeSelect, basisSelect);
+
+    const submitBtn = node("ui-button");
+    submitBtn.setAttribute("kind", "primary");
+    submitBtn.setAttribute("type", "button");
+    submitBtn.append(node("span", "확인했습니다 · 해제"));
+
+    const feedbackEl = node("p", "", "hint");
+    feedbackEl.setAttribute("role", "status");
+    root.append(checkLabel, noteInput, details, submitBtn);
+
+    const sync = () => {
+      checkbox.checked = st.checked;
+      const checkReason = st.busy ? "해제 요청을 처리하는 중입니다." : st.clearReason;
+      setOff(checkbox, Boolean(st.clearReason) || st.busy, checkReason);
+      const reasonText = checkReason || (st.checked ? "" : CHECK_FIRST_REASON);
+      setOff(submitBtn, Boolean(reasonText), reasonText);
+      if (st.feedback) {
+        patchText(feedbackEl, st.feedback);
+        if (feedbackEl.parentNode !== root) root.append(feedbackEl);
+      } else if (feedbackEl.parentNode === root) {
+        root.removeChild(feedbackEl);
+      }
+    };
+
+    const submitClear = async () => {
+      const text = st.note.trim();
+      if (!st.checked) { st.feedback = CHECK_FIRST_REASON; sync(); return; }
+      if (!text) { st.feedback = "확인한 내용을 적어야 해제할 수 있습니다."; sync(); return; }
+      st.busy = true;
+      st.feedback = "";
+      sync();
+      try {
+        const result = await st.onClearIncident(st.arm, st.incident, { note: text, cause: st.cause, basis: st.basis });
+        st.checked = false;
+        st.feedback = result?.nextStep ? `해제하지 않았습니다. 다음 단계 · ${result.nextStep}`
+          : result?.holdCleared ? "해제했습니다. 팔 보류도 풀었습니다." : "해제했습니다.";
+      } catch (err) {
+        st.feedback = err?.status === 403 ? "이름 있는 운영자만 해제할 수 있습니다."
+          : err?.status === 409 ? "이미 해제된 사건입니다."
+          : "해제하지 못했습니다. 다시 시도하세요.";
+      } finally {
+        st.busy = false;
+        sync();
+      }
+    };
+
+    checkbox.addEventListener("change", (e) => { st.checked = Boolean(e.target.checked); sync(); });
+    noteInput.addEventListener("input", (e) => { st.note = e.target.value; });
+    causeSelect.addEventListener("change", (e) => { st.cause = e.target.value; });
+    basisSelect.addEventListener("change", (e) => { st.basis = e.target.value; });
+    submitBtn.addEventListener("click", () => { if (!submitBtn.disabled) void submitClear(); });
+
+    st.root = root;
+    st.sync = sync;
+    CLEAR_BODY_STATE.set(container, st);
+    container.replaceChildren(root);
+  } else {
+    st.arm = arm;
+    st.incident = incident;
+    st.clearReason = clearReason;
+    st.onClearIncident = onClearIncident;
+    if (container.firstChild !== st.root) container.replaceChildren(st.root);
+  }
+  st.sync();
 }

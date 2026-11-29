@@ -136,10 +136,8 @@ def test_cockpit_components_are_adopted_by_fleet_console():
     for fn in ("createRobotDock", "createRobotPanel"):
         imported, called = _imports_and_calls(roster_workspace, fn)
         assert imported and called, f"roster-workspace.js must import and call {fn}"
-    host_imported, _ = _imports_and_calls(roster_workspace, "Robot3dHost")
-    assert host_imported and re.search(r"<\$\{Robot3dHost\}", _js_without_comments(roster_workspace)), (
-        "roster-workspace.js must import and render Robot3dHost"
-    )
+    host_imported, host_called = _imports_and_calls(roster_workspace, "createRobot3dHost")
+    assert host_imported and host_called, "roster-workspace.js must import and call createRobot3dHost"
     view_imported, view_called = _imports_and_calls(cockpit_hosts, "createRobotView")
     assert view_imported and view_called, "cockpit-hosts.js must import and call createRobotView"
     console = (WEB / "console.js").read_text(encoding="utf-8")

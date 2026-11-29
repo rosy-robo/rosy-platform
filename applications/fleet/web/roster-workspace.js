@@ -2,15 +2,14 @@
  * Fleet cockpit C23 right robot dock + C24 left push/sheet robot panel adapter.
  * Connects the shared selection store (C18) with mobile robots and observed OMX arms.
  */
-import { html, render as renderDom } from "/common/vendor/htm-preact.esm.min.js";
-import { UiButton } from "/common/preact-ui.js";
 import { createRobotDock } from "/console/assets/robot-dock.js";
 import { createRobotPanel } from "/console/assets/robot-panel.js";
-import { Robot3dHost, TelemetryChartHost, PanelKvList } from "/console/assets/cockpit-hosts.js";
+import { createRobot3dHost, createTelemetryChartHost, renderPanelKvList } from "/console/assets/cockpit-hosts.js";
 import { createMotorHealthState, renderMotorHealth } from "/common/motor-health.js";
 import { robotProfile, armEffectivePose, armPositionLine, armCameraChannels, mobileCameraChannels } from "/console/assets/robot-profile.js";
 import { EVIDENCE_LABEL } from "/common/core_ui_logic.js";
-import { node } from "/common/control-dom.js";
+import { setOff } from "/common/cause-line.js";
+import { action, node, patchAttr, patchText, reconcileChildren } from "/common/control-dom.js";
 import { armIncidentAlertRows } from "/console/assets/arm-incident-clear.js";
 import { createArmCommandSection, createCellObjectStager, syncArmCameraOverlay } from "/console/assets/arm-cell-controls.js";
 import { cardTripLine } from "./card-trip.js";
@@ -32,8 +31,8 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   faultsBox.className = "robot-fault-list";
   const statusWrap = document.createElement("div");
   statusWrap.className = "robot-panel-status-wrap";
-  const twinSlot = document.createElement("div");
-  const telemetrySlot = document.createElement("div");
+  const twinHost = createRobot3dHost();
+  const telemetryHost = createTelemetryChartHost();
   const workspaceBox = document.createElement("div");
   workspaceBox.id = "robot-workspace";
   workspaceBox.setAttribute("aria-label", "선택한 로봇의 작업");
@@ -41,6 +40,10 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   const cameraBox = document.createElement("div");
   cameraBox.className = "robot-panel-camera-box";
   const cameraToggleSlot = document.createElement("div");
+  const camButtons = new Map();
+  const camGroup = node("div", "", "omx-inspector-tabs");
+  camGroup.setAttribute("role", "group");
+  cameraToggleSlot.append(camGroup);
   const camFrame = document.createElement("div");
   camFrame.className = "omx-inspector-cam-frame";
   const camImg = document.createElement("img");
@@ -86,8 +89,8 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
     lastArmStatusSig = "";
     lastSettingsSig = "";
     lastCamToggleSig = "";
-    renderDom(null, twinSlot);
-    renderDom(html`<${TelemetryChartHost} active=${false} />`, telemetrySlot);
+    twinHost.dispose();
+    telemetryHost.clear();
   }
 
   function buildTelemetryProps(profile, detail) {
@@ -115,14 +118,8 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
       : !robot.online ? "오프라인"
       : power.note ? `확인 불가 · ${power.note}` : "확인 불가";
     return {
-      id: `batt:${profile.id}`,
-      title: "POWER · BATT",
-      readout,
-      value: pct,
+      id: `batt:${profile.id}`, title: "POWER · BATT", readout, value: pct, unit: "%", minBound: 0, maxBound: 100,
       battery: { percent: pct, charging: power.chargingConfirmed, online: robot.online && !view.stateUnavailable },
-      unit: "%",
-      minBound: 0,
-      maxBound: 100,
       tone: pct === null ? (robot.online && !view.stateUnavailable ? "warn" : "neutral") : pct <= 15 ? "crit" : pct <= 25 ? "warn" : "primary",
     };
   }
@@ -135,21 +132,17 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
       lastSampleStamp = stamp;
       sampleSeq += 1;
     }
-    renderDom(
-      html`<${Robot3dHost}
-        kind=${profile.kind}
-        robotId=${profile.id}
-        selection=${selection}
-        profile=${profile}
-        name=${profile.name}
-        selected=${true}
-        pose=${pose}
-        joints=${joints}
-      />`,
-      twinSlot,
-    );
-    const trace = buildTelemetryProps(profile, detail);
-    renderDom(html`<${TelemetryChartHost} active=${true} ...${trace} sampleSeq=${sampleSeq} />`, telemetrySlot);
+    twinHost.update({
+      kind: profile.kind,
+      robotId: profile.id,
+      selection,
+      profile,
+      name: profile.name,
+      selected: true,
+      pose,
+      joints,
+    });
+    telemetryHost.update({ active: true, ...buildTelemetryProps(profile, detail), sampleSeq });
   }
 
   const isWide = () => typeof matchMedia !== "function" || matchMedia("(min-width: 64rem)").matches;
@@ -275,12 +268,25 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   });
 
   function renderCamTabs(label, channels, activeId, kind, optsFor) {
-    renderDom(html`<div class="omx-inspector-tabs" role="group" aria-label=${label}>
-      ${channels.map((ch) => {
-        const extra = optsFor ? optsFor(ch) : {};
-        return html`<${UiButton} key=${ch.id} kind="segment" data-work-read="" aria-pressed=${activeId === ch.id ? "true" : "false"} disabled=${Boolean(extra.disabled)} reason=${extra.reason || ""} onClick=${() => selectCamChannel(kind, ch.id)}>${ch.label}</${UiButton}>`;
-      })}
-    </div>`, cameraToggleSlot);
+    patchAttr(camGroup, "aria-label", label);
+    const keep = new Set();
+    const btns = channels.map((ch) => {
+      const key = `${kind}:${ch.id}`;
+      keep.add(key);
+      let btn = camButtons.get(key);
+      if (!btn) {
+        btn = action(ch.label, () => selectCamChannel(kind, ch.id), "segment");
+        btn.dataset.workRead = "";
+        camButtons.set(key, btn);
+      } else patchText(btn, ch.label);
+      const extra = optsFor ? optsFor(ch) : {};
+      patchAttr(btn, "aria-pressed", activeId === ch.id ? "true" : "false");
+      setOff(btn, Boolean(extra.disabled || extra.reason), extra.reason || "");
+      return btn;
+    });
+    for (const k of camButtons.keys()) if (!keep.has(k)) camButtons.delete(k);
+    reconcileChildren(camGroup, btns);
+    if (cameraToggleSlot.firstElementChild !== camGroup) cameraToggleSlot.replaceChildren(camGroup);
   }
 
   function syncCameraBox(children, visionSpec, overlayCb = null) {
@@ -368,19 +374,15 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
             ? `(${effectivePose.x.toFixed(2)}, ${effectivePose.y.toFixed(2)} m)${typeof def?.reach_m === "number" ? ` · 도달 ${def.reach_m.toFixed(2)} m` : ""}`
             : null;
           const rows = [
-            ["셀", cellId],
-            ["연계 정류장", def?.stationName || profile.place.text],
-            ["위치 · 반경", posReach],
-            ["상태", anc?.cell_status || obsStatus],
-            ["관절", obsArm?.jointsText || anc?.joints_summary],
-            ["서보", motorTxt],
+            ["셀", cellId], ["연계 정류장", def?.stationName || profile.place.text], ["위치 · 반경", posReach],
+            ["상태", anc?.cell_status || obsStatus], ["관절", obsArm?.jointsText || anc?.joints_summary], ["서보", motorTxt],
           ];
           const armSig = `${profile.id}:${JSON.stringify(rows)}`;
           if (armSig !== lastArmStatusSig) {
             lastArmStatusSig = armSig;
-            renderDom(html`<${PanelKvList} rows=${rows} />`, armStatusBox);
+            renderPanelKvList(armStatusBox, rows);
           }
-          const desired = [twinSlot, telemetrySlot, armStatusBox];
+          const desired = [twinHost.root, telemetryHost.root, armStatusBox];
           if (statusWrap.childElementCount !== desired.length || desired.some((n, i) => statusWrap.children[i] !== n)) {
             statusWrap.replaceChildren(...desired);
           }
@@ -388,7 +390,7 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
         }
         const index = view.robots.findIndex((r) => r.robot_id === profile.id);
         roster.place(workspaceBox, index >= 0 ? [roster.card(view.robots[index], index)] : []);
-        const desired = [twinSlot, telemetrySlot, workspaceBox];
+        const desired = [twinHost.root, telemetryHost.root, workspaceBox];
         if (statusWrap.childElementCount !== desired.length || desired.some((n, i) => statusWrap.children[i] !== n)) {
           statusWrap.replaceChildren(...desired);
         }
@@ -444,21 +446,13 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
         return manualControl.root;
       },
       settings(profile, detail) {
-        const rows = profile.kind === "arm" ? [
-          ["ID", profile.id],
-          ["종류", profile.kindLabel],
-          ["연결", profile.link.text],
-          ["정류장", detail?.def?.stationName || profile.place.text],
-        ] : [
-          ["ID", profile.id],
-          ["이름", profile.name],
-          ["연결", profile.link.text],
-          ["위치", profile.place.text],
-        ];
+        const rows = profile.kind === "arm"
+          ? [["ID", profile.id], ["종류", profile.kindLabel], ["연결", profile.link.text], ["정류장", detail?.def?.stationName || profile.place.text]]
+          : [["ID", profile.id], ["이름", profile.name], ["연결", profile.link.text], ["위치", profile.place.text]];
         const sig = `${profile.id}:${JSON.stringify(rows)}`;
         if (sig !== lastSettingsSig) {
           lastSettingsSig = sig;
-          renderDom(html`<${PanelKvList} rows=${rows} />`, settingsBox);
+          renderPanelKvList(settingsBox, rows);
         }
         return settingsBox;
       },
@@ -578,11 +572,13 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   });
   scope.onDispose?.(() => {
     offSelection?.();
-    renderDom(null, twinSlot);
-    renderDom(null, telemetrySlot);
-    renderDom(null, armStatusBox);
-    renderDom(null, settingsBox);
-    renderDom(null, cameraToggleSlot);
+    twinHost.dispose();
+    telemetryHost.dispose();
+    armStatusBox.replaceChildren();
+    settingsBox.replaceChildren();
+    camButtons.clear();
+    camGroup.replaceChildren();
+    cameraToggleSlot.replaceChildren();
     dock.dispose();
     panel.dispose();
   });

@@ -1,8 +1,8 @@
-import { html, render as renderDom, useLayoutEffect, useRef } from "/common/vendor/htm-preact.esm.min.js";
 // Robot list presentation and the labels shared with its selected workspace.
+import { node, patchAttr, reconcileChildren, uiTag } from "/common/control-dom.js";
 import { NAVIGATION_LABEL, LINE_FOLLOW_MODE_LABEL, LINE_STATE_LABEL, enumLabel } from "/common/core_ui_logic.js";
 import { iconSvg } from "/common/ui.js";
-import { BatteryMeter } from "/console/assets/cockpit-telemetry.js";
+import { createBatteryMeter, patchBatteryMeter } from "/console/assets/cockpit-telemetry.js";
 import { linkTag } from "./link-tag.js";
 import { addressReason } from "/console/assets/address-drift.js";
 import { positionTag, sitePoseText, untrustedQueuedReason } from "./localization-badge.js";
@@ -110,12 +110,7 @@ export function queuedReason(queued) {
 }
 
 const ROUTINE_INLINE = new Set([
-  "위치 미확인",
-  "출처 확인 불가",
-  "안전 확인 불가",
-  "오프라인",
-  "Fleet 상태 확인 불가",
-  "상태 확인 불가",
+  "위치 미확인", "출처 확인 불가", "안전 확인 불가", "오프라인", "Fleet 상태 확인 불가", "상태 확인 불가",
 ]);
 
 // keepPill wins over the routine set: the offline connection chip and an estop-unknown
@@ -125,18 +120,19 @@ function isInlineTag(text, cls, { calmOffline = false, keepPill = false } = {}) 
   return keepPill ? nominal : nominal || ROUTINE_INLINE.has(text);
 }
 
-function SummaryAdornment({ node, icon }) {
-  const ref = useRef(null);
-  useLayoutEffect(() => {
-    const host = ref.current, child = icon ? iconSvg(icon) : node;
-    if (host && host.firstChild !== (child || null)) host.replaceChildren(...(child ? [child] : []));
-  }, [node, icon]);
-  return html`<span ref=${ref} />`;
+function makeFactTag({ text, cls, calmOffline, keepPill = false, attrs = {}, extra = null }) {
+  const inline = isInlineTag(text, cls, { calmOffline, keepPill });
+  const el = uiTag(text, TAG_STATUS[cls] || "neutral", inline ? "inline" : "");
+  for (const [k, v] of Object.entries(attrs)) patchAttr(el, k, v ?? null);
+  if (extra) el.append(extra);
+  return el;
 }
 
-function FactTag({ text, cls, calmOffline, keepPill = false, children, ...rest }) {
-  const inline = isInlineTag(text, cls, { calmOffline, keepPill });
-  return html`<ui-tag status=${TAG_STATUS[cls] || "neutral"} variant=${inline ? "inline" : undefined} ...${rest}>${text}${children}</ui-tag>`;
+function makeAdornment({ node: childNode = null, icon = null }) {
+  const wrap = node("span");
+  const child = icon ? iconSvg(icon) : childNode;
+  if (child) wrap.append(child);
+  return wrap;
 }
 
 function summarizeRobot(robot, view, attentionItems) {
@@ -183,57 +179,83 @@ function summarizeRobot(robot, view, attentionItems) {
   }
   const dedupedEvidence = [...new Set(evidence)];
   return {
-    name,
-    status,
-    statusWarn: Boolean(view.stateUnavailable || !robot.online),
+    name, status, statusWarn: Boolean(view.stateUnavailable || !robot.online),
     battery: view.stateUnavailable ? "확인 불가" : power.battery,
     meter: { percent: power.percent, charging: power.chargingConfirmed, online: robot.online && !view.stateUnavailable },
-    batteryProblem: Boolean(power.problem),
-    safety,
-    estopTrue: estop === true,
-    heat,
-    loc,
-    locTitle,
-    role,
-    source,
-    showSource,
-    trip,
+    batteryProblem: Boolean(power.problem), safety, estopTrue: estop === true, heat, loc, locTitle,
+    role, source, showSource, trip,
     addressStatus: address ? view.addresses[robot.robot_id].status : null,
     addressText: address ? address.text : null,
-    dedupedEvidence,
-    calmOffline,
+    dedupedEvidence, calmOffline,
   };
 }
 
-function RosterSummaryBody({ robotId, model, motorNode, expandedMoreIds, wasMoreOpen }) {
+function renderRosterSummaryBody(entry, robotId, model, motorNode, expandedMoreIds, wasMoreOpen) {
   const [firstEvidence, ...otherEvidence] = model.dedupedEvidence;
-  return html`
-    <div class="robot-line" title=${model.name !== robotId ? `Fleet ID ${robotId}` : undefined}>
-      <b class="ui-disclosure-name">${model.name}</b>
-      <span class="robot-summary-head-meta">
-        <${FactTag} text=${model.status} cls=${model.statusWarn ? "warn" : ""} calmOffline=${model.calmOffline} keepPill=${true} />
-        <${FactTag} text=${`배터리 ${model.battery}`} cls=${model.batteryProblem ? "warn" : ""} calmOffline=${model.calmOffline} data-fact="battery">
-          <${BatteryMeter} ...${model.meter} />
-        </${FactTag}>
-      </span>
-    </div>
-    <div class="robot-summary-status">
-      <${FactTag} text=${model.safety} cls=${model.estopTrue ? "crit" : model.safety === "안전 정상" ? "" : "warn"} calmOffline=${model.calmOffline} keepPill=${model.estopTrue} />
-      <${SummaryAdornment} node=${motorNode} />
-      ${model.heat ? html`<${FactTag} text=${model.heat[0]} cls=${model.heat[1]} calmOffline=${model.calmOffline} keepPill=${true} />` : null}
-      <${SummaryAdornment} icon="pose" /><${FactTag} text=${model.loc?.text || "위치 미확인"} cls=${model.loc ? model.loc.cls : "warn"} calmOffline=${model.calmOffline} data-localization="" title=${model.locTitle} />
-      ${model.showSource ? html`<${FactTag} text=${model.source.text} cls=${model.source.cls} calmOffline=${model.calmOffline} keepPill=${model.source.attention} data-motion-source=${model.source.key} title=${model.source.title} />` : null}
-    </div>
-    ${model.trip !== "—" ? html`<p class="trip-line">${model.trip}</p>` : null}
-    ${model.addressText ? html`<p class="robot-summary-evidence" data-address-reason=${model.addressStatus}>${model.addressText}</p>` : null}
-    ${firstEvidence ? html`<p class="robot-summary-evidence">${firstEvidence}</p>` : null}
-    ${model.role || otherEvidence.length ? html`
-      <details data-more open=${wasMoreOpen} onToggle=${({currentTarget}) => currentTarget.open ? expandedMoreIds.add(robotId) : expandedMoreIds.delete(robotId)}>
-        <summary onClick=${(event) => event.stopPropagation()}>자세히</summary>
-        ${model.role ? html`<${FactTag} text=${model.role} cls="nav" />` : null}
-        ${otherEvidence.map(text => html`<p class="robot-summary-evidence" key=${text}>${text}</p>`)}
-      </details>` : null}
-  `;
+
+  const head = node("div", "", "robot-line");
+  if (model.name !== robotId) head.setAttribute("title", `Fleet ID ${robotId}`);
+  const meta = node("span", "", "robot-summary-head-meta");
+  patchBatteryMeter(entry.battMeter, model.meter);
+  meta.append(
+    makeFactTag({ text: model.status, cls: model.statusWarn ? "warn" : "", calmOffline: model.calmOffline, keepPill: true }),
+    makeFactTag({ text: `배터리 ${model.battery}`, cls: model.batteryProblem ? "warn" : "", calmOffline: model.calmOffline, attrs: { "data-fact": "battery" }, extra: entry.battMeter }),
+  );
+  head.append(node("b", model.name, "ui-disclosure-name"), meta);
+
+  const statusRow = node("div", "", "robot-summary-status");
+  statusRow.append(
+    makeFactTag({ text: model.safety, cls: model.estopTrue ? "crit" : model.safety === "안전 정상" ? "" : "warn", calmOffline: model.calmOffline, keepPill: model.estopTrue }),
+    makeAdornment({ node: motorNode }),
+  );
+  if (model.heat) statusRow.append(makeFactTag({ text: model.heat[0], cls: model.heat[1], calmOffline: model.calmOffline, keepPill: true }));
+  statusRow.append(
+    makeAdornment({ icon: "pose" }),
+    makeFactTag({ text: model.loc?.text || "위치 미확인", cls: model.loc ? model.loc.cls : "warn", calmOffline: model.calmOffline, attrs: { "data-localization": "", title: model.locTitle } }),
+  );
+  if (model.showSource) {
+    statusRow.append(makeFactTag({
+      text: model.source.text, cls: model.source.cls, calmOffline: model.calmOffline,
+      keepPill: model.source.attention, attrs: { "data-motion-source": model.source.key, title: model.source.title },
+    }));
+  }
+
+  const parts = [head, statusRow];
+  if (model.trip !== "—") parts.push(node("p", model.trip, "trip-line"));
+  if (model.addressText) {
+    const addr = node("p", model.addressText, "robot-summary-evidence");
+    patchAttr(addr, "data-address-reason", model.addressStatus ?? null);
+    parts.push(addr);
+  }
+  if (firstEvidence) parts.push(node("p", firstEvidence, "robot-summary-evidence"));
+
+  if (model.role || otherEvidence.length) {
+    if (!entry.details) {
+      const details = node("details");
+      details.dataset.more = "";
+      details.addEventListener("toggle", () => {
+        if (details.open) expandedMoreIds.add(robotId);
+        else expandedMoreIds.delete(robotId);
+        entry.lastWasMoreOpen = details.open;
+      });
+      const summary = node("summary", "자세히");
+      summary.addEventListener("click", (event) => event.stopPropagation());
+      entry.details = details;
+      entry.summary = summary;
+    }
+    const nextMoreOpen = Boolean(wasMoreOpen);
+    if (entry.lastWasMoreOpen !== nextMoreOpen) {
+      entry.lastWasMoreOpen = nextMoreOpen;
+      entry.details.open = nextMoreOpen;
+    }
+    const moreChildren = [entry.summary];
+    if (model.role) moreChildren.push(makeFactTag({ text: model.role, cls: "nav" }));
+    for (const text of otherEvidence) moreChildren.push(node("p", text, "robot-summary-evidence"));
+    reconcileChildren(entry.details, moreChildren);
+    parts.push(entry.details);
+  }
+
+  reconcileChildren(entry.article, parts);
 }
 
 export function createRosterSummary({view, attentionItems, motorHealth, expandedMoreIds = new Set()}) {
@@ -244,7 +266,7 @@ export function createRosterSummary({view, attentionItems, motorHealth, expanded
       const article = document.createElement("article");
       article.dataset.robotId = robot.robot_id;
       article.tabIndex = -1;
-      entry = { article, sig: "", motorNode: null };
+      entry = { article, sig: "", motorNode: null, battMeter: createBatteryMeter(), details: null, summary: null, lastWasMoreOpen: undefined };
       cards.set(robot.robot_id, entry);
     }
     const { article } = entry;
@@ -257,10 +279,7 @@ export function createRosterSummary({view, attentionItems, motorHealth, expanded
     if (entry.sig !== sig || entry.motorNode !== motorNode) {
       entry.sig = sig;
       entry.motorNode = motorNode;
-      renderDom(
-        html`<${RosterSummaryBody} robotId=${robot.robot_id} model=${model} motorNode=${motorNode} expandedMoreIds=${expandedMoreIds} wasMoreOpen=${wasMoreOpen} />`,
-        article,
-      );
+      renderRosterSummaryBody(entry, robot.robot_id, model, motorNode, expandedMoreIds, wasMoreOpen);
     }
     return article;
   };

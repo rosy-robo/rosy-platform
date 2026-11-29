@@ -151,7 +151,7 @@
       "media_type": "text/css"
     },
     "cell-cockpit-stage.js": {
-      "path": "shared/cell-cockpit-stage.js",
+      "path": "cell/cell-cockpit-stage.js",
       "media_type": "application/javascript"
     },
     "cell-context-panel.js": {
