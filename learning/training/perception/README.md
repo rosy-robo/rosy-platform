@@ -153,7 +153,7 @@ python check_manifest.py out/model_folder      # OK lane-seg-YYYYMMDD-xxxxxxxx �
    넘긴다. 접수는 `hf:<org/repo>@<sha>`다. 사이트 PC는 `backend: hf`일 때만 HF를 본다.
 # 모델 비교 recipe (2026-10-04)
 
-`recipes.py`는 `now2466/pinky-lane-segmentation@443f63fd4a5f6a4929775cecbda01c7b0a4557fe`의
+`recipes.py`는 `rosy-robo/pinky-lane-segmentation@443f63fd4a5f6a4929775cecbda01c7b0a4557fe`의
 조명 증강·CE+Dice·AdamW 접근을 ROSY manifest에 맞춘 학습용 helper다.
 기존 `train()`의 기본 Adam/CE 동작은 유지하고, `loss_fn`과
 `optimizer_factory`를 전달한 비교 run에서만 사용한다.
