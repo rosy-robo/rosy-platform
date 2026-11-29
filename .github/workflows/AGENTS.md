@@ -4,7 +4,7 @@
 **Parent context:** `../AGENTS.md`
 
 CI job definitions. `ci.yml` is the test pipeline (D-436 `scope` + parallel `test` matrix).
-`review-gate.yml` is a required check: a non-author approval when a PR overlaps files changed on `main` in 14 days or in another open PR.
+The one required check is `ci-result` (D-1092 retired `review-gate`).
 `structure-report.yml` (D-773) is weekly, never gating, `issues: write` only. `build-*.yml` are manual native or image builds.
 
 ## For AI Agents

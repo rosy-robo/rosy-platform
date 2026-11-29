@@ -112,7 +112,7 @@ def test_refresh_generated_docs_workflow_contract():
     wf = yaml.safe_load((ROOT / ".github" / "workflows" / "refresh-generated-docs.yml").read_text(encoding="utf-8"))
     triggers = wf.get("on", wf.get(True))
     assert {"cron": "0 3,15 * * *"} in triggers["schedule"]
-    assert triggers["push"] == {"branches": ["main"]}  # D-1061: the bot numbers fragments after each merge
+    assert "push" not in triggers  # D-1092: twice a day, not after every merge
     assert wf["concurrency"] == {"group": "rosy-refresh-generated-docs", "cancel-in-progress": False}
     assert "ci-result" not in wf["jobs"]
     # D-1061: GITHUB_TOKEN PRs start no pull_request CI, so PRs come only from the RECORDS_BOT_TOKEN secret
