@@ -37,7 +37,7 @@ flowchart LR
 
 ## 3. 작업에서 병합까지
 
-1. **같은 주제를 먼저 찾는다.** 열린 PR·브랜치·워크트리(`python tools/worktrees.py status`)에 같은 주제가 있으면 그 작업을 이어받는다(`adopt`).
+1. **같은 주제를 먼저 찾는다.** 열린 이슈·PR(`gh issue list --search <주제>`, `gh pr list --search <주제>`)과 워크트리(`python tools/worktrees.py status`)를 본다. 같은 주제가 있으면 그 작업을 이어받는다(`adopt`). 이슈를 맡을 때는 이슈에 `작업 중: <도구>/<세션> <UTC 시각>` 댓글을 먼저 단다. 먼저 단 쪽이 맡고, 24시간 동안 PR이 없으면 다른 세션이 이어받아도 된다.
 2. **워크트리를 만든다.** 상한은 main 포함 15개(D-886). 병합 뒤 `python tools/worktrees.py prune --apply`가 정리한다(D-1070).
 3. **읽고 고친다.** 바꿀 경로의 `AGENTS.md`, 관련 ADR, [README 「핵심 계약」](../../README.md#핵심-계약)을 먼저 읽는다.
 4. **자기 경로만 커밋한다.** `git add <파일>`. `git add -A`·`.` 금지. 공유 체크아웃에서 `--amend`, `rebase`, `reset --hard`, `stash` 금지.
@@ -59,7 +59,16 @@ flowchart LR
 | 날짜 증거는 `docs/validation/<topic>-<YYYY-MM-DD>/` | D-226 문서 배치 |
 | 실물 로봇을 움직이기 전에 사용자에게 묻는다 | 기본은 시뮬레이션 |
 
-## 5. 막혔을 때
+## 5. 이슈와 라벨
+
+- 할 일은 GitHub 이슈로 남긴다(양식 `task.yml`·`bug.yml`). 이슈 없는 작은 PR도 된다.
+- 이슈를 끝내는 PR은 본문에 `Closes #n`을 쓴다. Merge Queue가 병합하면 이슈가 닫힌다. 줄이 없으면 `pr_land.py`가 알려 주기만 한다.
+- 라벨은 기본 라벨(`bug`·`enhancement`·`documentation`)과 [`.github/labels.yml`](../../.github/labels.yml)의 `safety`·`blocked`·`area:*`만 쓴다. 새 라벨은 이 파일에 먼저 적는다.
+- 마일스톤은 지금 단계 하나만 연다. Projects 보드는 열린 이슈가 15개를 넘으면 그때 만든다.
+
+**다른 호스팅으로 옮길 때 잃지 않게 (지금은 GitHub만 쓴다).** 규칙·절차·결정은 저장소 안(`AGENTS.md`, `docs/`, ADR, 양식, `.github/labels.yml`)에 둔다. 시험 로직은 `tools/` 스크립트에 두고 워크플로 YAML은 부르기만 한다. `gh` 호출은 `tools/pr_land.py`·`tools/merge_queue.py`·`tools/worktrees.py`처럼 정해진 도구에만 둔다. 라벨·보드·규칙 세트·Merge Queue 설정은 저장소 밖이라 따라오지 않으므로, 판단 근거를 그 안에만 두지 않는다. 이슈를 보관하려면 `gh issue list --state all --json number,title,body,labels,comments > <ROSY_SCRATCH 경로>`로 내보낸다.
+
+## 6. 막혔을 때
 
 | 증상 | 원인 → 해결 |
 |---|---|
