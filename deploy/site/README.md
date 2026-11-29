@@ -545,7 +545,7 @@ and counters only; it never echoes exception messages.
 4. 같은 호스트 이름으로 경고 없이 브라우저를 열고 우상단 로그인 →
    최초 비밀번호 변경(해당 계정만) → 계정 → 내 프로필을 확인한다.
    표시 이름 저장 후 새로고침해 값을 다시 읽는다. 비밀번호 변경과 기존
-   세션 무효화 검사는 격리된 시험 계정으로 수행하고, 팀원의 새 비밀번호를
+   세션 무효화 검사는 격리된 시험 계정으로 수행하고, 실제 사용자의 새 비밀번호를
    시험자가 임의로 정하지 않는다. 실제 계정 검사와 격리 검사를 따로 기록한다.
 
 ### LAN browser login alias (D-1068)
@@ -588,7 +588,7 @@ address:
 | `ROSY_SITE_BIND_ADDRESS` | `127.0.0.1` (default) | `0.0.0.0` |
 | `ROSY_SITE_LAN_IFACE` | empty | the LAN interface name, e.g. `wlan0` or `eth0`; a bridged LAN needs the bridge name (`br0`); comma-separated for several |
 
-Remote team members reach the console the same way over the team tailnet
+Remote devices reach the console the same way over the tailnet
 (D-477): the site PC joins the tailnet and `tailscale0` is simply one more
 `ROSY_SITE_LAN_IFACE` entry (`wlan0,tailscale0`). The same interface filter
 admits it — no port forwarding, no public address — and the console's

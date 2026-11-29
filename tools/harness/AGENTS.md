@@ -22,7 +22,6 @@ Also the D-436 `affected` selector (`affected_*.py`) and the D-766 size gate. De
 - D-766: each commit must pass `size_range.py BASE HEAD` alone. `split_check.py` proves a pure move; compression is not a split. A non-merge commit touching `tools/land*.py` needs `Metrics: before=` (D-889 36).
 - D-436: iterate with `rosy_harness.py affected --run`; the full suite runs only on GitHub Actions. Editing `affected_tests.py`, `harness.yaml` or any file here escalates the selector itself to FULL. Add a whole suite to `CI_FULL_MATRIX` in `affected_ci.py`.
 - `ci_triage.py` reruns a red run only when every causing job is infra, once per (run, job). Never widen it to real failures.
-- `structure_jira.py` publishes Jira tasks; do not run its publishing CLI without a user request.
 - Run from the repository root. Korean log field names (`변경`, `증거`, `gate 변화`) have English aliases (Change, Evidence, Gate).
 - Use `python`, not `python3` (Store stub without PyYAML on Windows). `run_functional.py` builds `PYTHONPATH` from the pre-regroup `src/rosy_core`; check before relying on it.
 
