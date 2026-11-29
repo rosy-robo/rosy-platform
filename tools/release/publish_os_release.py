@@ -29,7 +29,7 @@ from os_update_rollout import _shape as validate_rollout, verify as verify_rollo
 from os_update_transport import bundle_assets
 from signing import sign_checksums, verify_signature
 
-REPO = "robotics-team-1213/rosy-platform"
+REPO = "rosy-robo/rosy-platform"
 SIDECARS = ("os-update.json", "os-update.json.sig", "os-rollout.json", "os-rollout.json.sig")
 CHUNK = 2 * 1024**2
 

@@ -68,7 +68,7 @@
 ## 7. 새 컴퓨터·새 사람 체크리스트
 
 - [ ] Python 3.12 + `pyyaml` (하네스·훅·`pr_land.py`가 모두 Python이다. 없으면 push가 막힌다)
-- [ ] `gh` 로그인(조직 `robotics-team-1213`), git 2.48 이상
+- [ ] `gh` 로그인(계정 `livsbittt`), git 2.48 이상
 - [ ] `git config user.name` / `user.email`이 내 GitHub 계정
 - [ ] `bash tools/hooks/install.sh`로 pre-push 훅
 - [ ] 실험실 접근이 필요하면 Tailscale 로그인과 `private/lab-hosts.json`(모양은 `tools/remote/hosts.example.json`). 주소는 Notion 비공개 페이지에 있다

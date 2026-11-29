@@ -89,7 +89,7 @@ def initialize_data(directory: Path, factory_id: str, release_id: str) -> None:
     _json_atomic(directory / "state/factory.json",
                  dict(schema_version=1, state_schema=1, factory_id=factory_id), 0o600)
     _json_atomic(directory / "policy/updates/config.json",
-                 dict(enabled=True, repo="robotics-team-1213/rosy-platform"), 0o644)
+                 dict(enabled=True, repo="rosy-robo/rosy-platform"), 0o644)
     _json_atomic(directory / "os-update/state.json", dict(schema_version=1,
                  committed=dict(slot="a", release_id=release_id), pending=None, failed_versions=[]), 0o600)
     for relative in sorted(DATA_DIRECTORIES, key=lambda name: name.count("/"), reverse=True):
