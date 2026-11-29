@@ -1,7 +1,7 @@
 {
   "schema": "rosy.learning.workspace-ia/1",
   "consolidations": {
-    "accounts.html": "/learning#account"
+    "accounts.html": "/accounts"
   },
   "workspaces": [
     {
@@ -82,7 +82,8 @@
       "label": "Account & Settings",
       "primary_route": "/accounts",
       "rail_group": "account",
-      "consolidation_target": "/learning#account",
+      "consolidation_target": "/accounts",
+      "consolidation_note": "topbar data-learning-account-entry on /learning",
       "pages": ["accounts.html"],
       "legacy_aliases": {
         "accounts.html": "/accounts"

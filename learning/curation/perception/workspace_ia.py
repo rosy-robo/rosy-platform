@@ -24,8 +24,8 @@ def validate_ia(data, pages=None):
     if not isinstance(data, dict) or data.get('schema') != WORKSPACE_IA_SCHEMA:
         raise ValueError(f'schema must be {WORKSPACE_IA_SCHEMA}')
     consolidations = data.get('consolidations')
-    if not isinstance(consolidations, dict) or consolidations.get('accounts.html') != '/learning#account':
-        raise ValueError('consolidations must map accounts.html to /learning#account')
+    if not isinstance(consolidations, dict) or consolidations.get('accounts.html') != '/accounts':
+        raise ValueError('consolidations must map accounts.html to /accounts')
     workspaces = data.get('workspaces')
     if not isinstance(workspaces, list) or [w.get('id') for w in workspaces] != list(WORKSPACE_IDS):
         raise ValueError(f'workspaces must list exact IDs {WORKSPACE_IDS}')
@@ -59,8 +59,11 @@ def validate_ia(data, pages=None):
                 raise ValueError(f"{ws.get('id')}: {page} rail_group {group!r} != {expected_group!r}")
             if not isinstance(aliases[page], str) or not aliases[page].startswith('/'):
                 raise ValueError(f"{ws.get('id')}: alias for {page} must start with /")
-        if ws['id'] == 'W7' and ws.get('consolidation_target') != '/learning#account':
-            raise ValueError('W7 must declare consolidation_target /learning#account')
+        if ws['id'] == 'W7':
+            if ws.get('consolidation_target') != '/accounts':
+                raise ValueError('W7 must declare consolidation_target /accounts')
+            if ws.get('consolidation_note') != 'topbar data-learning-account-entry on /learning':
+                raise ValueError('W7 must declare consolidation_note')
         seen.extend(ws_pages)
 
     if len(seen) != len(set(seen)):
