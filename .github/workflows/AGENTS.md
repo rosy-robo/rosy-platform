@@ -5,7 +5,7 @@
 
 CI job definitions. `ci.yml` is the test pipeline (D-436 `scope` + parallel `test` matrix).
 The one required check is `ci-result` (D-1092 retired `review-gate`).
-`structure-report.yml` (D-773) is weekly, never gating, `issues: write` only. `build-*.yml` are manual native or image builds.
+`structure-report.yml` (D-773) is monthly (1st, 09:00 KST), never gating, `issues: write` only. `build-*.yml` are manual native or image builds.
 
 ## For AI Agents
 

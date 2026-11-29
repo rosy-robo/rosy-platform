@@ -9,11 +9,11 @@ registered sub-unit) by folder and file-name prefix and lists the largest groups
 split candidates. It also counts the frozen exception lists that should only shrink (known import
 violations, known safety violations, Fleet ledger writers). Read-only; it changes nothing.
 
---issue prints the weekly GitHub issue body (the task issue form's sections) and --picks-json the
+--issue prints the monthly GitHub issue body (the task issue form's sections) and --picks-json the
 split candidates chosen by fixed rules (``pick``): one per unit, at most three, largest excess
 first; a group must hold several files and at least 1,000 lines (a new unit's floor), touch no
 safety file (``platform_parts.yaml``) and no file whose fate an ADR left open (``PENDING``).
-.github/workflows/structure-report.yml runs both every Monday; whether a group is one
+.github/workflows/structure-report.yml runs both on the 1st of each month; whether a group is one
 responsibility stays a person's call when the issue is triaged.
 """
 from __future__ import annotations
@@ -116,7 +116,7 @@ def _skip_reason(files: list[str], lines: int, modules: set[str], roots: tuple[s
 
 
 def pick(data: dict) -> tuple[list[dict], list[dict]]:
-    """(picks, skipped): the fixed weekly rules; each skip names its reason."""
+    """(picks, skipped): the fixed rules; each skip names its reason."""
     modules, roots = _safety_paths()
     picks, skipped = [], []
     for unit in sorted(data["units_over_limit"], key=lambda u: -u["excess"]):
@@ -170,7 +170,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--json", action="store_true", help="machine-readable output")
-    mode.add_argument("--issue", action="store_true", help="the weekly GitHub issue body")
+    mode.add_argument("--issue", action="store_true", help="the monthly GitHub issue body")
     mode.add_argument("--picks-json", action="store_true", help="the chosen split candidates as JSON")
     ap.add_argument("--top", type=int, default=5, help="candidates and files to list per section")
     args = ap.parse_args(argv)

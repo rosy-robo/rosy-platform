@@ -37,7 +37,7 @@ flowchart LR
 
 ## 3. 작업에서 병합까지
 
-1. **같은 주제를 먼저 찾는다.** 열린 이슈·PR(`gh issue list --search <주제>`, `gh pr list --search <주제>`)과 워크트리(`python tools/worktrees.py status`)를 본다. 같은 주제가 있으면 그 작업을 이어받는다(`adopt`). 이슈를 맡을 때는 이슈에 `작업 중: <도구>/<세션> <UTC 시각>` 댓글을 먼저 단다. 먼저 단 쪽이 맡고, 24시간 동안 PR이 없으면 다른 세션이 이어받아도 된다.
+1. **같은 주제를 먼저 찾는다.** 열린 이슈·PR(`gh issue list --search <주제>`, `gh pr list --search <주제>`)과 워크트리(`python tools/worktrees.py status`)를 본다. `worktrees.py new`도 gh가 있으면 주제가 맞는 열린 이슈·PR을 보여 준다(막지는 않는다). 같은 주제가 있으면 그 작업을 이어받는다(`adopt`). 이슈를 맡을 때는 이슈에 `작업 중: <도구>/<세션> <UTC 시각>` 댓글을 먼저 단다. 먼저 단 쪽이 맡고, 24시간 동안 PR이 없으면 다른 세션이 이어받아도 된다.
 2. **워크트리를 만든다.** 상한은 main 포함 15개(D-886). 병합 뒤 `python tools/worktrees.py prune --apply`가 정리한다(D-1070).
 3. **읽고 고친다.** 바꿀 경로의 `AGENTS.md`, 관련 ADR, [README 「핵심 계약」](../../README.md#핵심-계약)을 먼저 읽는다.
 4. **자기 경로만 커밋한다.** `git add <파일>`. `git add -A`·`.` 금지. 공유 체크아웃에서 `--amend`, `rebase`, `reset --hard`, `stash` 금지.
