@@ -226,7 +226,7 @@ def _theme_problems(base: Path, row: dict, label: str, medium) -> list[str]:
                 found.append(f"theme: {label} {here} 정적 theme-color {colour}가 dark --ground {ground}가 아니다")
     if not pinned:
         for sheet in _pages(base, path, ".css"):
-            if sheet.name != "tokens.css" and _COLOUR_SCHEME.search(sheet.read_text(encoding="utf-8")):
+            if sheet.name not in ("tokens.css", "rosy-tokens.css") and _COLOUR_SCHEME.search(sheet.read_text(encoding="utf-8")):
                 found.append(f"theme: {label} {sheet.relative_to(base).as_posix()}가 color-scheme을 선언한다 — 테마 블록의 몫이다")
     return found
 
@@ -448,12 +448,13 @@ def _colour_hits(base: Path, row: dict, usable: list[dict]) -> tuple[list[str], 
     label = row.get("id")
     folder = _colour_folder(base, row["path"])
     tokens = (base / TOKENS).resolve()
+    rosy_tokens = (base / "shared/web/rosy-ds/rosy-tokens.css").resolve()
     hits: list[str] = []
     used: set[int] = set()
     for page, text in colour_sources(base, row):
         name = page.relative_to(folder).as_posix()
         spans: list[tuple[int, int, int | None]] = []
-        if page.resolve() == tokens:
+        if page.resolve() in (tokens, rosy_tokens):
             # 테마 팔레트 블록은 색의 원본이다(§1.1). 파생 `:root`는 여기서도 본다.
             spans += [(m.start(2), m.end(2), None) for m in _TOP_RULE.finditer(text)
                       if "[data-theme=" in m.group(1)]

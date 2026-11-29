@@ -112,15 +112,34 @@ def _render_android(spec: dict, pkg: str = "io.github.livsbittt.rosy.tokens") ->
 
 def _render_lcd_python(spec: dict, sha: str) -> str:
     dark = spec["brands"]["rosy"]["themes"]["dark"]
-    rows = []
-    for const_name, target in spec["targets"]["lcd"]["roles"].items():
-        hex_val = target if target.startswith("#") else dark[target]
+    lcd = spec["targets"]["lcd"]
+    synced_lines = []
+    sync_entries = []
+    for const_name, token in lcd["syncedTokens"].items():
+        hex_val = dark[token].lower()
         rgb = _hex_to_rgb(hex_val)
-        rows.append(f"{const_name} = {rgb!r}  # {target}")
-    return (
-        f'"""Generated LCD tokens from shared/web/tokens.spec.json (sha256:{sha[:12]})."""\n\n'
-        + "\n".join(rows) + "\n"
-    )
+        synced_lines.append(f"{const_name} = {rgb!r}  # --{token} {hex_val}")
+        sync_entries.append(f'    "--{token}": ({const_name}, "{hex_val}"),')
+    alias_lines = [f"{name} = {target}" for name, target in lcd.get("aliases", {}).items()]
+    exempt_lines = [
+        f"{name} = {_hex_to_rgb(meta['hex'])!r}  # token-exempt: {meta['reason']}"
+        for name, meta in lcd["exemptConstants"].items()
+    ]
+    return "\n".join([
+        f'"""Generated LCD tokens from shared/web/tokens.spec.json (sha256:{sha[:12]})."""',
+        "",
+        '# Synced dark-palette tokens (shared/web/tokens.css :root, [data-theme="dark"]).',
+        *synced_lines,
+        *alias_lines,
+        "",
+        "# Hardware-legibility LCD constants (intentional ST7789 panel-contrast mappings).",
+        *exempt_lines,
+        "",
+        "SYNCED_TOKENS: dict[str, tuple[tuple[int, int, int], str]] = {",
+        *sync_entries,
+        "}",
+        "",
+    ])
 
 
 def _extract_css_block_map(css: str, header_pat: str) -> dict[str, str]:
@@ -159,8 +178,17 @@ def check_all(spec_path: Path = SPEC_PATH) -> dict[str, str]:
             raise ValueError(f"Missing Android metric constant: {snippet}")
 
     lcd = _render_lcd_python(spec, sha)
-    for snippet in ("BG = (17, 17, 19)", "FG = (238, 238, 239)", "MUTED = (176, 180, 186)",
-                    "WARN = (255, 197, 61)", "CRIT = (181, 69, 72)"):
+    for snippet in (
+        "_BG = (17, 17, 19)  # --ground #111113",
+        "_FG = (238, 238, 239)  # --ink #eeeeef",
+        "_MUTED = (176, 180, 186)  # --ink-quiet #b0b4ba",
+        "_NOMINAL = _FG",
+        "_WARN = (255, 197, 61)  # --status-warn #ffc53d",
+        "_CRIT = (181, 69, 72)  # --status-crit #b54548",
+        "_BRAND_ROSE = (231, 150, 243)  # --brand-rose #e796f3",
+        "LIGHT_ASSIST_BG = (255, 255, 255)  # token-exempt:",
+        "SYNCED_TOKENS: dict[str, tuple[tuple[int, int, int], str]] = {",
+    ):
         if snippet not in lcd:
             raise ValueError(f"Missing LCD constant: {snippet}")
 

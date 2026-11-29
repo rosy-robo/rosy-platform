@@ -401,14 +401,46 @@
       ]
     },
     "lcd": {
-      "roles": {
-        "BG": "ground",
-        "FG": "ink",
-        "MUTED": "ink-quiet",
-        "NOMINAL": "ink",
-        "WARN": "status-warn",
-        "CRIT": "status-crit",
-        "LIGHT_ASSIST": "#ffffff"
+      "syncedTokens": {
+        "_BG": "ground",
+        "_FG": "ink",
+        "_MUTED": "ink-quiet",
+        "_WARN": "status-warn",
+        "_CRIT": "status-crit",
+        "_BRAND_ROSE": "brand-rose"
+      },
+      "aliases": {
+        "_NOMINAL": "_FG"
+      },
+      "exemptConstants": {
+        "PINK": {
+          "hex": "#ee4fcb",
+          "reason": "character face pink (#ee4fcb) tuned for 32x24 glance luma > 90"
+        },
+        "BLUSH": {
+          "hex": "#84246c",
+          "reason": "warm cheek accent (#84246c, luma ~73 below 32x24 threshold)"
+        },
+        "BLACK": {
+          "hex": "#000000",
+          "reason": "pure black face canvas for ST7789 backlight contrast"
+        },
+        "CATCH": {
+          "hex": "#ffecf8",
+          "reason": "warm-white eye specular catchlight (#ffecf8)"
+        },
+        "IDENTIFY_BLUE": {
+          "hex": "#006eff",
+          "reason": "overhead-camera robot identification patch"
+        },
+        "IDENTIFY_AMBER": {
+          "hex": "#ffa500",
+          "reason": "overhead-camera robot identification patch"
+        },
+        "LIGHT_ASSIST_BG": {
+          "hex": "#ffffff",
+          "reason": "full-white LCD illumination card fill"
+        }
       }
     }
   }
