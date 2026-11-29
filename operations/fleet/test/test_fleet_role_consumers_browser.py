@@ -152,10 +152,7 @@ def test_fleet_role_styles_reach_fields_disclosures_and_headings(tmp_path, theme
                         page.locator("#topbar-more").click()
                     clear_robot_selection(page)
                     page.locator("#context-evidence-tab").click()
-                    summary = page.locator("#log-panel > summary")
-                    for opened in [False, True]:
-                        page.locator("#log-panel").evaluate("(node, open) => node.open = open", opened)
-                        _assert_control(summary)
+                    _assert_control(page.locator("#log-panel > #log-panel-heading"))
                     page.locator("#context-status-tab").click()
                 elif path == "/console/install":
                     page.get_by_role("tab", name="로봇 등록", exact=True).click()

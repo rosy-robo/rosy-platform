@@ -164,7 +164,7 @@
       </aside>
       </div>
       <ui-text id="map-legend" hidden>점은 주소입니다. 차로를 누르면 선택 검사에서 저장된 주행 경로와 통행 방향을 확인할 수 있습니다.
-        <details class="hint-more"><summary class="ui-disclosure-row">기호 안내</summary>
+        <section class="hint-more" aria-labelledby="map-legend-terms-heading"><h3 class="ui-disclosure-row" id="map-legend-terms-heading">기호 안내</h3>
           <dl class="legend-terms">
             <dt>점선 면</dt><dd>횡단보도</dd>
             <dt>색 면</dt><dd>횡단보도 대기 띠</dd>
@@ -173,7 +173,7 @@
             <dt>저장 경로</dt><dd>영상 기준선이 없는 회전부와 선택한 주행 경로는 점선으로 표시합니다.</dd>
             <dt>색 선</dt><dd>운행 경로 — 실선은 차선 주행, 점선은 좌표 주행</dd>
           </dl>
-        </details></ui-text>
+        </section></ui-text>
       <details class="plane-tools">
         <summary class="ui-disclosure-row">평면 영상 도구 · 표시 전용</summary>
         <div class="plane-tools-body">
@@ -276,8 +276,8 @@
     <ui-section aria-labelledby="survey-heading">
       <ui-head><h2 class="ui-section-heading" id="survey-heading">지도 만들기</h2></ui-head>
       <ui-text id="survey-reference" role="status">조사 기준 없음</ui-text>
-      <details id="survey-setup">
-        <summary class="ui-disclosure-row">시작점·방향·축척 설정</summary>
+      <section id="survey-setup" class="survey-section" aria-labelledby="survey-setup-heading">
+        <h3 class="ui-disclosure-row" id="survey-setup-heading">시작점·방향·축척 설정</h3>
         <div class="form survey-form">
           <label>원점 x (m)<input class="ui-field" id="survey-x" type="number" min="-1000" max="1000" step="any" value="0"></label>
           <label>원점 y (m)<input class="ui-field" id="survey-y" type="number" min="-1000" max="1000" step="any" value="0"></label>
@@ -288,7 +288,7 @@
         </div>
         <ui-text id="survey-odometry-note">odom은 장치의 거리 단위입니다. 외부 측량 정확도나 운행 위치 승인을 뜻하지 않습니다.</ui-text>
         <ui-button id="survey-new" kind="primary" disabled>빈 조사 초안 만들기</ui-button>
-      </details>
+      </section>
       <details id="survey-editor">
         <summary class="ui-disclosure-row">장소·도로·시설 추가와 수정</summary>
         <div class="form survey-form">
@@ -321,11 +321,12 @@
         <ui-text>장소·신호등·표식은 한 점, 정지선은 두 점, 금지 구역은 세 점 이상입니다. 도로는 시작 장소부터 끝 장소까지 실제 모양대로 찍습니다.</ui-text>
         <ui-button id="element-save" kind="primary" disabled>초안에 요소 추가</ui-button>
       </details>
-      <details><summary class="ui-disclosure-row">지도 요소·도로 근거</summary><ol id="survey-elements" class="survey-elements"></ol></details>
-      <details><summary class="ui-disclosure-row">운행 전 좌표·도로 검토</summary>
+      <section class="survey-section" aria-labelledby="survey-elements-heading"><h3 class="ui-disclosure-row" id="survey-elements-heading">지도 요소·도로 근거</h3><ol id="survey-elements" class="survey-elements"></ol></section>
+      <section class="survey-section" aria-labelledby="survey-review-heading">
+        <h3 class="ui-disclosure-row" id="survey-review-heading">운행 전 좌표·도로 검토</h3>
         <label>확인한 기준과 도로의 검토 근거<textarea class="ui-field" id="survey-review-note" rows="3" maxlength="1000"></textarea></label>
         <ui-button id="survey-review" kind="quiet" disabled>검토 근거를 초안에 반영</ui-button>
-      </details>
+      </section>
       <ui-text id="survey-status" role="status" aria-live="polite">새 지도는 초안으로 쌓습니다. 저장·검토·활성화 전까지 운행에 사용하지 않습니다.</ui-text>
     </ui-section>
     <ui-section aria-labelledby="profile-heading">
@@ -400,8 +401,8 @@
           <ui-button id="reality-camera" kind="quiet" disabled>카메라까지 겹쳐 대조</ui-button>
           <ui-button id="reality-apply" kind="irreversible" disabled>초안을 운행 경로에 맞추기</ui-button></div>
         <ui-status id="reality-verdict" state="empty">아직 대조하지 않았습니다</ui-status>
-        <details><summary class="ui-disclosure-row">차로별 결과</summary><ol id="reality-lanes" class="survey-elements"></ol></details>
-        <details><summary class="ui-disclosure-row">구역별 결과</summary><ol id="reality-zones" class="survey-elements"></ol></details>
+        <section class="reality-section" aria-labelledby="reality-lanes-heading"><h3 class="ui-disclosure-row" id="reality-lanes-heading">차로별 결과</h3><ol id="reality-lanes" class="survey-elements"></ol></section>
+        <section class="reality-section" aria-labelledby="reality-zones-heading"><h3 class="ui-disclosure-row" id="reality-zones-heading">구역별 결과</h3><ol id="reality-zones" class="survey-elements"></ol></section>
       </ui-section>
     </div>
     <ui-section aria-labelledby="teach-heading">
