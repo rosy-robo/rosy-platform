@@ -1,5 +1,6 @@
 name: 버그 보고
 description: 재현 순서와 실행 버전을 남겨 문제를 함께 확인합니다.
+labels: ["bug"]
 body:
   - type: markdown
     attributes:
@@ -7,6 +8,17 @@ body:
         같은 문제가 이미 보고되었는지 먼저 확인해 주세요.
         공개 이슈입니다. 로그·화면의 실제 주소·계정·토큰을 지워 주세요.
         재현을 위해 실물 로봇을 움직여야 한다면 먼저 장비 사용 승인을 받습니다.
+  - type: dropdown
+    id: area
+    attributes:
+      label: 영역
+      description: 맞는 영역 라벨(area:*)을 이슈에 붙입니다. 여러 영역이면 모두 고릅니다.
+      multiple: true
+      options:
+        - fleet
+        - pinky
+        - omx
+        - 공통·기타
   - type: input
     id: revision
     attributes:
