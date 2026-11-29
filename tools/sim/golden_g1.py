@@ -19,8 +19,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for _rel in ("tools/sim", "operations/fleet", "operations/account", "operations/decision/src",
-             "operations/world/src", "operations/site_execution/src", "contracts/foundation",
+for _rel in ("tools/sim", "contracts/foundation", "operations/fleet", "operations/account", "operations/decision/src",
+             "operations/world/src", "operations/site_execution/src",
              "contracts/learning/src", "contracts/skill/src", "contracts/motion/src", "middleware/core/services"):
     if str(ROOT / _rel) not in sys.path:
         sys.path.insert(0, str(ROOT / _rel))
