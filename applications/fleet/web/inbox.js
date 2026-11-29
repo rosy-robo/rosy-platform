@@ -141,8 +141,8 @@ export function createInboxPanel({ scope, el, readView, isLocked = () => false }
         title.textContent = "판단 근거";
         const receipt = document.createElement("p");
         receipt.dataset.messageEvidence = "";
-        evidence.append(title, receipt, raw);
-        item.append(heading, status, evidence);
+        evidence.append(title, receipt);
+        item.append(heading, status, evidence, raw);
       }
       if (item.dataset.stuckId && item.dataset.stuckId !== stuck.stuck_id) {
         const focused = item.contains?.(document.activeElement);

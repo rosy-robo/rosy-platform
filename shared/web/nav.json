@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "adr": "D-1091",
+  "ownershipInvariants20261117": {
+    "switcherMovesNavigationOnly": true,
+    "fleetManualPad": "left-robot-panel-collapsed",
+    "robotOwns": ["enrollment-codes", "console.teleop", "traffic-policy"],
+    "pilotOwns": ["driving-recording"],
+    "estopStopsCoLocatedOmxArm": true,
+    "faceLcdLanguage": "en"
+  },
+  "pillars": [
+    {
+      "id": "site-ops",
+      "label": "관제",
+      "apps": [
+        { "id": "fleet", "label": "관제 (Fleet)", "href": "/console" },
+        { "id": "monitoring", "label": "모니터링", "href": "/monitoring" },
+        { "id": "calibration", "label": "보정", "href": "/calibration" },
+        { "id": "world", "label": "월드", "href": "/world" }
+      ]
+    },
+    {
+      "id": "robot-pilot",
+      "label": "로봇·파일럿",
+      "apps": [
+        { "id": "robot", "label": "로봇 대시보드", "href": "/robot" },
+        { "id": "pilot", "label": "파일럿 주행", "href": "/pilot" }
+      ]
+    },
+    {
+      "id": "learning",
+      "label": "Learning 열기",
+      "apps": [
+        { "id": "learning-home", "label": "학습 홈 (W1)", "href": "/learning" }
+      ]
+    },
+    {
+      "id": "harbor",
+      "label": "하버",
+      "externalRepo": "rosy-robo/harborlogi",
+      "apps": [
+        { "id": "harbor-web", "label": "HarborLogi", "href": "/harbor" }
+      ]
+    }
+  ],
+  "shells": {
+    "fleet": {
+      "root": "applications/fleet/web",
+      "compiler": "applications/fleet/web/shared/fleet_components.py",
+      "pages": {
+        "index.html": "console",
+        "installation/install.html": "install",
+        "sitemap/site-map.html": "map",
+        "cell/cell.html": "work",
+        "work/policy.html": "work",
+        "maintenance/maintenance.html": "install"
+      },
+      "documentPages": [
+        "accounts.html",
+        "profile.html",
+        "login.html",
+        "learning.html"
+      ]
+    },
+    "learning": {
+      "root": "learning/curation/perception/review_app_web",
+      "compiler": "learning/curation/perception/review_shell.py",
+      "targetWorkspaces": ["W1-home", "W2-data", "W3-review", "W4-evidence-vlm", "W5-tasks", "W6-sim-ladder", "W7-record-eval"],
+      "pages": [
+        "learning.html",
+        "catalog.html",
+        "index.html",
+        "tasks.html",
+        "evaluate.html",
+        "accounts.html",
+        "camera.html",
+        "workspaces.html",
+        "omx.html",
+        "pixels.html",
+        "vlm.html",
+        "sim.html",
+        "ladder.html",
+        "classes.html",
+        "incidents.html",
+        "record.html",
+        "imitate.html",
+        "workflow.html",
+        "canonical.html",
+        "world-experiments.html"
+      ]
+    }
+  }
+}
