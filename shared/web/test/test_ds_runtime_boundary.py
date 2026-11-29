@@ -203,3 +203,78 @@ def test_html_gates_accept_both_legacy_and_rosy_ds_links():
 
     assert "src=\"/common/rosy-ds/rosy-ui.js\"" in test_stop_always_live.UI_SCRIPTS
     assert any(s in '<script type="module" src="/common/rosy-ds/rosy-ui.js"></script>' for s in test_stop_always_live.UI_SCRIPTS)
+
+
+def _tracked_product_token_pages() -> list[tuple[Path, str]]:
+    proc = subprocess.run(
+        [
+            "git",
+            "ls-files",
+            "--",
+            "applications/",
+            "middleware/",
+            "operations/",
+            "learning/",
+            "deploy/",
+            "shared/",
+        ],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    pages: list[tuple[Path, str]] = []
+    for rel in sorted(proc.stdout.splitlines()):
+        if not rel.endswith(".html"):
+            continue
+        rel_path = Path(rel)
+        if {"test", "vendor"} & set(rel_path.parts):
+            continue
+        page = REPO / rel_path
+        text = page.read_text(encoding="utf-8")
+        if "/common/tokens.css" in text or "./common/tokens.css" in text:
+            pages.append((page, text))
+    return pages
+
+
+def _domain_stylesheets(html: str) -> list[str]:
+    stripped = re.sub(r"<!--.*?-->", "", html, flags=re.S)
+    legacy_ds = {cutover_ds_links.TOKENS_CSS, *cutover_ds_links.LEGACY_UI_CSS}
+    hrefs: list[str] = []
+    for tag in re.findall(r"<link\b[^>]*>", stripped, re.I):
+        if not cutover_ds_links._REL_STYLESHEET_RE.search(tag):
+            continue
+        match = re.search(r'\bhref=(["\'])([^"\']+)\1', tag, re.I)
+        if not match:
+            continue
+        href = match.group(2)
+        if any(href in (f"{prefix}common/{name}",) for prefix in ("/", "./") for name in legacy_ds):
+            continue
+        hrefs.append(href)
+    return hrefs
+
+
+def test_cutover_dry_run_on_all_tracked_product_html_preserves_all_link_gates():
+    pages = _tracked_product_token_pages()
+    assert len(pages) >= 40, f"expected >= 40 tracked product HTML pages linking tokens.css, got {len(pages)}"
+
+    for page, original in pages:
+        rel = page.relative_to(REPO).as_posix()
+        transformed = cutover_ds_links.cutover_html(original)
+
+        assert cutover_ds_links.cutover_html(transformed) == transformed, f"{rel}: cutover not idempotent"
+
+        if not re.search(r"\bdata-theme-pin\b", original, re.I):
+            assert registry._THEME_JS.search(transformed), f"{rel}: _THEME_JS failed after cutover"
+
+        if "/common/ui.js" in original or "./common/ui.js" in original:
+            assert test_shared_controls.loads_shared_ui(page, transformed), (
+                f"{rel}: loads_shared_ui failed after cutover"
+            )
+            assert any(script in transformed for script in test_stop_always_live.UI_SCRIPTS), (
+                f"{rel}: UI_SCRIPTS did not match after cutover"
+            )
+
+        for href in _domain_stylesheets(original):
+            assert href in transformed, f"{rel}: domain stylesheet dropped after cutover: {href}"

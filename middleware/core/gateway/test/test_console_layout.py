@@ -79,7 +79,10 @@ def test_a_hidden_view_does_not_take_layout():
     assert re.search(r"(?m)^\[hidden\]\s*\{[^}]*display:\s*none\s*!important", shared), (
         "[hidden]을 display:none !important로 고정하는 공용 규칙이 없다"
     )
-    assert "/common/components.css" in INDEX.read_text(encoding="utf-8"), "콘솔이 그 공용 규칙을 싣지 않는다"
+    markup = INDEX.read_text(encoding="utf-8")
+    assert "/common/components.css" in markup or "/common/rosy-ds/rosy-ui.css" in markup, (
+        "콘솔이 그 공용 규칙을 싣지 않는다"
+    )
 
 
 def test_the_console_does_not_scroll():
