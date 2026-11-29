@@ -226,8 +226,9 @@ def _theme_problems(base: Path, row: dict, label: str, medium) -> list[str]:
                 found.append(f"theme: {label} {here} 정적 theme-color {colour}가 dark --ground {ground}가 아니다")
     if not pinned:
         for sheet in _pages(base, path, ".css"):
-            if sheet.name not in ("tokens.css", "rosy-tokens.css") and _COLOUR_SCHEME.search(sheet.read_text(encoding="utf-8")):
-                found.append(f"theme: {label} {sheet.relative_to(base).as_posix()}가 color-scheme을 선언한다 — 테마 블록의 몫이다")
+            rel_sheet = sheet.relative_to(base).as_posix()
+            if rel_sheet not in ("shared/web/tokens.css", "shared/web/rosy-ds/rosy-tokens.css") and _COLOUR_SCHEME.search(sheet.read_text(encoding="utf-8")):
+                found.append(f"theme: {label} {rel_sheet}가 color-scheme을 선언한다 — 테마 블록의 몫이다")
     return found
 
 

@@ -34,7 +34,11 @@ PENDING_TOKENS = set()
 
 def test_every_token_in_tokens_css_is_read_somewhere():
     tokens = set(re.findall(r"^\s*(--[a-z0-9-]+):", (WEB / "tokens.css").read_text(encoding="utf-8"), re.M))
-    text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in _sources({".css", ".js", ".html", ".mjs", ".py", ".kt", ".gradle", ".xml", ".yaml"}) if p.name not in ("tokens.css", "rosy-tokens.css") and p != Path(__file__))
+    text = "\n".join(
+        p.read_text(encoding="utf-8", errors="ignore")
+        for p in _sources({".css", ".js", ".html", ".mjs", ".py", ".kt", ".gradle", ".xml", ".yaml"})
+        if _rel(p) not in ("shared/web/tokens.css", "shared/web/rosy-ds/rosy-tokens.css") and p != Path(__file__)
+    )
     unused = sorted(t for t in tokens if t not in text and not re.search(rf"var\({re.escape(t)}\b", (WEB / "tokens.css").read_text(encoding="utf-8")))
     assert unused == sorted(PENDING_TOKENS), f"tokens nobody reads: {unused}; delete them, or lower PENDING_TOKENS when the first reader lands"
 
@@ -65,9 +69,10 @@ def _consumer_texts():
 
 
 def _product(suffix):
+    generated = {"shared/web/rosy-ds/rosy-tokens.css", "shared/web/rosy-ds/rosy-ui.css"}
     for root in PRODUCT_ROOTS:
         for path in root.rglob(f"*{suffix}"):
-            if path.is_file() and not ({"test", "vendor", "node_modules", "rosy-ds"} & set(path.relative_to(REPO).parts)):
+            if path.is_file() and not ({"test", "vendor", "node_modules"} & set(path.relative_to(REPO).parts)) and _rel(path) not in generated:
                 yield path
 
 
