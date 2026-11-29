@@ -232,8 +232,8 @@ def test_every_palette_token_map_js_reads_is_declared():
 
 def test_tokens_are_linked_before_the_surface_stylesheet():
     """토큰이 나중에 로드되면 표면 규칙이 정의되지 않은 값을 먼저 만난다."""
-    html = (WEB_ROOT / "index.html").read_text(encoding="utf-8")
-    tokens_match = re.search(r"(?:rosy-ds/rosy-)?tokens\.css", html)
+    html = re.sub(r"<!--.*?-->", "", (WEB_ROOT / "index.html").read_text(encoding="utf-8"), flags=re.S)
+    tokens_match = re.search(r"<link\b[^>]*href=[\"'](?:\./|/)common/(?:rosy-ds/rosy-)?tokens\.css[\"']", html)
     styles_at = html.find("styles.css")
 
     assert tokens_match is not None, "index.html이 tokens.css 또는 rosy-tokens.css를 링크하지 않는다"

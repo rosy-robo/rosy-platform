@@ -27,6 +27,8 @@ _LINK_RE = re.compile(
     r"""<link\b[^>]*\bhref=(?P<q>["'])(?P<prefix>\./|/)common/(?P<asset>[^"']+)(?P=q)[^>]*>""",
     re.I,
 )
+_REL_STYLESHEET_RE = re.compile(r"""\brel\s*=\s*(?:"stylesheet"|'stylesheet'|stylesheet\b)""", re.I)
+_SKIP_DIR_PARTS = frozenset({"test", "node_modules", "build", "install", ".worktrees", ".git"})
 _SCRIPT_RE = re.compile(
     r"""<script\b[^>]*\bsrc=(?P<q>["'])(?P<prefix>\./|/)common/(?P<asset>[^"']+)(?P=q)[^>]*>\s*</script>""",
     re.I,
@@ -59,7 +61,9 @@ def _rewrite_segment(segment: str, state: dict[str, bool]) -> str:
             break
         asset = m.group("asset")
         prefix = m.group("prefix")
-        if asset == TOKENS_CSS:
+        if not _REL_STYLESHEET_RE.search(m.group(0)):
+            pos = m.end()
+        elif asset == TOKENS_CSS:
             replacement = m.group(0).replace(f"{prefix}common/{asset}", f"{prefix}common/{ROSY_TOKENS_CSS}", 1)
             out = out[:m.start()] + replacement + out[m.end():]
             pos = m.start() + len(replacement)
@@ -122,8 +126,7 @@ def _ensure_theme_after_tokens(html: str) -> str:
                 eol = "\r\n" if "\r\n" in html else "\n"
                 nl = seg.find("\n", m.end())
                 sep = f"{eol}{indent}" if nl != -1 and re.fullmatch(r"[ \t]*\r?", seg[m.end():nl]) else ""
-                canonical_theme = f'<script src="{m.group("prefix")}common/theme.js"></script>'
-                parts[idx] = seg[:m.end()] + sep + canonical_theme + seg[m.end():]
+                parts[idx] = seg[:m.end()] + sep + theme_tag + seg[m.end():]
                 return "".join(parts)
     return html
 
@@ -146,7 +149,9 @@ def _iter_html_files(targets: list[str]) -> list[Path]:
     for raw in targets:
         path = Path(raw)
         if path.is_dir():
-            files.extend(sorted(p for p in path.rglob("*.html") if p.is_file()))
+            files.extend(
+                sorted(p for p in path.rglob("*.html") if p.is_file() and not (_SKIP_DIR_PARTS & set(p.parts)))
+            )
         elif path.is_file():
             files.append(path)
         else:

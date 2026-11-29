@@ -296,7 +296,11 @@ def test_rosy_brand_tokens_are_used_by_wordmark_and_surface_navigation():
     # D-741 6: the role surfaces switch screens in the shared rail; its sheet owns the position mark.
     rail = (WEB_COMPONENTS.parent / "app-shell.css").read_text(encoding="utf-8")
     assert 'createNode("a", "ui-rail-item", short)' in (DASHBOARD / "shell" / "shell.js").read_text(encoding="utf-8")
-    assert '<link rel="stylesheet" href="/common/app-shell.css">' in (DASHBOARD / "surface.html").read_text(encoding="utf-8")
+    surf_html = (DASHBOARD / "surface.html").read_text(encoding="utf-8")
+    assert (
+        '<link rel="stylesheet" href="/common/app-shell.css">' in surf_html
+        or '<link rel="stylesheet" href="/common/rosy-ds/rosy-ui.css">' in surf_html
+    )
     assert "ui-brand b" in components and "color: var(--brand-rose)" in components
     assert ".brand b" in legacy_shell and "color: var(--brand-rose)" in legacy_shell
     active = rail.split('.ui-rail-item[aria-current="page"]', 1)[1].split("}", 1)[0]

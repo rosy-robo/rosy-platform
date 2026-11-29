@@ -11,7 +11,7 @@ import tempfile
 
 WEB = Path(__file__).resolve().parents[1]
 REPO = WEB.parents[1]
-MANIFEST_PATH = WEB / "rosy-runtime" / "manifest.json"
+MANIFEST_PATH = WEB / "rosy-runtime" / "runtime-manifest.json"
 TOOLS_DIR = WEB / "tools"
 
 for _p in (str(Path(__file__).resolve().parent), str(TOOLS_DIR)):

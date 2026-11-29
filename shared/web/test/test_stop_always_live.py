@@ -19,7 +19,12 @@ PAGE_ROOTS = tuple(REPO / name for name in ("src", "applications", "operations",
 def _rel(path: Path) -> str:
     return Path(os.path.relpath(path, REPO)).as_posix()
 UI_SCRIPT = 'src="/common/ui.js"'
-UI_SCRIPTS = (UI_SCRIPT, 'src="/common/rosy-ds/rosy-ui.js"')
+UI_SCRIPTS = (
+    UI_SCRIPT,
+    'src="./common/ui.js"',
+    'src="/common/rosy-ds/rosy-ui.js"',
+    'src="./common/rosy-ds/rosy-ui.js"',
+)
 
 
 class StopScan(HTMLParser):
