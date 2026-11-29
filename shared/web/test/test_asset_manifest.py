@@ -68,7 +68,6 @@ def test_hold_ticker_is_shared():
 FROZEN_PREACT_CONSUMERS = frozenset({
     "applications/fleet/web/cell/arm-incident-clear.js",
     "applications/fleet/web/cell/cell-job-panel.js",
-    "applications/fleet/web/localization-panel.js",
     "applications/fleet/web/roster-presentation.js",
     "applications/fleet/web/roster-workspace.js",
     "applications/fleet/web/shared/cell-cockpit-stage.js",
@@ -79,7 +78,7 @@ FROZEN_PREACT_CONSUMERS = frozenset({
 
 
 def test_preact_ui_consumers_are_frozen_at_nine_fleet_files():
-    """D-1091 §5 — preact-ui.js / htm-preact consumers may only shrink from the 9 Fleet files."""
+    """D-1091 §5 — preact-ui.js / htm-preact consumers may only shrink (C1 retired: 9 -> 8)."""
     repo = WEB.parents[1]
     pattern = re.compile(r"preact-ui\.js|htm-preact\.esm\.min\.js")
     found = set()

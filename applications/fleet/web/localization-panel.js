@@ -1,7 +1,6 @@
 // Pinky localization & D-1022 map-binding monitoring + command controls inside the C24 robot panel.
 import { OPERATOR_REASON } from "/console/assets/authorization.js";
-import { html, render as renderDom } from "/common/vendor/htm-preact.esm.min.js";
-import { PanelKvList } from "/console/assets/cockpit-hosts.js";
+import { EVIDENCE_LABEL } from "/common/core_ui_logic.js";
 import { node, patchHidden, patchText } from "/common/control-dom.js";
 import { setOffBy } from "/common/cause-line.js";
 import {
@@ -17,6 +16,19 @@ function quietButton(label, { workRead = false } = {}) {
   Object.assign(btn, { type: "button", textContent: label });
   if (workRead) btn.dataset.workRead = "";
   return btn;
+}
+
+function renderKvList(host, rows = []) {
+  const dl = document.createElement("dl");
+  dl.className = "robot-panel-kv";
+  for (const [label, value] of rows) {
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = value || EVIDENCE_LABEL.unavailable;
+    dl.append(dt, dd);
+  }
+  host.replaceChildren(dl);
 }
 
 export function createLocalizationPanel({
@@ -106,7 +118,7 @@ export function createLocalizationPanel({
     const kvSig = `${id}:${JSON.stringify(summary.kvRows)}`;
     if (kvSig !== lastKvSig) {
       lastKvSig = kvSig;
-      renderDom(html`<${PanelKvList} rows=${summary.kvRows} />`, kvHost);
+      renderKvList(kvHost, summary.kvRows);
     }
 
     if (entry.candIdx >= summary.candidates.length) entry.candIdx = 0;

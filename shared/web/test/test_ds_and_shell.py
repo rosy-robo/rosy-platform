@@ -25,7 +25,7 @@ def test_rosy_ds_spec_and_bundle_stay_in_sync():
         assert key in spec_doc, key
     assert len(spec_doc["custom_elements"]) == 16
     assert spec_doc["limits"]["details_page_max"] == 8
-    assert spec_doc["limits"]["preact_freeze_count"] == 9
+    assert spec_doc["limits"]["preact_freeze_count"] == 8
     assert _load("tools/build_ds.py", "build_ds").main(["--check"]) == 0
 
 
@@ -40,3 +40,13 @@ def test_inbox_stuck_row_keeps_details_un_nested():
     source = (REPO / "applications/fleet/web/inbox.js").read_text(encoding="utf-8")
     assert "evidence.append(title, receipt, raw)" not in source
     assert re.search(r"item\.append\([^;]*\bevidence\b[^;]*\braw\b", source)
+
+
+def test_bench_record_details_stay_flat_and_within_budget():
+    html_text = (REPO / "deploy/robot/omx/bench_record.html").read_text(encoding="utf-8")
+    total = len(re.findall(r"<details\b", html_text))
+    assert total <= 8, f"bench_record.html exceeds D-1091 <details> ceiling 8: {total}"
+    depth = 0
+    for match in re.finditer(r"<(/?)details\b", html_text):
+        depth += -1 if match.group(1) else 1
+        assert depth <= 1, f"bench_record.html has nested <details> at offset {match.start()}"
