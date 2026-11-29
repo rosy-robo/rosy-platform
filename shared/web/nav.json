@@ -34,14 +34,6 @@
       "apps": [
         { "id": "learning-home", "label": "학습 홈 (W1)", "href": "/learning" }
       ]
-    },
-    {
-      "id": "harbor",
-      "label": "하버",
-      "externalRepo": "rosy-robo/harborlogi",
-      "apps": [
-        { "id": "harbor-web", "label": "HarborLogi", "href": "/harbor" }
-      ]
     }
   ],
   "shells": {

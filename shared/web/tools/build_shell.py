@@ -18,8 +18,8 @@ def check_nav_and_shells(nav_path: Path = NAV_PATH) -> dict[str, int]:
     if nav.get("schemaVersion") != 1:
         raise ValueError(f"Unsupported nav.json schemaVersion: {nav.get('schemaVersion')}")
     pillars = [p["id"] for p in nav.get("pillars", [])]
-    if pillars != ["site-ops", "robot-pilot", "learning", "harbor"]:
-        raise ValueError(f"Unexpected 4-pillar order: {pillars}")
+    if pillars != ["site-ops", "robot-pilot", "learning"]:
+        raise ValueError(f"Unexpected 3-pillar order: {pillars}")
 
     inv = nav.get("ownershipInvariants20261117", {})
     if not (inv.get("switcherMovesNavigationOnly") and inv.get("estopStopsCoLocatedOmxArm")):

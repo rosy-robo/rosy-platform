@@ -31,7 +31,7 @@ def test_rosy_ds_spec_and_bundle_stay_in_sync():
 
 def test_nav_json_matches_fleet_and_learning_shells():
     counts = _load("tools/build_shell.py", "build_shell").check_nav_and_shells(ROOT / "nav.json")
-    assert counts["pillars"] == 4
+    assert counts["pillars"] == 3
     assert counts["fleet_pages"] >= 10
     assert counts["learning_pages"] >= 7
 
