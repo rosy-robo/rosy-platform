@@ -7,7 +7,7 @@
 Publish mode:
 1. ``git fetch origin``. If origin/main is not an ancestor of local main, ``git merge-tree`` (no checkout
    is touched) decides: conflicts only in ``SYNC_RECORDS`` (content conflicts) -> exit 4 and the sync
-   landing commands; anything else (code, add/add, rename/delete) -> exit 3 "sync needs 동기화·게시 담당". This
+   landing commands; anything else (code, add/add, rename/delete) -> exit 3 "sync needs 수동 동기화". This
    version never performs a sync landing itself.
 2. Publish SHA: the newest commit of ``--topo-order --ancestry-path origin/main..main`` (contains
    origin/main, is in local main) with a green FULL land record. Not ``--first-parent``: a land.py landing
@@ -49,7 +49,7 @@ browser proof, runs those chunks on a test host and records the clean passes (``
 
 Exit codes: 0 done, planned (dry run), nothing to publish or not due | 1 git/gh failure, Safety-Review
 range red, ci-result failed or a refusal (branch exists, PR not a publish PR) | 2 usage | 3 sync needs
-동기화·게시 담당 | 4 clean sync landing needed first | 5 not ready yet (ci-result pending, mergeable UNKNOWN) |
+수동 동기화 | 4 clean sync landing needed first | 5 not ready yet (ci-result pending, mergeable UNKNOWN) |
 6 PR not mergeable: sync needed | 7 a publish PR is already open | 8 land record format not recognised |
 9 secret scan hit in origin/main..SHA (commit, path and rule printed, never the value).
 
@@ -331,7 +331,7 @@ def publish(repo: Path, args: argparse.Namespace, now: datetime) -> str:
     if not ancestor(repo, "origin/main", "main"):
         blocking = sync_conflicts(repo)
         if blocking:
-            raise Stop(3, "sync needs 동기화·게시 담당: " + ", ".join(blocking))
+            raise Stop(3, "sync needs 수동 동기화: " + ", ".join(blocking))
         raise Stop(4, "origin/main is not in local main; the merge is clean or records-only. Sync first:"
                       + sync_commands(now))
     if getattr(args, "via_ci", False):
@@ -473,7 +473,7 @@ def merge_when_green(repo: Path, pr: str, apply: bool, now: datetime, via_ci: bo
         return f"{merged}; local main already contains origin/main"
     blocking = sync_conflicts(repo)
     if blocking:
-        raise Stop(3, f"{merged}; sync needs 동기화·게시 담당: " + ", ".join(blocking))
+        raise Stop(3, f"{merged}; sync needs 수동 동기화: " + ", ".join(blocking))
     return f"{merged}. Sync origin/main back into local main (no fast-forward: main moved past the SHA):" \
            + sync_commands(now)
 
@@ -493,7 +493,7 @@ def main(argv: list[str] | None = None, now: datetime | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="push/open the PR or merge (default: dry run)")
     parser.add_argument("--no-auto-merge", action="store_true", help="with --apply: do not enable auto-merge on the new PR")
     parser.add_argument("--min-hours", type=float, default=6.0)
-    parser.add_argument("--force-blocked", metavar="REASON", help="publish now: a teammate PR waits on it")
+    parser.add_argument("--force-blocked", metavar="REASON", help="publish now: another PR waits on it")
     parser.add_argument("--merge-when-green", metavar="PR", help="PR number, or 'auto' for the single open publish PR")
     parser.add_argument("--via-ci", action="store_true",
                         help="publish/merge using GitHub ci-result without requiring a local lab FULL record (D-1052)")

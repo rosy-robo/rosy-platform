@@ -525,7 +525,7 @@ def prune_remote(root: Path, now: float, apply: bool = False, days: float = REMO
         authors = sorted({f"{n} <{e}>" for n, e in pairs}) or ["unknown"]
         if not (me_email and pairs and all(e.lower() == me_email for _, e in pairs)):
             reported += 1
-            say(f"REPORT  origin/{branch} ({age_d:.0f}d, authors={', '.join(authors)}): teammate/other commits; report only")
+            say(f"REPORT  origin/{branch} ({age_d:.0f}d, authors={', '.join(authors)}): other authors' commits; report only")
             continue
         ref = f"refs/archive/origin/{branch}@{sha[:10]}"
         if not apply:
@@ -546,7 +546,7 @@ def prune_remote(root: Path, now: float, apply: bool = False, days: float = REMO
         say(f"DELETED origin/{branch} ({age_d:.0f}d, archived {ref})")
         done += 1
     say(f"[worktrees] {'deleted' if apply else 'would delete'} {done} remote branch(es) idle over {days:.0f} days"
-        f" with no open PR (own commits only; {reported} teammate/other reported)")
+        f" with no open PR (own commits only; {reported} by other authors reported)")
     return done
 
 

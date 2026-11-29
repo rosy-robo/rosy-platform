@@ -43,7 +43,7 @@ def test_jaw7_mesh_is_the_mirror_of_jaw6():
 
 
 def test_gap_follows_the_pad_geometry_and_is_square_at_the_design_angle():
-    # The team's README quotes 29.977 mm at 0.35 rad; the mesh pad faces give 30.977 mm (exactly 1.000 mm more).
+    # The jaw README quotes 29.977 mm at 0.35 rad; the mesh pad faces give 30.977 mm (exactly 1.000 mm more).
     assert g.gap_m(.35)*1000 == pytest.approx(30.977, abs=.01)
     assert [g.gap_m(q) for q in (.2, .3, .4, .5)] == sorted(g.gap_m(q) for q in (.2, .3, .4, .5))
     assert g.gap_m(g.angle_for_gap(.03)) == pytest.approx(.03, abs=1e-7)

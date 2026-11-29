@@ -52,16 +52,16 @@ import_rules:
 concerns: [learning, decision, control, safety, contracts, other]
 
 # Capability view (2026-10-27): every root also carries one `capability:`, the
-# Jira role Epic that reviews it. It does not change part, concern or import
+# role area that reviews it. It does not change part, concern or import
 # rules; folders stay where D-427 put them. `platform` is shared code with no
 # role owner (reviewed by the `*` CODEOWNERS default). Owners are GitHub logins.
 # Checked against .github/CODEOWNERS by test/architecture/test_capability_owners.py.
 capabilities:
-  fleet: {epic: KAN-19, owners: [livsbittt]}
-  pinky: {epic: KAN-20, owners: [livsbittt]}
-  omx: {epic: KAN-21, owners: [livsbittt]}
-  vision_ai: {epic: KAN-22, owners: [livsbittt]}
-  platform: {epic: null, owners: []}
+  fleet: {owners: [livsbittt]}
+  pinky: {owners: [livsbittt]}
+  omx: {owners: [livsbittt]}
+  vision_ai: {owners: [livsbittt]}
+  platform: {owners: []}
 
 # App view (2026-11-18 release split, step 1): every root also carries one
 # `app:`, the product app that owns it and whose publish evidence it belongs to.
