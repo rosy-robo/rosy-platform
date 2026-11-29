@@ -35,7 +35,7 @@ CAPS = {
     "operations": 2103,
     "shared": 162,
     "test": 1445,
-    "tools": 587,
+    "tools": 563,
 }
 #: Cap minus count above this warns: lower the cap to keep the ratchet tight.
 SLACK_WARN = 40
