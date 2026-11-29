@@ -18,7 +18,7 @@ COMMON = Path(__file__).parent.parent
 COMPONENTS = COMMON / "components.css"
 UI = COMMON / "ui.js"
 TOKENS = COMMON / "tokens.css"
-FACE = ROOT / 'middleware' / 'robot_ui' / "face" / "emotion" / "info_screen.py"
+FACE = ROOT / 'middleware' / 'robot_ui' / "face" / "emotion" / "rosy_lcd_tokens.py"
 PITCH = ROOT / "operations" / "apps" / "games" / "games" / "web" / "styles.css"
 
 # 표면 목록은 shared/web/surfaces.yaml 한 곳에서만 읽는다 (D-329 Decision 1).

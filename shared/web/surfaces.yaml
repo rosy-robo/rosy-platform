@@ -353,7 +353,7 @@ surfaces:
     role: 로봇 LCD — 부팅 단계·이름·로그인 코드 표시만, 입력과 명령이 없다 (D-370 1항)
     owns: []
     contracts: [token_parity]
-    token_copy: middleware/robot_ui/face/emotion/info_screen.py
+    token_copy: middleware/robot_ui/face/emotion/rosy_lcd_tokens.py
     baseline_reason: >
       LCD 화면은 브라우저 캡처 회차(G2) 대상이 아니다. 정보 화면 캡처는
       test_info_screen_capture가 호스트에서 만들고 저장소에 기준선을 두지 않는다.
