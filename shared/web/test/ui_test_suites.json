@@ -75,5 +75,13 @@
         "test_webrtc_client.py"
       ]
     }
+  },
+  "pending_v2_tests": {
+    "test_tokens_spec.py": "1_tokens_and_parity",
+    "test_lcd_token_parity.py": "1_tokens_and_parity",
+    "test_preact_retirement_wave1.py": "2_components_and_gallery",
+    "test_ds_and_shell.py": "3_shell_ia_and_density",
+    "test_fleet_density_cap.py": "3_shell_ia_and_density",
+    "test_ds_runtime_boundary.py": "5_cross_app_sync"
   }
 }

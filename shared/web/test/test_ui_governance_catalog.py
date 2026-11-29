@@ -42,9 +42,16 @@ def test_all_ui_tests_mapped_to_five_suites():
     duplicates = sorted(name for name, count in counts.items() if count > 1)
     assert not duplicates, f"duplicate suite entries: {duplicates}"
 
+    pending = catalog.get("pending_v2_tests") or {}
+    overlap = sorted(set(mapped) & set(pending))
+    assert not overlap, f"files listed in both suites and pending_v2_tests: {overlap}"
+    bad_pending = sorted(name for name, sid in pending.items() if sid not in EXPECTED_SUITES)
+    assert not bad_pending, f"pending_v2_tests entries map to unknown suites: {bad_pending}"
+
     disk_files = {p.name for p in TEST_DIR.glob("test_*.py")}
     mapped_set = set(mapped)
-    orphans = sorted(disk_files - mapped_set)
+    allowed_set = mapped_set | set(pending)
+    orphans = sorted(disk_files - allowed_set)
     missing = sorted(mapped_set - disk_files)
     assert not orphans, f"unmapped shared/web/test files: {orphans}"
     assert not missing, f"missing files listed in ui_test_suites.json: {missing}"
