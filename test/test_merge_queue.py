@@ -29,7 +29,7 @@ def fake_run_gh(monkeypatch, data):
     def fake(repo, *args):
         calls.append(args)
         if args[:3] == ("repo", "view", "--json"):
-            return "livsbittt/rosy-platform\n"  # real gh -q output ends with a newline
+            return "rosy-robo/rosy-platform\n"  # real gh -q output ends with a newline
         if args[:2] == ("api", "graphql"):
             return json.dumps({"data": data(args)})
         raise AssertionError(args)
@@ -122,7 +122,7 @@ def test_list_adds_a_queued_pr_the_entries_list_missed(monkeypatch, capsys):
 def test_list_says_when_no_queue_is_visible(monkeypatch, capsys):
     fake_run_gh(monkeypatch, lambda args: {"repository": {"mergeQueue": None, "pullRequests": {"nodes": []}}})
     assert merge_queue.main(["list"], repo=ROOT) == 0
-    assert "livsbittt/rosy-platform main: no merge queue visible" in capsys.readouterr().out
+    assert "rosy-robo/rosy-platform main: no merge queue visible" in capsys.readouterr().out
 
 
 def test_default_repository_is_this_checkout_not_the_working_directory(monkeypatch, tmp_path):

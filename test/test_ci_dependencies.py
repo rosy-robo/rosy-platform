@@ -716,7 +716,7 @@ def test_ci_result_cutover_drain_gate_checks_merge_group_pr_head(monkeypatch, he
     monkeypatch.setenv("HEAD_SHA", "mergecommit000")
     monkeypatch.setenv("ALLOW_SHAS", allow_shas)
     monkeypatch.setenv("GH_TOKEN", "tok")
-    monkeypatch.setenv("REPO", "livsbittt/rosy-platform")
+    monkeypatch.setenv("REPO", "rosy-robo/rosy-platform")
 
     class _Resp(io.BytesIO):
         def __enter__(self):
@@ -734,7 +734,7 @@ def test_ci_result_cutover_drain_gate_checks_merge_group_pr_head(monkeypatch, he
         with pytest.raises(SystemExit) as ended:
             exec(compile(python, str(WORKFLOW), "exec"), {})
         assert ended.value.code == expected
-    assert seen == [f"https://api.github.com/repos/livsbittt/rosy-platform/pulls/{head_ref.split('pr-')[1].split('-')[0]}"]
+    assert seen == [f"https://api.github.com/repos/rosy-robo/rosy-platform/pulls/{head_ref.split('pr-')[1].split('-')[0]}"]
 
 
 def test_ci_splits_fleet_non_browser_and_parallelizes_safe_multi_file_browsers(monkeypatch):

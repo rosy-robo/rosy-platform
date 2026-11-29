@@ -45,7 +45,7 @@ import lab_hosts  # noqa: E402
 import make_delta_release  # noqa: E402
 from robot_cd import RELEASE, next_release_id  # noqa: E402
 
-REPO = "livsbittt/rosy-platform"
+REPO = "rosy-robo/rosy-platform"
 _IPV4 = re.compile(r"(?:\d{1,3}\.){3}\d{1,3}")
 CONTROL = "install/lib/python3.12/site-packages/control/"
 # Loaded only by rosy-camera's camera_preview.launch.py nodes. control/sensing/__init__

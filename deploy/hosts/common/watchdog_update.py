@@ -17,7 +17,7 @@ else:
     from signing import sign_checksums, verify_signature
 
 DOWNLOAD_URL = (
-    "https://github.com/livsbittt/rosy-platform/releases/download/"
+    "https://github.com/rosy-robo/rosy-platform/releases/download/"
     "host-watchdog-current/watchdog-update.bin"
 )
 PUBLIC_KEY = Path("/etc/rosy/watchdog-update.pub.pem")

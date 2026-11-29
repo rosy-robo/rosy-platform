@@ -27,7 +27,7 @@ from signing import sign_checksums
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "deploy" / "robot" / "pinky_pro" / "native"
-REPO = "livsbittt/rosy-platform"
+REPO = "rosy-robo/rosy-platform"
 HOST = "rosy-pinky-8kcn"
 OTHER = "rosy-pinky-9dfk"
 CURRENT = "2026.10.01-021"

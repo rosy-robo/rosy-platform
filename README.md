@@ -1,6 +1,6 @@
 # ROSY Platform
 
-[![ci](https://github.com/livsbittt/rosy-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/livsbittt/rosy-platform/actions/workflows/ci.yml)
+[![ci](https://github.com/rosy-robo/rosy-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rosy-robo/rosy-platform/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 ![ROS 2](https://img.shields.io/badge/ROS%202-Jazzy-22314E)
 ![Python](https://img.shields.io/badge/python-3.12-3776AB)
@@ -20,7 +20,7 @@ ROSY Platform은 관측한 세계 상태, 현장 미션 조정, 로봇의 안전
 | 새 팀원 | [인수인계](docs/reference/handoff.md): 무엇을 만들고 어디까지 왔는가 → [팀 가이드](docs/reference/team-guide.md): 초대 수락부터 첫 PR까지 |
 | 실험실 공유 체크아웃의 사람·에이전트 | [같이 하는 깃](docs/reference/shared-checkout.md): 작업 위치와 중단 조건 |
 | PR 작성·검토·게시 담당 | [git으로 일하는 법](docs/reference/git-workflow.md): 브랜치·커밋·PR·push 규칙 · [PR 파이프라인](docs/reference/pr-pipeline.md) · [기여 안내](.github/CONTRIBUTING.md) |
-| 동시 작업·교대 담당 | [작업 분담과 인수인계](docs/reference/team-guide.md#36-동시-작업과-인수인계) · [작업·버그 이슈 양식](https://github.com/livsbittt/rosy-platform/issues/new/choose) |
+| 동시 작업·교대 담당 | [작업 분담과 인수인계](docs/reference/team-guide.md#36-동시-작업과-인수인계) · [작업·버그 이슈 양식](https://github.com/rosy-robo/rosy-platform/issues/new/choose) |
 | 빌드·시뮬·테스트·배포 담당 | [개발 가이드](docs/reference/developer-guide.md) |
 | 제품 앱 개발자 | [Applications](applications/README.md): 제품별 개발 위치 · [Fleet 앱](applications/fleet/README.md): 화면과 앱 진입점 |
 | 현재 구현·검증 상태 확인 | [STATUS.md](STATUS.md): 모듈별 게이트 |

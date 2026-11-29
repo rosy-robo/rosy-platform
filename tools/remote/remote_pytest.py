@@ -96,7 +96,7 @@ SITE_RESERVE = (1, 2)
 SITE_CPU_QUOTA = "400%"
 # Seconds a placement reservation (~/rosy-jobs/<name>.resv) counts before the job lock replaces it.
 RESERVE_S = {"pytest": 900, "pick": 600}
-PUBLIC = "https://github.com/livsbittt/rosy-platform.git"
+PUBLIC = "https://github.com/rosy-robo/rosy-platform.git"
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
        "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"]
 # --rootdir=. (the run worktree): node ids stay repo-relative; without it the first arg's nearest

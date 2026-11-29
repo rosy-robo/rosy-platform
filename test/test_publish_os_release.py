@@ -37,7 +37,7 @@ class GitHub:
         assert not any("--clobber" in arg or "delete" == arg for arg in argv)
         assert argv[1] == "api"
         endpoint = argv[2]
-        assert "livsbittt/rosy-platform" in endpoint
+        assert "rosy-robo/rosy-platform" in endpoint
         assert argv[argv.index("--hostname") + 1] == "github.com"
         method = argv[argv.index("--method") + 1] if "--method" in argv else "GET"
         if endpoint.endswith("/releases") and method == "POST":
@@ -382,7 +382,7 @@ def test_open_release_and_open_rollout_publish_and_promote_verified_assets(prepa
     def gh(argv):
         endpoint = argv[2]
         method = argv[argv.index("--method") + 1] if "--method" in argv else "GET"
-        if endpoint == "repos/livsbittt/rosy-platform/releases" and method == "POST":
+        if endpoint == "repos/rosy-robo/rosy-platform/releases" and method == "POST":
             fields = dict(item.split("=", 1) for item in argv if "=" in item)
             state["release"] = dict(id=17, tag_name=fields["tag_name"], target_commitish=fields["target_commitish"],
                                     draft=True, prerelease=True, body=fields["body"])
