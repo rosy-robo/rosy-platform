@@ -77,7 +77,7 @@ git push -u origin fix/<짧은-주제>
 
 훅을 정적 부분과 시험 부분으로 나누면 이 구분은 없어진다(D-762 단계 4, 아직 안 됨).
 
-**PR.** 템플릿(`.github/pull_request_template.md`) 체크리스트를 채운다. 필수 검사 `ci-result`·`review-gate`가 녹색이어야 merge queue가 merge commit으로 병합한다(squash 금지, D-868·D-1055). 브랜치는 자동 삭제된다.
+**PR.** 템플릿(`.github/pull_request_template.md`) 체크리스트를 채운다. 필수 검사 `ci-result`가 녹색이어야(D-1092) merge queue가 merge commit으로 병합한다(squash 금지, D-868·D-1055). 브랜치는 자동 삭제된다.
 
 **main이 앞서 나갔을 때.** 팀원 브랜치는 `git fetch origin && git merge origin/main`으로 따라간다(이미 push한 브랜치를 rebase하면 force-push가 필요해진다). PR이 충돌(`DIRTY`)일 때만 합친다. `BEHIND`만이면 merge queue가 최신 main 위에서 시험하므로 그대로 둔다.
 
