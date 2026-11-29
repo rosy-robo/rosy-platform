@@ -58,7 +58,7 @@
     "learning": {
       "root": "learning/curation/perception/review_app_web",
       "compiler": "learning/curation/perception/review_shell.py",
-      "targetWorkspaces": ["W1-home", "W2-data", "W3-review", "W4-evidence-vlm", "W5-tasks", "W6-sim-ladder", "W7-record-eval"],
+      "targetWorkspaces": ["W1-home", "W2-catalog-capture", "W3-label-review", "W4-omx-vlm", "W5-sim-ladder", "W6-evaluate-gates", "W7-account"],
       "pages": [
         "learning.html",
         "catalog.html",

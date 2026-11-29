@@ -115,12 +115,15 @@ def _render_lcd_python(spec: dict, sha: str) -> str:
     lcd = spec["targets"]["lcd"]
     synced_lines = []
     sync_entries = []
+    aliases = dict(lcd.get("aliases", {}))
     for const_name, token in lcd["syncedTokens"].items():
         hex_val = dark[token].lower()
         rgb = _hex_to_rgb(hex_val)
         synced_lines.append(f"{const_name} = {rgb!r}  # --{token} {hex_val}")
         sync_entries.append(f'    "--{token}": ({const_name}, "{hex_val}"),')
-    alias_lines = [f"{name} = {target}" for name, target in lcd.get("aliases", {}).items()]
+        if const_name == "_MUTED" and "_NOMINAL" in aliases:
+            synced_lines.append(f"_NOMINAL = {aliases.pop('_NOMINAL')}")
+    synced_lines.extend(f"{name} = {target}" for name, target in aliases.items())
     exempt_lines = [
         f"{name} = {_hex_to_rgb(meta['hex'])!r}  # token-exempt: {meta['reason']}"
         for name, meta in lcd["exemptConstants"].items()
@@ -130,7 +133,6 @@ def _render_lcd_python(spec: dict, sha: str) -> str:
         "",
         '# Synced dark-palette tokens (shared/web/tokens.css :root, [data-theme="dark"]).',
         *synced_lines,
-        *alias_lines,
         "",
         "# Hardware-legibility LCD constants (intentional ST7789 panel-contrast mappings).",
         *exempt_lines,

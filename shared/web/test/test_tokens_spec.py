@@ -25,7 +25,7 @@ def test_tokens_spec_parity_across_all_three_rosy_targets():
     assert "RosyMetrics" in outputs["RosyMetrics.kt"]
     assert "rosy_background" in outputs["colors.xml"]
     lcd = outputs["rosy_lcd_tokens.py"]
-    for expected in (
+    synced_block = "\n".join([
         "_BG = (17, 17, 19)  # --ground #111113",
         "_FG = (238, 238, 239)  # --ink #eeeeef",
         "_MUTED = (176, 180, 186)  # --ink-quiet #b0b4ba",
@@ -33,6 +33,9 @@ def test_tokens_spec_parity_across_all_three_rosy_targets():
         "_WARN = (255, 197, 61)  # --status-warn #ffc53d",
         "_CRIT = (181, 69, 72)  # --status-crit #b54548",
         "_BRAND_ROSE = (231, 150, 243)  # --brand-rose #e796f3",
+    ])
+    assert synced_block in lcd, lcd
+    for expected in (
         "PINK = (238, 79, 203)  # token-exempt:",
         "BLUSH = (132, 36, 108)  # token-exempt:",
         "BLACK = (0, 0, 0)  # token-exempt:",
