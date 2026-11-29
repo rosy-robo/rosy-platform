@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """G1 golden path, stage 1 (virtual devices): one Fleet job -> Pinky carries to the cell stop -> OMX pick/place -> done.
 
-    python tools/sim/golden_g1.py --out $ROSY_SCRATCH/golden-g1/run.json [--budget-s 20]
+    python applications/fleet/dev/golden_g1.py --out $ROSY_SCRATCH/golden-g1/run.json [--budget-s 20]
 
 Starts the real Fleet app (simulation profile) beside VirtualCoreFleet (3 Pinky + 3 arm, virtual_core_fleet.py)
 in this process and walks G1 only through the public Fleet HTTP an application uses (never a direct CORE call).
@@ -18,7 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 for _rel in ("tools/sim", "contracts/foundation", "operations/fleet", "operations/account", "operations/decision/src",
              "operations/world/src", "operations/site_execution/src",
              "contracts/learning/src", "contracts/skill/src", "contracts/motion/src", "middleware/core/services"):

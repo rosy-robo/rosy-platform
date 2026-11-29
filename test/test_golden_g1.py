@@ -1,4 +1,4 @@
-"""G1 golden path checker (tools/sim/golden_g1.py): one short run reaches Fleet, rearms dispatch, writes its JSON."""
+"""G1 golden path checker (applications/fleet/dev/golden_g1.py): one short run reaches Fleet, rearms dispatch, writes its JSON."""
 from __future__ import annotations
 
 import json
@@ -6,8 +6,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT / "tools" / "sim") not in sys.path:
-    sys.path.insert(0, str(ROOT / "tools" / "sim"))
+if str(ROOT / "applications" / "fleet" / "dev") not in sys.path:
+    sys.path.insert(0, str(ROOT / "applications" / "fleet" / "dev"))
 
 import golden_g1  # noqa: E402
 
