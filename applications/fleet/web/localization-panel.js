@@ -282,7 +282,7 @@ export function createLocalizationPanel({
     clear() {
       activeId = lastRobot = null;
       lastKvSig = lastCandSig = "";
-      renderDom(null, kvHost);
+      kvHost.replaceChildren();
     },
   };
 }
