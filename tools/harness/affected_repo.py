@@ -347,12 +347,14 @@ class Repo:
         simple_parts = bool(parts and all(re.fullmatch(r"[\w.-]+", token) for token in parts))
         helper = p.stem if p.suffix == ".py" and not TEST_FILE.search(path) else None
         helpers = {helper} | self.local_importers(path, None if closure else 1) if helper else set()
+        # A root file's repo path is its bare name: "/common/AGENTS.md" in a URL test must not name ./AGENTS.md.
+        root_ref = re.compile(rf"(?<![\w./-]){re.escape(path)}") if not p.parent.name else None
         found = []
         for test in self.test_files:
             if test == path:
                 continue
             text = self.text(test)
-            if (any(n in text for n in needles) or (helpers & self.imports(test))
+            if ((root_ref.search(text) if root_ref else path in text) or any(n in text for n in needles[1:]) or (helpers & self.imports(test))
                     or (parts and all(token in text for token in parts)
                         and (all(token in self.tokens(test) for token in parts)
                              if simple_parts
