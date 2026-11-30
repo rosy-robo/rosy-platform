@@ -81,5 +81,5 @@
 ## 5. D-1091 v2.0 거버넌스·토큰 원천·시험 묶음
 
 - **단일 원천 및 모듈 경계**: `tokens.spec.json`이 Web·Android·LCD 3대 ROSY 대상의 색·척도 SSOT이며, `rosy-ds/` 3파일 코어는 `rosy-runtime/` 도메인 모듈에 역의존하지 않는다.
-- **점진 전환 규칙**: 새 화면은 `<details> <= 8` (`nesting == 0`)을 지키며 `preact-ui.js` / `vendor/htm-preact.esm.min.js`는 동결·점진 은퇴한다.
+- **점진 전환 규칙**: 새 화면은 `<details> <= 8` (`nesting == 0`)을 지키며 `preact-ui.js`·`vendor/htm-preact.*`는 소비자 0명으로 완전 회수·삭제 완료.
 - **5개 논리 UI 시험 스위트 (`shared/web/test/ui_test_suites.json`, 파일당 `<= 1500`줄)**: `1_tokens_and_parity`, `2_components_and_gallery`, `3_shell_ia_and_density`, `4_safety_a11y_and_csp`, `5_cross_app_sync`.
