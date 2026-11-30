@@ -674,7 +674,25 @@ def test_window_command_still_rejects_a_stale_latest_state():
     clock[0] = 100.6  # max_joint_state_age_s 0.5
     result = owner.submit(make_command(sequence=10, **window(WINDOW)))
     assert not result.accepted and result.reason == "joint_state_stale"
-    assert owner.state == "hold" and action.commands == []
+    assert owner.state == "ready" and action.commands == []
+
+
+def test_idle_stale_submit_recovers_on_fresh_state_while_active_poll_still_holds():
+    clock = [100.0]
+    owner, action = owner_at(clock)
+    owner.observe_joint_state(make_state(sequence=10))
+    clock[0] = 100.6
+    stale = owner.submit(make_command(command_id="cmd-stale", sequence=10))
+    assert not stale.accepted and stale.reason == "joint_state_stale"
+    assert owner.state == "ready" and action.commands == []
+
+    assert owner.observe_joint_state(make_state(sequence=11, received_at=100.6))
+    accepted = owner.submit(make_command(command_id="cmd-fresh", sequence=11))
+    assert accepted.accepted and owner.state == "active"
+
+    clock[0] = 101.2
+    polled = owner.poll()
+    assert not polled.accepted and polled.reason == "joint_state_stale" and owner.state == "hold"
 
 
 def test_window_command_rejects_a_latest_state_outside_the_window():
@@ -797,7 +815,12 @@ def test_submit_rejects_a_state_that_is_fresh_in_sim_time_but_old_in_wall_time()
     owner.observe_joint_state(make_state(sequence=10, received_at=100.0))
     wall[0] += 2.5
     result = owner.submit(make_command(sequence=10))
-    assert result.reason == "joint_state_stale_wall_clock" and action.commands == []
+    assert result.reason == "joint_state_stale_wall_clock" and owner.state == "ready" and action.commands == []
+
+    assert owner.observe_joint_state(make_state(sequence=11, received_at=100.0))
+    assert owner.submit(make_command(command_id="cmd-2", sequence=11)).accepted
+    wall[0] += 2.5
+    assert owner.poll().reason == "joint_state_stale_wall_clock" and owner.state == "hold"
 
 
 @pytest.mark.parametrize("factor", [0.5, 0.0, float("nan"), True])
