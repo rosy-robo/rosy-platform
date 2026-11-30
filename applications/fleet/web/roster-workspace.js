@@ -27,35 +27,30 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   const camFeed = createCellFrameFeed({ call, scope, intervalMs: 2000 });
   camFeed.setRunning(false);
   const armHealthState = createMotorHealthState();
-  const faultsBox = document.createElement("ul");
-  faultsBox.className = "robot-fault-list";
-  const statusWrap = document.createElement("div");
-  statusWrap.className = "robot-panel-status-wrap";
+  const faultsBox = node("ul", "", "robot-fault-list");
+  const statusWrap = node("div", "", "robot-panel-status-wrap");
   const twinHost = createRobot3dHost();
   const telemetryHost = createTelemetryChartHost();
-  const workspaceBox = document.createElement("div");
+  const workspaceBox = node("div", "", "");
   workspaceBox.id = "robot-workspace";
   workspaceBox.setAttribute("aria-label", "선택한 로봇의 작업");
 
-  const cameraBox = document.createElement("div");
-  cameraBox.className = "robot-panel-camera-box";
-  const cameraToggleSlot = document.createElement("div");
+  const cameraBox = node("div", "", "robot-panel-camera-box");
+  const cameraToggleSlot = node("div");
   const camButtons = new Map();
   const camGroup = node("div", "", "omx-inspector-tabs");
   camGroup.setAttribute("role", "group");
   cameraToggleSlot.append(camGroup);
-  const camFrame = document.createElement("div");
-  camFrame.className = "omx-inspector-cam-frame";
-  const camImg = document.createElement("img");
-  camImg.className = "omx-inspector-main-cam omx-inspector-cam";
+  const camFrame = node("div", "", "omx-inspector-cam-frame");
+  const camImg = node("img", "", "omx-inspector-main-cam omx-inspector-cam");
   camImg.alt = "선택한 로봇 카메라 실시간 영상";
   const camStandby = node("span", "영상 대기", "omx-inspector-cam-standby");
   camStandby.setAttribute("role", "status");
   const camBadge = node("small", "영상 대기 · 클릭하여 연결", "omx-inspector-cam-badge");
-  const camStagingHost = document.createElement("div");
+  const camStagingHost = node("div");
   camFrame.append(camImg, camStandby);
-  const armStatusBox = document.createElement("div");
-  const armHealthBox = document.createElement("section");
+  const armStatusBox = node("div");
+  const armHealthBox = node("section");
   const armCommands = createArmCommandSection({ call, confirmedAction, isOperator, namedReason, log, onChanged: () => { onCellChanged?.(); render(); } });
   const armStager = createCellObjectStager({ scope, call, auth, objectHighlight, confirmedAction, isOperator, namedReason, log, onChange: () => { if (openId) sync(); render(); }, onDispatched: () => onCellChanged?.() });
   const settingsBox = document.createElement("div");
@@ -99,15 +94,10 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
       const pwmPct = typeof detail?.pwmPct === "number" ? detail.pwmPct : null;
       const temp = typeof detail?.tempC === "number" ? detail.tempC : null;
       const tone = detail?.obsArm?.held || detail?.anc?.held ? "warn" : detail?.obsArm?.hwFaultMotors ? "crit" : "primary";
-      if (ma !== null) {
-        return { id: `arm:${profile.id}:ma`, title: "SERVO · LOAD", readout: `${ma} mA${temp !== null ? ` · ${temp} °C` : ""}`, value: ma, unit: "mA", minBound: null, maxBound: null, tone };
-      }
-      if (pwmPct !== null) {
-        return { id: `arm:${profile.id}:pwm`, title: "SERVO · PWM", readout: `${pwmPct}%${temp !== null ? ` · ${temp} °C` : ""}`, value: pwmPct, unit: "%", minBound: 0, maxBound: 100, tone };
-      }
-      if (temp !== null) {
-        return { id: `arm:${profile.id}:temp`, title: "SERVO · TEMP", readout: `${temp} °C`, value: temp, unit: "°C", minBound: 0, maxBound: 85, tone };
-      }
+      const tempSuf = temp !== null ? ` · ${temp} °C` : "";
+      if (ma !== null) return { id: `arm:${profile.id}:ma`, title: "SERVO · LOAD", readout: `${ma} mA${tempSuf}`, value: ma, unit: "mA", minBound: null, maxBound: null, tone };
+      if (pwmPct !== null) return { id: `arm:${profile.id}:pwm`, title: "SERVO · PWM", readout: `${pwmPct}%${tempSuf}`, value: pwmPct, unit: "%", minBound: 0, maxBound: 100, tone };
+      if (temp !== null) return { id: `arm:${profile.id}:temp`, title: "SERVO · TEMP", readout: `${temp} °C`, value: temp, unit: "°C", minBound: 0, maxBound: 85, tone };
       return { id: `arm:${profile.id}`, title: "SERVO · LOAD", readout: "—", value: null, unit: "mA", minBound: null, maxBound: null, tone };
     }
     const robot = detail?.robot || {};
@@ -382,18 +372,12 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
             lastArmStatusSig = armSig;
             renderPanelKvList(armStatusBox, rows);
           }
-          const desired = [twinHost.root, telemetryHost.root, armStatusBox];
-          if (statusWrap.childElementCount !== desired.length || desired.some((n, i) => statusWrap.children[i] !== n)) {
-            statusWrap.replaceChildren(...desired);
-          }
+          reconcileChildren(statusWrap, [twinHost.root, telemetryHost.root, armStatusBox]);
           return statusWrap;
         }
         const index = view.robots.findIndex((r) => r.robot_id === profile.id);
         roster.place(workspaceBox, index >= 0 ? [roster.card(view.robots[index], index)] : []);
-        const desired = [twinHost.root, telemetryHost.root, workspaceBox];
-        if (statusWrap.childElementCount !== desired.length || desired.some((n, i) => statusWrap.children[i] !== n)) {
-          statusWrap.replaceChildren(...desired);
-        }
+        reconcileChildren(statusWrap, [twinHost.root, telemetryHost.root, workspaceBox]);
         return statusWrap;
       },
       camera(profile, detail) {
@@ -466,21 +450,28 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   });
   panel.root.id = "robot-panel";
 
+  function resetPanelSession({ clearHosts = true } = {}) {
+    manualControl.stop();
+    stopAllCameras();
+    if (clearHosts) clearInspectorHosts();
+    openId = null;
+    dock.setOpen(null);
+    panel.setRobot(null);
+  }
+
   const dock = createRobotDock({
     selection,
     onToggle: (id) => {
       yieldedForGoal = false;
-      manualControl.stop();
-      stopAllCameras();
       if (!id) {
-        openId = null;
-        dock.setOpen(null);
-        panel.setRobot(null);
+        resetPanelSession({ clearHosts: false });
         roster.openCard(null, { fromSelection: true });
         selection?.set?.(null, { source: "dock" });
         render();
         return;
       }
+      manualControl.stop();
+      stopAllCameras();
       open(id);
     },
   });
@@ -511,12 +502,7 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
 
   function close() {
     yieldedForGoal = false;
-    manualControl.stop();
-    stopAllCameras();
-    clearInspectorHosts();
-    openId = null;
-    dock.setOpen(null);
-    panel.setRobot(null);
+    resetPanelSession();
     roster.openCard(null, { fromSelection: true });
     selection?.set?.(null, { source: "lock" });
   }
@@ -532,12 +518,7 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
         dock.setOpen(openId);
         panel.setRobot(found.profile, found.detail);
       } else {
-        manualControl.stop();
-        stopAllCameras();
-        clearInspectorHosts();
-        openId = null;
-        dock.setOpen(null);
-        panel.setRobot(null);
+        resetPanelSession();
       }
     }
   }
