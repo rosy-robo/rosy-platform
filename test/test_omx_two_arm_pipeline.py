@@ -758,6 +758,7 @@ def test_leader_actuator_check_effort_uses_sync_read_on_dynamixel_bus():
 
 
 def test_align_and_drive_sleep_only_residual_period_when_tick_takes_time(monkeypatch):
+    orig_guard = pipeline._guard
     for stage, work_dt, expect_sleep in (
         ("align", 0.010, True),
         ("align", pipeline.LOOP_S + 0.010, False),
@@ -772,8 +773,6 @@ def test_align_and_drive_sleep_only_residual_period_when_tick_takes_time(monkeyp
         def record_sleep(seconds):
             sleeps.append(seconds)
             rig.sleep(seconds)
-
-        orig_guard = pipeline._guard
 
         def slow_guard(*args, **kwargs):
             guard = orig_guard(*args, **kwargs)
