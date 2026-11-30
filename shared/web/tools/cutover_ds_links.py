@@ -149,14 +149,19 @@ def _iter_html_files(targets: list[str]) -> list[Path]:
     for raw in targets:
         path = Path(raw)
         if path.is_dir():
+            root_resolved = path.resolve()
             files.extend(
                 sorted(
                     p for p in path.rglob("*.html")
-                    if p.is_file() and not (_SKIP_DIR_PARTS & set(p.relative_to(path).parts))
+                    if not p.is_symlink()
+                    and p.is_file()
+                    and not (_SKIP_DIR_PARTS & set(p.relative_to(path).parts))
+                    and p.resolve().is_relative_to(root_resolved)
                 )
             )
         elif path.is_file():
-            files.append(path)
+            if not path.is_symlink() and path.suffix.lower() == ".html":
+                files.append(path)
         else:
             raise FileNotFoundError(f"Target not found: {raw}")
     return files

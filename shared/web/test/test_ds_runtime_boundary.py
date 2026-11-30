@@ -321,11 +321,11 @@ _LEGACY_ASSET_REF_RE = re.compile(
 def _common_link_and_script_assets(html: str) -> tuple[set[str], set[str]]:
     stripped = re.sub(r"<!--.*?-->", "", html, flags=re.S)
     links = {
-        m.group("asset")
+        m.group("asset").split("?", 1)[0]
         for m in cutover_ds_links._LINK_RE.finditer(stripped)
         if cutover_ds_links._REL_STYLESHEET_RE.search(m.group(0))
     }
-    scripts = {m.group("asset") for m in cutover_ds_links._SCRIPT_RE.finditer(stripped)}
+    scripts = {m.group("asset").split("?", 1)[0] for m in cutover_ds_links._SCRIPT_RE.finditer(stripped)}
     return links, scripts
 
 
@@ -391,20 +391,24 @@ def test_cutover_dry_run_on_all_tracked_product_html_preserves_all_link_gates():
 
 
 def test_cutover_rejects_partial_canonical_and_legacy_mix():
-    mixed = (
-        '<!doctype html><html lang="ko"><head>'
-        '<link rel="stylesheet" href="/common/tokens.css">'
-        '<script src="/common/theme.js"></script>'
-        '<link rel="stylesheet" href="/common/rosy-ds/rosy-ui.css">'
-        '<script type="module" src="/common/ui.js"></script>'
-        '</head></html>\n'
-    )
-    try:
-        _assert_cutover_page_gates(Path("cell.html"), mixed, "cell.html (mixed)")
-    except AssertionError as exc:
-        assert "mixes legacy DS links" in str(exc)
-    else:
-        raise AssertionError("expected mixed canonical + legacy DS links to fail")
+    for variant in (
+        '/common/rosy-ds/rosy-ui.css',
+        '/common/rosy-ds/rosy-ui.css?v=1',
+    ):
+        mixed = (
+            '<!doctype html><html lang="ko"><head>'
+            '<link rel="stylesheet" href="/common/tokens.css">'
+            '<script src="/common/theme.js"></script>'
+            f'<link rel="stylesheet" href="{variant}">'
+            '<script type="module" src="/common/ui.js"></script>'
+            '</head></html>\n'
+        )
+        try:
+            _assert_cutover_page_gates(Path("cell.html"), mixed, f"cell.html ({variant})")
+        except AssertionError as exc:
+            assert "mixes legacy DS links" in str(exc)
+        else:
+            raise AssertionError(f"expected mixed canonical + legacy DS links to fail: {variant}")
 
 
 def test_cutover_directory_scan_ignores_ancestor_skip_names_and_errors_when_empty():
@@ -414,9 +418,12 @@ def test_cutover_directory_scan_ignores_ancestor_skip_names_and_errors_when_empt
         product = root / "index.html"
         product.write_text('<link rel="stylesheet" href="/common/rosy-ds/rosy-tokens.css">', encoding="utf-8")
         (root / "test" / "fixture.html").write_text('<link rel="stylesheet" href="/common/tokens.css">', encoding="utf-8")
+        readme = root / "README.md"
+        readme.write_text('<link rel="stylesheet" href="/common/tokens.css">', encoding="utf-8")
 
         assert cutover_ds_links._iter_html_files([str(root)]) == [product]
         assert cutover_ds_links.main(["--check", str(root)]) == 0
+        assert cutover_ds_links.main(["--check", str(readme)]) == 2
 
         empty_dir = Path(tmp) / "empty"
         empty_dir.mkdir()
