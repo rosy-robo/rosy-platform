@@ -150,7 +150,10 @@ def _iter_html_files(targets: list[str]) -> list[Path]:
         path = Path(raw)
         if path.is_dir():
             files.extend(
-                sorted(p for p in path.rglob("*.html") if p.is_file() and not (_SKIP_DIR_PARTS & set(p.parts)))
+                sorted(
+                    p for p in path.rglob("*.html")
+                    if p.is_file() and not (_SKIP_DIR_PARTS & set(p.relative_to(path).parts))
+                )
             )
         elif path.is_file():
             files.append(path)
@@ -168,9 +171,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("paths", nargs="+", help="HTML files or directories to process.")
     args = parser.parse_args(argv)
 
+    html_files = _iter_html_files(args.paths)
+    if not html_files:
+        print("cutover_ds_links.py: no eligible HTML files found", file=sys.stderr)
+        return 2
+
     check_mode = args.check or not (args.dry_run or args.apply)
     dirty: list[Path] = []
-    for path in _iter_html_files(args.paths):
+    for path in html_files:
         original = path.read_bytes().decode("utf-8")
         updated = cutover_html(original)
         if updated == original:

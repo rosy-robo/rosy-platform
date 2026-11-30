@@ -391,11 +391,33 @@ def test_cutover_dry_run_on_all_tracked_product_html_preserves_all_link_gates():
 
 
 def test_cutover_rejects_partial_canonical_and_legacy_mix():
-    cell = REPO / "applications/fleet/web/cell/cell.html"
-    mixed = cell.read_text(encoding="utf-8").replace("/common/stage-strip.css", "/common/rosy-ds/rosy-ui.css")
+    mixed = (
+        '<!doctype html><html lang="ko"><head>'
+        '<link rel="stylesheet" href="/common/tokens.css">'
+        '<script src="/common/theme.js"></script>'
+        '<link rel="stylesheet" href="/common/rosy-ds/rosy-ui.css">'
+        '<script type="module" src="/common/ui.js"></script>'
+        '</head></html>\n'
+    )
     try:
-        _assert_cutover_page_gates(cell, mixed, "cell.html (mixed)")
+        _assert_cutover_page_gates(Path("cell.html"), mixed, "cell.html (mixed)")
     except AssertionError as exc:
         assert "mixes legacy DS links" in str(exc)
     else:
         raise AssertionError("expected mixed canonical + legacy DS links to fail")
+
+
+def test_cutover_directory_scan_ignores_ancestor_skip_names_and_errors_when_empty():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / ".worktrees" / "feature" / "web"
+        (root / "test").mkdir(parents=True)
+        product = root / "index.html"
+        product.write_text('<link rel="stylesheet" href="/common/rosy-ds/rosy-tokens.css">', encoding="utf-8")
+        (root / "test" / "fixture.html").write_text('<link rel="stylesheet" href="/common/tokens.css">', encoding="utf-8")
+
+        assert cutover_ds_links._iter_html_files([str(root)]) == [product]
+        assert cutover_ds_links.main(["--check", str(root)]) == 0
+
+        empty_dir = Path(tmp) / "empty"
+        empty_dir.mkdir()
+        assert cutover_ds_links.main(["--check", str(empty_dir)]) == 2
