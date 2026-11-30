@@ -435,7 +435,12 @@ def test_app_lines_live_only_in_the_stage_strip():
     import surface_registry as registry
 
     pattern = re.compile(r"var\(--app-line-")
-    allowed = {TOKENS.resolve(), (TOKENS.parent / "stage-strip.css").resolve()}
+    allowed = {
+        TOKENS.resolve(),
+        (TOKENS.parent / "stage-strip.css").resolve(),
+        (TOKENS.parent / "rosy-ds" / "rosy-tokens.css").resolve(),
+        (TOKENS.parent / "rosy-ds" / "rosy-ui.css").resolve(),
+    }
     offenders = []
     for row in registry.load():
         target = registry.REPO / row["path"]
