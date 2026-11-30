@@ -10,7 +10,6 @@
 
 | ID | 제목 | Status |
 |---|---|---|
-| D-1094 | ROSY World R2S→S2R 왕복 파이프라인: fail-closed spec·verify·export와 정직한 왕복 증거. [전문](../adr/D-1094-rosy-world-r2s-s2r-roundtrip-pipeline.md) | Accepted (2026-12-01, 사용자 지시 및 3자 병렬 패널 합의) |
 | D-1093 | ADR 수명: Proposed 30일 만료와 대체 관계 표기. [전문](../adr/D-1093-adr-proposed-lapse-and-relations.md) | Accepted (2026-11-30, 사용자 승인 "추천안대로"; 구조 보고서 2026-11-29 3번 권고) |
 | D-1092 | 1인 개발 게이트 정리 (review-gate 은퇴·기록 봇 주기·원격 시험 완화). [전문](../adr/D-1092-solo-developer-gates.md) | Accepted (2026-11-29, 사용자 승인 "추천안대로", "지금 팀원들이 아니라 너와 내가 다 같이 해야 해서"). 1·2항은 이 ADR과 같은 PR에서 구현한다. 3항은 다음 PR에서 구현한다. |
 | D-1041 | learning 저장소 분리 준비: 경계 시험으로 고정하고, 공유 코드는 플랫폼이 소유하며, 분리는 Harbor 모양이 된 뒤에. [전문](../adr/D-1041-learning-repository-split-preparation.md) | Accepted (2026-11-17, 사용자 결정 "추천안대로"; 0단계 경계 시험·learning 착지 차선 구현, 나머지 단계와 분리 실행은 별도) 2026-11-30 보류: 이 ADR은 착지하지 못한 채 브랜치에만 있었다. 1인 개발로 바뀌어(D-1092) 저장소를 둘로 나누면 유지비만 늘어 분리 계획(0~5단계)을 멈춘다. 4항 착지 차선은 `land.py`가 은퇴해(D-1055) 해당 없다. 1항 "지금은 분리하지 않는다"만 유효하다. |
