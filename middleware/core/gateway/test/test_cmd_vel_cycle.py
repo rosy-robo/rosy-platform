@@ -267,3 +267,24 @@ def test_the_bridge_still_owns_the_only_cmd_vel_publisher():
 
     assert text.count("self.cmd_vel_pub.publish(") == 1
     assert "def _send_twist(self, out: CoreTwist)" in text
+
+
+def test_manual_mode_uses_is_manual_ready_while_preserving_cycle_order():
+    class SplitGate:
+        def is_ready(self) -> bool:
+            return False
+
+        def is_manual_ready(self) -> bool:
+            return True
+
+    manual = Recorder(Out(0.2, -0.1))
+    manual.is_manual_mode = True
+    cmd_vel_cycle(manual, manual, manual.send, SplitGate())
+    assert manual.sent == [(0.2, -0.1)]
+    assert manual.log.index("select") < manual.log.index("wheels") < manual.log.index("announce")
+
+    auto = Recorder(Out(0.2, -0.1))
+    auto.is_manual_mode = False
+    cmd_vel_cycle(auto, auto, auto.send, SplitGate())
+    assert auto.sent == [(0.0, 0.0)]
+    assert auto.log.index("select") < auto.log.index("wheels") < auto.log.index("announce")

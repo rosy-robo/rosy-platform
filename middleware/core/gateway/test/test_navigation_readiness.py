@@ -250,10 +250,51 @@ def test_disabled_legacy_gate_without_motor_profile_keeps_backend_configuration(
 def test_hardware_profiles_still_require_every_existing_component(core_client, backend, components):
     _, services = core_client(config_overrides=_runtime_config("hardware", backend))
     assert services.readiness.required and services.readiness.required_components == components
-    services.modes.transition(Mode.MANUAL)
     for missing in components:
         for component in components:
             services.readiness.observe(component, component != missing, lease=component == "motor_adapter")
         assert services.readiness.snapshot().missing == (missing,)
-        assert services.command.teleop(0.02, 0.0) == (False, "HARDWARE_NOT_READY")
+        assert not services.readiness.is_ready()
+        services.modes.transition(Mode.MANUAL)
+        if missing == "motor_adapter":
+            assert services.command.teleop(0.02, 0.0) == (False, "HARDWARE_NOT_READY")
+            assert services.command.select_output() == Twist(0.0, 0.0)
+        else:
+            assert services.command.teleop(0.02, 0.0) == (True, "")
+            assert services.command.select_output() == Twist(0.02, 0.0)
+        services.modes.transition(Mode.NAVIGATION)
+        services.command.set_nav_twist(Twist(0.02, 0.0))
         assert services.command.select_output() == Twist(0.0, 0.0)
+
+
+def test_manual_teleop_passes_when_only_motor_adapter_is_ready_and_nav_is_blocked():
+    from core.bridge.cmd_vel import cmd_vel_cycle
+
+    gate = NavigationReadinessGate(required=True)
+    gate.observe("motor_adapter", True, lease=True)
+    assert gate.is_manual_ready() is True
+    assert gate.is_ready() is False
+
+    safety = SafetyManager(SpeedLimits(), BatteryPolicy())
+    modes = ModeMachine()
+    command = CommandManager(SourceRegistry(), modes, safety, readiness=gate)
+    modes.transition(Mode.MANUAL)
+    assert command.is_manual_mode is True
+    assert command.teleop(0.05, 0.0) == (True, "")
+    sent = []
+    power = type("P", (), {"on_activity": lambda self, _: None})()
+    cmd_vel_cycle(command, power, sent.append, readiness=gate)
+    assert sent == [Twist(0.05, 0.0)]
+
+    modes.transition(Mode.NAVIGATION)
+    assert command.is_manual_mode is False
+    command.set_nav_twist(Twist(0.05, 0.0))
+    assert command.select_output() == Twist(0.0, 0.0)
+    sent.clear()
+    cmd_vel_cycle(command, power, sent.append, readiness=gate)
+    assert sent == [Twist(0.0, 0.0)]
+
+    nav_only_gate = NavigationReadinessGate(required=True, required_components=("amcl",))
+    assert nav_only_gate.is_manual_ready() is False
+    nav_only_gate.observe("amcl", True)
+    assert nav_only_gate.is_manual_ready() is True

@@ -14,7 +14,7 @@ class RoadRouteLeases:
     async def send_route(self, robot_id: str, client, caps: Optional[dict], points: list[dict],
                          correlation_id: Optional[str] = None, source: Optional[str] = None,
                          task_id: Optional[str] = None, *, expected_map_grid_id: str | None = None,
-                         recheck=None, road_speed_controlled=False) -> dict:
+                         recheck=None, road_speed_controlled=False, extend: bool = False) -> dict:
         """Send one D-1009 pass/stop route under the goal lease."""
         if road_speed_controlled and not (goal_lease_supported(caps) and
                 ((caps or {}).get("navigation") or {}).get("route_speed_authority") is True):
@@ -23,12 +23,15 @@ class RoadRouteLeases:
         async def send(options):
             if road_speed_controlled:
                 options["road_speed_controlled"] = True
+            if extend:
+                options["extend"] = True
             if recheck is not None:
                 await recheck()
             return await client.navigation_route(points, **options)
 
         return await self._dispatch(robot_id, client, caps, send, correlation_id, source, task_id,
-                                    expected_map_grid_id=expected_map_grid_id, road_speed_controlled=road_speed_controlled)
+                                    expected_map_grid_id=expected_map_grid_id,
+                                    road_speed_controlled=road_speed_controlled, extend=extend)
 
     async def update_road_speed(self, robot_id, correlation_id, grant):
         lease = self.get(robot_id)

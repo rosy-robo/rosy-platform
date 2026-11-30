@@ -215,7 +215,9 @@ def _cmd_vel_cycle(command, power, send, readiness, warn, *, trial_guard,
     gate_fault = None
     if readiness is not None:
         try:
-            ready = readiness.is_ready()
+            ready = (readiness.is_manual_ready()
+                     if getattr(command, "is_manual_mode", False) is True and hasattr(readiness, "is_manual_ready")
+                     else readiness.is_ready())
         except Exception as exc:
             if execution_fence is None:
                 raise

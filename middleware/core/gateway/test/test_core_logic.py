@@ -757,3 +757,29 @@ def test_manual_active_reports_a_live_teleop_session():
     assert command.manual_active is True
     command.clear_manual()
     assert command.manual_active is False
+
+
+def test_road_speed_authority_is_applied_once_with_cycle_clock_and_returned_wrapped():
+    from core_features.command.arbitration import Mode, ModeMachine, SourceRegistry
+    from core_features.command.manager import CommandManager, RoadSpeedTwist
+    from core_features.safety.manager import BatteryPolicy, SafetyManager, SpeedLimits
+
+    calls = []
+
+    class SpyAuthority:
+        def apply(self, linear, angular, now):
+            calls.append((linear, angular, now))
+            return min(linear, 0.05), angular * 0.5
+
+    safety = SafetyManager(SpeedLimits(max_linear=0.20, max_angular=0.80), BatteryPolicy())
+    modes = ModeMachine()
+    modes.transition(Mode.NAVIGATION)
+    command = CommandManager(SourceRegistry(), modes, safety)
+    authority = SpyAuthority()
+    command.set_nav_twist(Twist(0.10, 0.40), now=100.0, speed_authority=authority)
+
+    out = command.select_output(now=100.1)
+    assert isinstance(out, RoadSpeedTwist)
+    assert out.road_speed_authority is authority
+    assert (out.linear, out.angular) == pytest.approx((0.05, 0.20))
+    assert calls == [(0.10, 0.40, 100.1)]
