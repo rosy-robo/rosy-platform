@@ -120,10 +120,14 @@ def test_ds_core_has_zero_dependencies_on_runtime_domain():
     manifest = _load_manifest()
     runtime = set(manifest["runtime_domain"])
     ds_modules = sorted(set(manifest["ds_core"]) | set(manifest["ds_compat_shim"]))
+    targets: list[tuple[str, Path]] = [(name, WEB / name) for name in ds_modules]
+    canonical_js = WEB / "rosy-ds" / "rosy-ui.js"
+    if canonical_js.is_file():
+        targets.append(("rosy-ds/rosy-ui.js", canonical_js))
 
     violations: list[str] = []
-    for name in ds_modules:
-        code = _strip_comments(WEB / name)
+    for name, path in targets:
+        code = _strip_comments(path)
         for spec in _IMPORT_SPEC.findall(code):
             target = spec.rsplit("/", 1)[-1]
             if target in runtime:
@@ -326,6 +330,12 @@ def _common_link_and_script_assets(html: str) -> tuple[set[str], set[str]]:
 
 
 def _assert_cutover_page_gates(page: Path, original: str, rel: str) -> str:
+    orig_stripped = re.sub(r"<!--.*?-->", "", original, flags=re.S)
+    orig_links, orig_scripts = _common_link_and_script_assets(original)
+    if cutover_ds_links.ROSY_TOKENS_CSS in orig_links:
+        mixed = [asset for _, asset in _LEGACY_ASSET_REF_RE.findall(orig_stripped)]
+        assert not mixed, f"{rel}: canonical page mixes legacy DS links: {mixed}"
+
     transformed = cutover_ds_links.cutover_html(original)
 
     assert cutover_ds_links.cutover_html(transformed) == transformed, f"{rel}: cutover not idempotent"
@@ -334,7 +344,6 @@ def _assert_cutover_page_gates(page: Path, original: str, rel: str) -> str:
     remnants = [asset for _, asset in _LEGACY_ASSET_REF_RE.findall(trans_stripped)]
     assert not remnants, f"{rel}: legacy DS links remained after cutover: {remnants}"
 
-    orig_links, orig_scripts = _common_link_and_script_assets(original)
     trans_links, trans_scripts = _common_link_and_script_assets(transformed)
     assert cutover_ds_links.ROSY_TOKENS_CSS in trans_links, (
         f"{rel}: {cutover_ds_links.ROSY_TOKENS_CSS} missing after cutover"
