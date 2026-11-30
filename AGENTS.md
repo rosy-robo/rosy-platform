@@ -43,7 +43,7 @@ Top-level folder roles: [folder responsibility guide](docs/reference/platform-fo
 2. **스테이징:** 이번 작업으로 만들거나 고친 경로만 `git add <path> ...`에 적는다. `git add -A`, `git add .`, 디렉터리 단위 add는 쓰지 않는다. 커밋 전에 `git diff --cached --name-only`가 자신의 목록과 같아야 한다. 공유 체크아웃에서 `--amend`, `rebase`, `reset --hard`, `stash`는 쓰지 않는다. 자신이 쓰지 않은 경로는 그대로 두고, 그 파일 때문에 거절되면 거절 문구를 사용자에게 알린다.
 3. **계약:** 제품 파일을 고치기 전에 README 「핵심 계약」과 아래 Working In This Directory, 바꾸려는 경로의 모듈 `AGENTS.md` 또는 해당 ADR을 연다.
 4. **ADR 번호:** 파일을 만들기 직전에 `python tools/harness/adr_reserve.py next "<주제>"`로 선점한다. ADR 파일과 Log 행은 한 커밋이고, 뒤에 `python tools/harness/rosy_harness.py lint`를 돌린다.
-5. **시험:** pytest는 이 노트북에서 돌리지 않는다. `tools/remote/remote_pytest.py`로만 돌리고(D-584), 결과는 `python test/known_failures.py`로 비교한다. 시험 PC가 닿지 않으면 그 시험은 "확인 못 함"이고 착지와 푸시는 하지 않는다. 호스트 pytest 통과는 장치, ARM64 이미지, 현장 수용을 대신하지 않는다.
+5. **시험:** pytest는 이 노트북에서 돌리지 않는다. `tools/remote/remote_pytest.py`로만 돌리고(D-584), 결과는 `python test/known_failures.py`로 비교한다. 시험 PC가 닿지 않으면 CI가 돌리는 시험은 `ci-result` 녹색을 착지 증거로 삼는다(D-1092 3항). CI가 못 돌리는 lab-only 시험(하드웨어·GPU·sim, `pr_land.py`가 가려낸다)은 "확인 못 함"이고 착지하지 않는다. 호스트 pytest 통과는 장치, ARM64 이미지, 현장 수용을 대신하지 않는다.
 6. **제출과 push는 사용자가 말한 뒤에만 한다.** 브랜치 워크트리에서 `python tools/pr_land.py --evidence`로 내면 GitHub Merge Queue가 merge commit으로 병합한다(D-1055). PR이 `DIRTY`·`CONFLICTING`일 때만 `git merge origin/main`을 하고 증거를 다시 돌린다. `BEHIND`는 그대로 둔다. squash·rebase 병합과 force-push는 하지 않는다.
 
 다른 PR이 최근 7일 안에 main에 넣은 줄을 지우거나 고치면 PR 본문에 `Replaces: #N (이유)`(또는 `Step-Back: none (이유)`)를 적는다(D-1067, [못 잡는 것](docs/reference/shared-checkout.md#다른-pr의-최근-작업을-되돌리지-않는다)).

@@ -128,6 +128,9 @@ def test_dry_run_skips_push_and_gh(monkeypatch, tmp_path, capsys):
     assert "dry-run branch=feat/topic" in out
     assert "gh pr merge --auto --merge --match-head-commit " + "a" * 40 in out
     assert not any(c[0] == "gh" or (c[0] == "git" and c[1] == "push") for c in calls)
+    assert "no 'Closes #n' line" in out  # an issue link is advised, never required
+    assert pr_land.main(["--dry-run", "--body", "Fix the gate.\nCloses #7"], repo=tmp_path) == 0
+    assert "no 'Closes #n' line" not in capsys.readouterr().out
 
 
 def test_enqueues_only_the_verified_head(monkeypatch, tmp_path):

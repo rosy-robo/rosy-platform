@@ -17,8 +17,8 @@ The goal is a general execution platform where business apps assign tasks to rob
 
 | I am | Start here |
 |---|---|
-| Person · agent on the lab shared checkout | [Working on shared git](docs/reference/shared-checkout.md): work location and stop conditions |
-| PR author · reviewer · publisher | [Working with git](docs/reference/git-workflow.md): branch · commit · PR · push rules · [PR pipeline](docs/reference/pr-pipeline.md) · [Contributing](.github/CONTRIBUTING.md) |
+| Person · agent starting work | [Working on shared git](docs/reference/shared-checkout.md): work location and stop conditions |
+| PR author · submitter | [Working with git](docs/reference/git-workflow.md): branch · commit · PR · push rules · [PR pipeline](docs/reference/pr-pipeline.md) · [Contributing](.github/CONTRIBUTING.md) |
 | Build · sim · test · deploy | [Developer guide](docs/reference/developer-guide.md) |
 | Product app developer | [Applications](applications/README.md): where to develop per product · [Fleet app](applications/fleet/README.md): screens and app entry points |
 | Current implementation · verification status | [STATUS.md](STATUS.md): gates per module |

@@ -1282,3 +1282,10 @@ def test_fleet_and_console_source_select_packaging_and_pattern_guards():
 
     fleet_sel = affected.select(repo, ["operations/fleet/fleet/server/console/charge_bay_routes.py"])
     assert "test/test_remaining_platform_installed.py" in fleet_sel.reasons
+
+
+def test_a_root_file_is_not_named_by_a_deeper_path_with_its_basename():
+    """2026-11-29: "/common/AGENTS.md" in a Gazebo URL test pulled that lab-only suite into every root AGENTS.md edit."""
+    refs = _real_repo().referencing_tests("AGENTS.md")
+    assert "integrations/simulation/gazebo/test/test_lane_live_view.py" not in refs
+    assert "test/test_readme_agent_start.py" in refs  # ROOT / "AGENTS.md" still names it

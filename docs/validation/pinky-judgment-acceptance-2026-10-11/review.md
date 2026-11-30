@@ -15,4 +15,4 @@
 python learning/evaluation/perception/judgment_acceptance.py <reviewed-profile.json> <labels.json> <observations.json> <training.json> --out X:/DevTemp/<registered-session>/judgment-result.json
 ```
 
-새 팀 Discord 채널 연결은 [팀 채널 절차](../../reference/team-discord-incidents.md)를 따른다. 실제 수신→로그인→담당 인수→원장 readback→현장 결과→종료 통지의 receipt를 함께 준비한다. 모델 토론/CLI 프로파일과 지속 개선 후보 구현은 D-656 Task 6의 0~5 receipt 관문 뒤다. 지금은 실제 provider를 호출하거나 자동 학습 정책을 승격하지 않는다.
+새 팀 Discord 채널 연결은 [팀 채널 절차](../../reference/discord-incidents.md)를 따른다. 실제 수신→로그인→담당 인수→원장 readback→현장 결과→종료 통지의 receipt를 함께 준비한다. 모델 토론/CLI 프로파일과 지속 개선 후보 구현은 D-656 Task 6의 0~5 receipt 관문 뒤다. 지금은 실제 provider를 호출하거나 자동 학습 정책을 승격하지 않는다.

@@ -1,6 +1,6 @@
 # ROSY 개발 가이드 — 빌드·시뮬·테스트·배포
 
-빌드·시뮬레이션·시험 명령과 배포 시작점을 찾는 문서다. 실험실에서 함께 작업한다면 [공유 체크아웃](shared-checkout.md)부터 읽는다. 계약은 [README 「핵심 계약」](../../README.md#핵심-계약)과 SRS·ADR이 우선한다.
+빌드·시뮬레이션·시험 명령과 배포 시작점을 찾는 문서다. 작업 절차는 [git으로 일하는 법](git-workflow.md)과 [같이 하는 깃](shared-checkout.md)을 따른다. 계약은 [README 「핵심 계약」](../../README.md#핵심-계약)과 SRS·ADR이 우선한다.
 
 실험실 노트북의 pytest는 원격 시험 PC로 보낸다. (D-584·D-762)
 
@@ -18,7 +18,7 @@
 
 World(`operations/world`, 배포 휠 `rosy-world`)는 별도 PC나 프로세스가 아니다. 현장의 Fleet이 `rosy.world.state.projections.map_pose`를 직접 읽어 현재 자세를 만들고, 그 자세를 미션·대형·차로에 쓴다. 행동 후보로 미래 상태를 예측하는 World model은 [D-782](../adr/D-782-omx-action-conditioned-world-model.md)의 OMX 실행 전 검사기로 기반(데이터·학습·평가·그림자)만 있고 실행 경로에는 연결하지 않았다.
 
-시험은 개발 계약 검사(실험실은 원격 시험 PC·CI, 개인 클론은 팀 가이드 조건) → 모델 PC 독립 L0 → AI PC 고정 버전 스모크 → 현장 Fleet/CORE 수용으로 나눈다([D-527](../adr/D-527-decision-test-host-boundaries.md)). 모델 PC → AI PC → Fleet → CORE의 Decision 경계와 VLM/텍스트 후보의 분리는 [파이프라인 설계](../plans/2026-10-08-decision-model-pipeline-design.md)에 있다. 점선은 **목표 연결**이며 현재 운영 연결이 아니다([D-516](../adr/D-516-offline-decision-model-replay-boundary.md)).
+시험은 개발 계약 검사(원격 시험 PC·CI) → 모델 PC 독립 L0 → AI PC 고정 버전 스모크 → 현장 Fleet/CORE 수용으로 나눈다([D-527](../adr/D-527-decision-test-host-boundaries.md)). 모델 PC → AI PC → Fleet → CORE의 Decision 경계와 VLM/텍스트 후보의 분리는 [파이프라인 설계](../plans/2026-10-08-decision-model-pipeline-design.md)에 있다. 점선은 **목표 연결**이며 현재 운영 연결이 아니다([D-516](../adr/D-516-offline-decision-model-replay-boundary.md)).
 
 OpenCode와 GLM으로 가상 셀에서 도구를 시험하는 방법은 [ROSY 에이전트 연결](rosy-agent-connection.md)을 본다.
 

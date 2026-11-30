@@ -16,7 +16,7 @@ gates:
   ARTIFACT:
     state: GO
     evidence: "overlay 쌍(monitoring·account)을 포함한 서명 후보 site-2ba97ac2c346(PR #224 merge)가 2026-11-01 발행·설치됐다. 관제 PC 자동 업데이트 수용."
-    cmd: gh release view site-2ba97ac2c346 -R robotics-team-1213/rosy-platform --json name,assets
+    cmd: gh release view site-2ba97ac2c346 -R rosy-robo/rosy-platform --json name,assets
   DEVICE:
     state: GO
     evidence: "관제(사이트) 호스트 입력 완료·Fleet viewer 'monitoring' 등록·overlay 활성(2026-11-01). rosy-site-monitoring-1 healthy. 현장 수용 기록 참조."
