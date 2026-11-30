@@ -657,7 +657,7 @@ def test_console_page_and_its_assets_are_served():
     assert client.get("/console/assets/styles.css").status_code == 200
     assert client.get("/console/assets/shared/styles.css").status_code == 404
     assert 'id="user-role"' in page.text
-    assert 'href="/common/tokens.css"' in page.text
+    assert 'href="/common/tokens.css"' in page.text or 'href="/common/rosy-ds/rosy-tokens.css"' in page.text
 
 
 def test_install_page_and_its_entry_are_served():

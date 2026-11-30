@@ -33,6 +33,20 @@ def test_the_console_region_grid_does_not_smuggle_into_fleet():
 def test_fleet_links_only_its_own_sheet_and_the_single_tokens_file():
     """D-129·D-130.1 — 참조할 수 있는 시트는 자기 것과 공용 토큰뿐이다."""
     shared_sheets = ["/common/tokens.css", "/common/components.css"]
+    canonical_sheets = ["/common/rosy-ds/rosy-tokens.css", "/common/rosy-ds/rosy-ui.css"]
+    index_domain = [
+        "/console/assets/doc-tabs.css",
+        "/console/assets/assistant.css",
+        "/console/assets/fleet-header.css", "/console/assets/password-login.css",
+        "/console/assets/device-watch.css", "/console/assets/work.css",
+        "/console/assets/zone-blueprint.css",
+    ]
+    install_domain = [
+        "/console/assets/styles.css", "/console/assets/file-picker.css", "/console/assets/doc-tabs.css",
+        "/console/assets/fleet-header.css", "/console/assets/password-login.css",
+        "/console/assets/measured-calibration.css",
+        "/console/assets/manual-fit.css",
+    ]
     page_sheets = {
         # D-501: doc-tabs.css is Fleet's own tab-row sheet, shared by its four documents.
         # D-519: password-login.css is Fleet's own login-form sheet, shared the same way.
@@ -41,23 +55,24 @@ def test_fleet_links_only_its_own_sheet_and_the_single_tokens_file():
         # Motor health is the shared evidence component, not Robot console layout grammar.
         # C23/C24 shared robot dock and panel sheet.
         # D-926 C7: file-picker.css is Fleet's own Korean file picker, shared by install, Cell and site map.
-        "index.html": [*shared_sheets, "/common/motor-health.css", "/common/app-shell.css", "/console/assets/styles.css",
-                       "/console/assets/roster.css", "/console/assets/omx-inspector.css", "/console/assets/cell-cam-roi.css",
-                       "/common/component-controls.css", "/console/assets/doc-tabs.css",
-                       "/console/assets/assistant.css",
-                       "/console/assets/fleet-header.css", "/console/assets/password-login.css",
-                       "/console/assets/device-watch.css", "/console/assets/work.css",
-                       "/console/assets/zone-blueprint.css"],
-        "installation/install.html": [*shared_sheets, "/common/component-controls.css", "/common/stage-strip.css", "/common/task-chooser.css", "/common/app-shell.css",
-                         "/console/assets/styles.css", "/console/assets/file-picker.css", "/console/assets/doc-tabs.css",
-                         "/console/assets/fleet-header.css", "/console/assets/password-login.css",
-                         "/console/assets/measured-calibration.css",
-                         "/console/assets/manual-fit.css"],
+        "index.html": (
+            [*shared_sheets, "/common/motor-health.css", "/common/app-shell.css", "/console/assets/styles.css",
+             "/console/assets/roster.css", "/console/assets/omx-inspector.css", "/console/assets/cell-cam-roi.css",
+             "/common/component-controls.css", *index_domain],
+            [*canonical_sheets, "/common/motor-health.css", "/console/assets/styles.css",
+             "/console/assets/roster.css", "/console/assets/omx-inspector.css", "/console/assets/cell-cam-roi.css",
+             *index_domain],
+        ),
+        "installation/install.html": (
+            [*shared_sheets, "/common/component-controls.css", "/common/stage-strip.css", "/common/task-chooser.css",
+             "/common/app-shell.css", *install_domain],
+            [*canonical_sheets, *install_domain],
+        ),
     }
-    for page_name, expected_sheets in page_sheets.items():
+    for page_name, expected_variants in page_sheets.items():
         hrefs = re.findall(r'<link[^>]+href="([^"]+\.css)"',
                            (WEB / page_name).read_text(encoding="utf-8"))
-        assert hrefs == expected_sheets, (page_name, hrefs)
+        assert hrefs in expected_variants, (page_name, hrefs)
 
 
 def test_no_stylesheet_imports():

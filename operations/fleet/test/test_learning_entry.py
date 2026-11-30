@@ -123,7 +123,10 @@ def test_missing_or_malformed_config_fails_startup(monkeypatch, tmp_path, conten
 
 def test_launch_uses_house_components_without_inline_code_and_work_navigation():
     html = (WEB_ROOT / 'learning.html').read_text(encoding='utf-8')
-    assert '/common/tokens.css' in html and '/common/components.css' in html
+    assert (
+        ('/common/tokens.css' in html and '/common/components.css' in html)
+        or ('/common/rosy-ds/rosy-tokens.css' in html and '/common/rosy-ds/rosy-ui.css' in html)
+    )
     assert '<ui-shell' in html and '<ui-section' in html
     assert 'style=' not in html and '<style' not in html
     assert '<script>' not in html
