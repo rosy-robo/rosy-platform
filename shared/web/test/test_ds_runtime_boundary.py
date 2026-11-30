@@ -50,7 +50,7 @@ def _load_manifest() -> dict[str, list[str]]:
     data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
     return {
         key: list(data[key])
-        for key in ("ds_core", "ds_compat_shim", "runtime_domain")
+        for key in ("ds_core", "ds_compat_shim", "runtime_domain", "optional_retired_files")
     }
 
 
@@ -60,17 +60,21 @@ def _strip_comments(path: Path) -> str:
     return pattern.sub("", text)
 
 
-def test_manifest_classifies_all_shared_web_modules_without_overlap_or_drift():
-    tracked = _tracked_shared_web_modules()
-    manifest = _load_manifest()
-
+def _assert_manifest_boundary(tracked: set[str], manifest: dict[str, list[str]]) -> None:
     ds_core = set(manifest["ds_core"])
     ds_shim = set(manifest["ds_compat_shim"])
     runtime = set(manifest["runtime_domain"])
+    optional = set(manifest["optional_retired_files"])
 
     assert len(manifest["ds_core"]) == len(ds_core), "duplicate entries in ds_core"
     assert len(manifest["ds_compat_shim"]) == len(ds_shim), "duplicate entries in ds_compat_shim"
     assert len(manifest["runtime_domain"]) == len(runtime), "duplicate entries in runtime_domain"
+    assert len(manifest["optional_retired_files"]) == len(optional), (
+        "duplicate entries in optional_retired_files"
+    )
+    assert optional <= runtime, (
+        f"optional_retired_files must be subset of runtime_domain: {sorted(optional - runtime)}"
+    )
 
     assert not (ds_core & ds_shim), f"ds_core/ds_compat_shim overlap: {sorted(ds_core & ds_shim)}"
     assert not (ds_core & runtime), f"ds_core/runtime_domain overlap: {sorted(ds_core & runtime)}"
@@ -78,9 +82,38 @@ def test_manifest_classifies_all_shared_web_modules_without_overlap_or_drift():
 
     classified = ds_core | ds_shim | runtime
     unclassified = sorted(tracked - classified)
-    stale = sorted(classified - tracked)
+    stale = sorted(classified - tracked - optional)
     assert not unclassified, f"unclassified shared/web/*.{{js,css}}: {unclassified}"
     assert not stale, f"stale manifest entries: {stale}"
+
+
+def test_manifest_classifies_all_shared_web_modules_without_overlap_or_drift():
+    _assert_manifest_boundary(_tracked_shared_web_modules(), _load_manifest())
+
+
+def test_manifest_tolerates_optional_retired_files_only_when_declared():
+    tracked = _tracked_shared_web_modules()
+    manifest = _load_manifest()
+
+    # Post-v2-preact-retire simulation: preact-ui.js deleted from disk/git.
+    _assert_manifest_boundary(tracked - {"preact-ui.js"}, manifest)
+
+    # Synthetic retired file passes only when declared in both runtime_domain & optional_retired_files.
+    with_synthetic = {
+        **manifest,
+        "runtime_domain": [*manifest["runtime_domain"], "retired-synthetic.js"],
+        "optional_retired_files": [*manifest["optional_retired_files"], "retired-synthetic.js"],
+    }
+    _assert_manifest_boundary(tracked, with_synthetic)
+
+    # Removing an optional_retired_files entry makes its absence fail as stale.
+    without_optional = {**manifest, "optional_retired_files": []}
+    try:
+        _assert_manifest_boundary(tracked - {"preact-ui.js"}, without_optional)
+    except AssertionError as exc:
+        assert "stale manifest entries" in str(exc)
+    else:
+        raise AssertionError("expected stale manifest error when optional_retired_files is empty")
 
 
 def test_ds_core_has_zero_dependencies_on_runtime_domain():
@@ -205,6 +238,14 @@ def test_html_gates_accept_both_legacy_and_rosy_ds_links():
     assert any(s in '<script type="module" src="/common/rosy-ds/rosy-ui.js"></script>' for s in test_stop_always_live.UI_SCRIPTS)
 
 
+_TOKEN_LINK_REFS = (
+    "/common/tokens.css",
+    "./common/tokens.css",
+    "/common/rosy-ds/rosy-tokens.css",
+    "./common/rosy-ds/rosy-tokens.css",
+)
+
+
 def _tracked_product_token_pages() -> list[tuple[Path, str]]:
     proc = subprocess.run(
         [
@@ -233,14 +274,19 @@ def _tracked_product_token_pages() -> list[tuple[Path, str]]:
             continue
         page = REPO / rel_path
         text = page.read_text(encoding="utf-8")
-        if "/common/tokens.css" in text or "./common/tokens.css" in text:
+        if any(ref in text for ref in _TOKEN_LINK_REFS):
             pages.append((page, text))
     return pages
 
 
 def _domain_stylesheets(html: str) -> list[str]:
     stripped = re.sub(r"<!--.*?-->", "", html, flags=re.S)
-    legacy_ds = {cutover_ds_links.TOKENS_CSS, *cutover_ds_links.LEGACY_UI_CSS}
+    ds_css = {
+        cutover_ds_links.TOKENS_CSS,
+        *cutover_ds_links.LEGACY_UI_CSS,
+        cutover_ds_links.ROSY_TOKENS_CSS,
+        cutover_ds_links.ROSY_UI_CSS,
+    }
     hrefs: list[str] = []
     for tag in re.findall(r"<link\b[^>]*>", stripped, re.I):
         if not cutover_ds_links._REL_STYLESHEET_RE.search(tag):
@@ -249,7 +295,7 @@ def _domain_stylesheets(html: str) -> list[str]:
         if not match:
             continue
         href = match.group(2)
-        if any(href in (f"{prefix}common/{name}",) for prefix in ("/", "./") for name in legacy_ds):
+        if any(href == f"{prefix}common/{name}" for prefix in ("/", "./") for name in ds_css):
             continue
         hrefs.append(href)
     return hrefs
@@ -279,44 +325,55 @@ def _common_link_and_script_assets(html: str) -> tuple[set[str], set[str]]:
     return links, scripts
 
 
+def _assert_cutover_page_gates(page: Path, original: str, rel: str) -> str:
+    transformed = cutover_ds_links.cutover_html(original)
+
+    assert cutover_ds_links.cutover_html(transformed) == transformed, f"{rel}: cutover not idempotent"
+
+    trans_stripped = re.sub(r"<!--.*?-->", "", transformed, flags=re.S)
+    remnants = [asset for _, asset in _LEGACY_ASSET_REF_RE.findall(trans_stripped)]
+    assert not remnants, f"{rel}: legacy DS links remained after cutover: {remnants}"
+
+    orig_links, orig_scripts = _common_link_and_script_assets(original)
+    trans_links, trans_scripts = _common_link_and_script_assets(transformed)
+    assert cutover_ds_links.ROSY_TOKENS_CSS in trans_links, (
+        f"{rel}: {cutover_ds_links.ROSY_TOKENS_CSS} missing after cutover"
+    )
+    if orig_links & (cutover_ds_links.LEGACY_UI_CSS | {cutover_ds_links.ROSY_UI_CSS}):
+        assert cutover_ds_links.ROSY_UI_CSS in trans_links, (
+            f"{rel}: {cutover_ds_links.ROSY_UI_CSS} missing after cutover"
+        )
+    expects_ui_js = bool(orig_scripts & {"ui.js", cutover_ds_links.ROSY_UI_JS})
+    if expects_ui_js:
+        assert cutover_ds_links.ROSY_UI_JS in trans_scripts, (
+            f"{rel}: {cutover_ds_links.ROSY_UI_JS} missing after cutover"
+        )
+
+    if not re.search(r"\bdata-theme-pin\b", original, re.I):
+        assert registry._THEME_JS.search(transformed), f"{rel}: _THEME_JS failed after cutover"
+
+    if expects_ui_js:
+        assert test_shared_controls.loads_shared_ui(page, transformed), (
+            f"{rel}: loads_shared_ui failed after cutover"
+        )
+        assert any(script in transformed for script in test_stop_always_live.UI_SCRIPTS), (
+            f"{rel}: UI_SCRIPTS did not match after cutover"
+        )
+
+    for href in _domain_stylesheets(original):
+        assert href in transformed, f"{rel}: domain stylesheet dropped after cutover: {href}"
+
+    return transformed
+
+
 def test_cutover_dry_run_on_all_tracked_product_html_preserves_all_link_gates():
     pages = _tracked_product_token_pages()
-    assert len(pages) >= 40, f"expected >= 40 tracked product HTML pages linking tokens.css, got {len(pages)}"
+    assert len(pages) >= 40, (
+        f"expected >= 40 tracked product HTML pages linking tokens.css or rosy-tokens.css, got {len(pages)}"
+    )
 
     for page, original in pages:
         rel = page.relative_to(REPO).as_posix()
-        transformed = cutover_ds_links.cutover_html(original)
-
-        assert cutover_ds_links.cutover_html(transformed) == transformed, f"{rel}: cutover not idempotent"
-
-        trans_stripped = re.sub(r"<!--.*?-->", "", transformed, flags=re.S)
-        remnants = [asset for _, asset in _LEGACY_ASSET_REF_RE.findall(trans_stripped)]
-        assert not remnants, f"{rel}: legacy DS links remained after cutover: {remnants}"
-
-        orig_links, orig_scripts = _common_link_and_script_assets(original)
-        trans_links, trans_scripts = _common_link_and_script_assets(transformed)
-        assert cutover_ds_links.ROSY_TOKENS_CSS in trans_links, (
-            f"{rel}: {cutover_ds_links.ROSY_TOKENS_CSS} missing after cutover"
-        )
-        if orig_links & cutover_ds_links.LEGACY_UI_CSS:
-            assert cutover_ds_links.ROSY_UI_CSS in trans_links, (
-                f"{rel}: {cutover_ds_links.ROSY_UI_CSS} missing after cutover"
-            )
-        if "ui.js" in orig_scripts:
-            assert cutover_ds_links.ROSY_UI_JS in trans_scripts, (
-                f"{rel}: {cutover_ds_links.ROSY_UI_JS} missing after cutover"
-            )
-
-        if not re.search(r"\bdata-theme-pin\b", original, re.I):
-            assert registry._THEME_JS.search(transformed), f"{rel}: _THEME_JS failed after cutover"
-
-        if "ui.js" in orig_scripts:
-            assert test_shared_controls.loads_shared_ui(page, transformed), (
-                f"{rel}: loads_shared_ui failed after cutover"
-            )
-            assert any(script in transformed for script in test_stop_always_live.UI_SCRIPTS), (
-                f"{rel}: UI_SCRIPTS did not match after cutover"
-            )
-
-        for href in _domain_stylesheets(original):
-            assert href in transformed, f"{rel}: domain stylesheet dropped after cutover: {href}"
+        converted = _assert_cutover_page_gates(page, original, rel)
+        # Re-run gate checks against canonical already-cutover HTML (post-cutover parity).
+        _assert_cutover_page_gates(page, converted, f"{rel} (already-cutover)")
