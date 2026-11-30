@@ -332,7 +332,9 @@ def _common_link_and_script_assets(html: str) -> tuple[set[str], set[str]]:
 def _assert_cutover_page_gates(page: Path, original: str, rel: str) -> str:
     orig_stripped = re.sub(r"<!--.*?-->", "", original, flags=re.S)
     orig_links, orig_scripts = _common_link_and_script_assets(original)
-    if cutover_ds_links.ROSY_TOKENS_CSS in orig_links:
+    if (orig_links & {cutover_ds_links.ROSY_TOKENS_CSS, cutover_ds_links.ROSY_UI_CSS}) or (
+        cutover_ds_links.ROSY_UI_JS in orig_scripts
+    ):
         mixed = [asset for _, asset in _LEGACY_ASSET_REF_RE.findall(orig_stripped)]
         assert not mixed, f"{rel}: canonical page mixes legacy DS links: {mixed}"
 
@@ -386,3 +388,14 @@ def test_cutover_dry_run_on_all_tracked_product_html_preserves_all_link_gates():
         converted = _assert_cutover_page_gates(page, original, rel)
         # Re-run gate checks against canonical already-cutover HTML (post-cutover parity).
         _assert_cutover_page_gates(page, converted, f"{rel} (already-cutover)")
+
+
+def test_cutover_rejects_partial_canonical_and_legacy_mix():
+    cell = REPO / "applications/fleet/web/cell/cell.html"
+    mixed = cell.read_text(encoding="utf-8").replace("/common/stage-strip.css", "/common/rosy-ds/rosy-ui.css")
+    try:
+        _assert_cutover_page_gates(cell, mixed, "cell.html (mixed)")
+    except AssertionError as exc:
+        assert "mixes legacy DS links" in str(exc)
+    else:
+        raise AssertionError("expected mixed canonical + legacy DS links to fail")
