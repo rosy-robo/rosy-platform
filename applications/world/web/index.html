@@ -78,6 +78,10 @@
           </label>
           <span id="factory-r2s-note" class="world-viewbar-note">R2S 사진 보정 불러오는 중…</span>
         </div>
+        <div id="factory-pipeline-bar" class="world-viewbar" role="group" aria-label="R2S·S2R 월드 파이프라인 상태" hidden>
+          <ui-status id="factory-pipeline-gate" state="empty"></ui-status>
+          <span id="factory-pipeline-note" class="world-viewbar-note"></span>
+        </div>
         <div id="factory-stages" class="world-factory-stages" role="group" aria-label="공정 단계 선택">
           <ui-button kind="segment" type="button" data-stage="c2_departure" aria-pressed="false">1. C2 출발</ui-button>
           <ui-button kind="segment" type="button" data-stage="s1_yield" aria-pressed="false">2. S1 양보</ui-button>
