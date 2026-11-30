@@ -18,14 +18,14 @@ v1.0 규율 정리 후에도 다섯 구조적 모순이 남아 2026-11-29 3좌�
 
 ### Decision
 
-1. **불변 헌법 (Hard Constitution 15 ADR):** `D-75`, `D-82`, `D-202`, `D-214`, `D-218`, `D-220`, `D-277`, `D-280`, `D-371`, `D-421`, `D-766`, `D-1043`, `D-1066`, `D-1067`, `D-1090`은 v2.0에서도 예외 없이 유지한다.
+1. **불변 헌법 (Hard Constitution 14 ADR):** `D-75`, `D-82`, `D-202`, `D-214`, `D-218`, `D-220`, `D-277`, `D-280`, `D-371`, `D-766`, `D-1043`, `D-1066`, `D-1067`, `D-1090`은 v2.0에서도 예외 없이 유지한다.
 2. **`rosy-ds/` 3진입점 vs `rosy-runtime/` (Shift 1):** 디자인 시스템 정본 진입점을 `rosy-tokens.css`, `rosy-ui.css`(522줄 통합본), `rosy-ui.js` 3개로 정하고 런타임·대형 자산은 `rosy-runtime/`으로 분리한다. `rosy-ui.css`는 `@layer`를 쓰지 않고 기존 6시트 상대 선언 순서를 보존하며, 이행기 동안 `/common/*` 호환 슬라이스와 재내보내기 모듈을 병존시킨다(`test_asset_manifest.py:35` 및 `test_grammar_separation.py` 동시 개정).
 3. **`tokens.spec.json` 단일 SSOT (Shift 2):** `shared/web/tokens.spec.json`이 ROSY `semantics`·`brands.rosy`·`targets`를 소유하고, Python stdlib 단일 생성기가 ROSY Web `rosy-tokens.css`(`spec_sha256` 포함), Android Kotlin/`colors.xml`, LCD `rosy_lcd_tokens.py` 3개 타깃을 산출한다.
 4. **3대 제품 축 · 단일 셸 · Learning 20→7 (Shift 3):** Site Ops(Fleet·Monitoring·Calibration·World)·Robot & Pilot·Learning(W1~W7, `accounts.html` 301→`/learning#account`) 3축을 Site App Switcher로 연결하되 2026-11-17 표면 책임과 권한 경계를 바꾸지 않는다. 셸 조립은 `shared/web/nav.json` + `build_shell.py` 1종으로 통일한다.
-5. **인지 밀도 상한 & Preact 전면 회수 (Shift 3–4):** `<details>`는 **L1 ≤ 2, L1당 L2 ≤ 3, 페이지 총 ≤ 8, 중첩 = 0**을 HTML·`deploy/`·JS DOM 전역 게이트로 강제하고 `cell.html` SysID/Stage2는 `/console/cell/cal` L4 경로로 분할한다. Fleet 기존 Preact 소비자 9파일(C5 포함)은 전원 회수 완료(소비자 0명)하고 `preact-ui.js` 및 `vendor/htm-preact.*`를 제거한다(신규 Preact 도입 금지).
+5. **인지 밀도 상한 & Preact 동결·전면 회수 (Shift 3–4):** `<details>`는 **L1 ≤ 2, L1당 L2 ≤ 3, 페이지 총 ≤ 8, 중첩 = 0**을 HTML·`deploy/`·JS DOM 전역 게이트로 강제하고 `cell.html` SysID/Stage2는 `/console/cell/cal` L4 경로로 분할한다. `preact-ui.js`는 Fleet 기존 9파일 상한 아래 신규 도입을 금지하고, 회수 PR(`uiux/v2-preact-retire`)에서 C5 포함 전원 회수(소비자 0명) 및 `preact-ui.js`·`vendor/htm-preact.*` 제거로 완결한다.
 6. **거버넌스 압축 · 논리 5대 스위트 (Shift 5):** UI/UX 관련 기존 ADR(유지 15·개정 9·일몰 42+)의 살아있는 규격은 `DESIGN.md`와 `shared/web/rosy-ds/spec.yaml`로 모으고 역사 ADR은 삭제 없이 상태만 마킹한다. UI 테스트는 물리 `.py ≤ 1,500줄`을 유지한 채 **논리 5대 스위트**(`1_tokens_and_parity`, `2_components_and_gallery`, `3_shell_ia_and_density`, `4_safety_a11y_and_csp`, `5_cross_app_sync`)로 운영하며 ROSY Platform 내부 웹·Android·LCD 표면 간 동기화를 검증한다.
 
 ### Consequences
 
-- Phase 0(본 ADR·네이티브 토큰 시험 복구·Fleet Preact 소비자 9파일 및 C5 전원 회수(소비자 0명)·`preact-ui.js`/`vendor/htm-preact.*` 제거) 및 Phase 1(`tokens.spec.json`·생성기)부터 이후 PR까지 `D-1067`(PR ≤ 30파일)과 `D-584`(`remote_pytest.py`) 게이트를 따라 순차 착지한다.
+- Phase 0(본 ADR·네이티브 토큰 시험 복구·Preact 9파일 상한 동결) 및 후속 회수(`uiux/v2-preact-retire`: C5 포함 소비자 0명 회수 및 `preact-ui.js`/`vendor/htm-preact.*` 제거)·Phase 1(`tokens.spec.json`·생성기)부터 이후 PR까지 `D-1067`(PR ≤ 30파일)과 `D-584`(`remote_pytest.py`) 게이트를 따라 순차 착지한다.
 - HTML 통합·파일 이동 PR은 `test_review_shell_components.py`, `test_no_element_style.py`, `test_content_vocabulary.py`, `test_layout_canon.py`, `test_ui_inventory_pin.py` 등 핀·래칫 상수를 동일 PR에서 함께 갱신한다.

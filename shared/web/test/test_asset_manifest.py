@@ -64,3 +64,31 @@ def test_media_types_are_canonical():
 def test_hold_ticker_is_shared():
     assert "hold-ticker.js" in ASSETS
 
+
+FROZEN_PREACT_CONSUMERS = frozenset({
+    "applications/fleet/web/cell/arm-incident-clear.js",
+    "applications/fleet/web/cell/cell-job-panel.js",
+    "applications/fleet/web/localization-panel.js",
+    "applications/fleet/web/roster-presentation.js",
+    "applications/fleet/web/roster-workspace.js",
+    "applications/fleet/web/shared/cell-cockpit-stage.js",
+    "applications/fleet/web/shared/cell-context-panel.js",
+    "applications/fleet/web/shared/cockpit-hosts.js",
+    "applications/fleet/web/shared/cockpit-telemetry.js",
+})
+
+
+def test_preact_ui_consumers_never_exceed_freeze_allowlist():
+    """D-1091 §5 — preact-ui.js / htm-preact consumers may only shrink (0..9 allowed)."""
+    repo = WEB.parents[1]
+    pattern = re.compile(r"preact-ui\.js|htm-preact\.esm\.min\.js")
+    found = set()
+    for area in ("applications", "middleware", "operations", "learning", "deploy"):
+        for path in (repo / area).rglob("*"):
+            if path.suffix in (".js", ".mjs", ".html") and not any(
+                part in ("test", "vendor", "node_modules") for part in path.parts
+            ):
+                if pattern.search(path.read_text(encoding="utf-8", errors="ignore")):
+                    found.add(path.relative_to(repo).as_posix())
+    extra = found - FROZEN_PREACT_CONSUMERS
+    assert not extra, f"new Preact consumer violates D-1091 freeze: {sorted(extra)}"
