@@ -776,9 +776,10 @@ def test_align_and_drive_sleep_only_residual_period_when_tick_takes_time(monkeyp
             orig_read = bus.sync_read
 
             def slow_read(register, motors=None, *, normalize=True, num_retry=0):
-                if not expect_sleep:
-                    bus.advance()
-                rig.now[0] += work_dt
+                if register == "Present_Position":
+                    if not expect_sleep:
+                        bus.advance()
+                    rig.now[0] += work_dt
                 return orig_read(register, motors, normalize=normalize, num_retry=num_retry)
 
             bus.sync_read = slow_read
