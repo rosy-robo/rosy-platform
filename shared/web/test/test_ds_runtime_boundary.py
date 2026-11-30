@@ -391,24 +391,44 @@ def test_cutover_dry_run_on_all_tracked_product_html_preserves_all_link_gates():
 
 
 def test_cutover_rejects_partial_canonical_and_legacy_mix():
-    for variant in (
-        '/common/rosy-ds/rosy-ui.css',
-        '/common/rosy-ds/rosy-ui.css?v=1',
-    ):
-        mixed = (
-            '<!doctype html><html lang="ko"><head>'
+    cases = (
+        (
+            "rosy-ui.css",
             '<link rel="stylesheet" href="/common/tokens.css">'
             '<script src="/common/theme.js"></script>'
-            f'<link rel="stylesheet" href="{variant}">'
-            '<script type="module" src="/common/ui.js"></script>'
-            '</head></html>\n'
-        )
+            '<link rel="stylesheet" href="/common/rosy-ds/rosy-ui.css">'
+            '<script type="module" src="/common/ui.js"></script>',
+        ),
+        (
+            "rosy-ui.css?v=1",
+            '<link rel="stylesheet" href="/common/tokens.css">'
+            '<script src="/common/theme.js"></script>'
+            '<link rel="stylesheet" href="/common/rosy-ds/rosy-ui.css?v=1">'
+            '<script type="module" src="/common/ui.js"></script>',
+        ),
+        (
+            "rosy-tokens.css?v=1",
+            '<link rel="stylesheet" href="/common/rosy-ds/rosy-tokens.css?v=1">'
+            '<script src="/common/theme.js"></script>'
+            '<link rel="stylesheet" href="/common/components.css">'
+            '<script type="module" src="/common/ui.js"></script>',
+        ),
+        (
+            "rosy-ui.js?v=1",
+            '<link rel="stylesheet" href="/common/tokens.css">'
+            '<script src="/common/theme.js"></script>'
+            '<link rel="stylesheet" href="/common/components.css">'
+            '<script type="module" src="/common/rosy-ds/rosy-ui.js?v=1"></script>',
+        ),
+    )
+    for label, head in cases:
+        mixed = f'<!doctype html><html lang="ko"><head>{head}</head></html>\n'
         try:
-            _assert_cutover_page_gates(Path("cell.html"), mixed, f"cell.html ({variant})")
+            _assert_cutover_page_gates(Path("cell.html"), mixed, f"cell.html ({label})")
         except AssertionError as exc:
             assert "mixes legacy DS links" in str(exc)
         else:
-            raise AssertionError(f"expected mixed canonical + legacy DS links to fail: {variant}")
+            raise AssertionError(f"expected mixed canonical + legacy DS links to fail: {label}")
 
 
 def test_cutover_directory_scan_ignores_ancestor_skip_names_and_errors_when_empty():

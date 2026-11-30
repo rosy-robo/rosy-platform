@@ -168,7 +168,9 @@ def _iter_html_files(targets: list[str]) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Cut over legacy /common/ DS HTML links to /common/rosy-ds/*.")
+    parser = argparse.ArgumentParser(
+        description="Cut over legacy /common/ DS HTML links to /common/rosy-ds/*. Exits 2 if no eligible HTML files are found."
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Exit 1 if any target file still needs cutover.")
     mode.add_argument("--dry-run", action="store_true", help="Print unified diffs without modifying files.")
