@@ -21,6 +21,7 @@ def test_golden_g1_virtual_run_passes_fleet_start_and_writes_its_result(tmp_path
     steps = {s["step"]: s for s in result["steps"]}
     assert steps["S1"]["status"] == "PASS", steps["S1"]
     assert steps["S2"]["status"] == "PASS", steps["S2"]
+    assert steps["S3"]["status"] == "PASS", steps["S3"]  # #27: a real trip job, not the goal fallback
     for step in result["steps"]:
         assert step["step"] in golden_g1.STEPS
         assert step["status"] in ("PASS", "FAIL", "GAP")
