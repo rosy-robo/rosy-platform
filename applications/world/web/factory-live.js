@@ -360,12 +360,11 @@ export function initFactoryTab({
       cadStatusEl.hidden = false;
       cadStatusEl.setAttribute("state", "pending");
       cadStatusEl.textContent = "공장 3D 스튜디오·로봇 관절 CAD를 불러오는 중…";
-      const readOptJson = (u) => fetch(u, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      const [manifest, r2sResp, worldVerif, roundtripRep] = await Promise.all([
-        manifestRead,
-        readOptJson("./data/r2s-calibration.json"),
-        readOptJson("./data/world-verification.json"),
-        readOptJson("./data/r2s-s2r-report.json"),
+      const readOptJson = (u) => (u ? fetch(u, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null);
+      const [manifest, r2sResp] = await Promise.all([manifestRead, readOptJson("./data/r2s-calibration.json")]);
+      const [worldVerif, roundtripRep] = await Promise.all([
+        readOptJson(manifest?.r2s_s2r?.world_verification?.bundle_path ? `./${manifest.r2s_s2r.world_verification.bundle_path}` : null),
+        readOptJson(manifest?.r2s_s2r?.roundtrip_report?.bundle_path ? `./${manifest.r2s_s2r.roundtrip_report.bundle_path}` : null),
       ]);
       r2sCal = r2sResp;
       const pipe = formatRoundtripSummary(worldVerif, roundtripRep);
