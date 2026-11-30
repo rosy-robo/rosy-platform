@@ -117,7 +117,14 @@ class CoupledSimController:
         self.mujoco_intake_pose: dict[str, Any] | None = None
         self.min_rtf = 1.0
         self.inconclusive = False
+        self.evidence_kind: str | None = None
+        self.contact_claim: str | None = None
+        self.claim_scope: str | None = None
         self.events: list[dict[str, Any]] = []
+
+    def _evidence_locked(self) -> dict[str, str]:
+        fields = {"evidence_kind": self.evidence_kind, "contact_claim": self.contact_claim, "claim_scope": self.claim_scope}
+        return {key: value for key, value in fields.items() if value is not None}
 
     def _record_rtf(self, rtf: float) -> float:
         val = _finite_float(rtf, "rtf")
@@ -189,37 +196,47 @@ class CoupledSimController:
         lifted: bool,
         bilateral_lift: bool = True,
         rtf: float = 1.0,
+        evidence_kind: str | None = None,
+        contact_claim: str | None = None,
+        claim_scope: str | None = None,
     ) -> dict[str, Any]:
         """Event 2: MuJoCo arm_s grasp outcome updates Gazebo Pinky tray or faults cargo."""
         with self._lock:
             if self.cargo_state != "HANDOFF_AT_S3":
                 raise ValueError(f"INVALID_CARGO_TRANSITION:{self.cargo_state}->CARGO_LIFTED_OR_DROPPED")
             val_rtf = self._record_rtf(rtf)
+            if evidence_kind is not None:
+                self.evidence_kind = evidence_kind
+            if contact_claim is not None:
+                self.contact_claim = contact_claim
+            if claim_scope is not None:
+                self.claim_scope = claim_scope
+            evidence = self._evidence_locked()
 
             if not self.faults.apply_arm_presence_boundary(arm_id, True):
                 reason = f"ARM_USB_UNPLUGGED:{arm_id}"
-                self._record_event("CARGO_LIFTED_OR_DROPPED", {"accepted": False, "reason": reason, "rtf": val_rtf})
+                self._record_event("CARGO_LIFTED_OR_DROPPED", {"accepted": False, "reason": reason, "rtf": val_rtf, **evidence})
                 self._publish_world()
-                return {"accepted": False, "cargo_state": self.cargo_state, "reason": reason, "inconclusive": self.inconclusive}
+                return {"accepted": False, "cargo_state": self.cargo_state, "reason": reason, "inconclusive": self.inconclusive, **evidence}
 
             bridge_res = self.faults.apply_workcell_bridge_boundary(arm_id, len(self.events) + 1)
             if not bridge_res["ok"]:
                 reason = f"BRIDGE_SEQ_CONFLICT_409:{arm_id}"
-                self._record_event("CARGO_LIFTED_OR_DROPPED", {"accepted": False, "status_code": 409, "reason": reason, "rtf": val_rtf})
+                self._record_event("CARGO_LIFTED_OR_DROPPED", {"accepted": False, "status_code": 409, "reason": reason, "rtf": val_rtf, **evidence})
                 self._publish_world()
-                return {"accepted": False, "status_code": 409, "reason": reason, "cargo_state": self.cargo_state, "inconclusive": self.inconclusive}
+                return {"accepted": False, "status_code": 409, "reason": reason, "cargo_state": self.cargo_state, "inconclusive": self.inconclusive, **evidence}
 
             if lifted and bilateral_lift:
                 self.cargo_state = "IN_CELL_ARM_S"
                 self.pinky_has_cargo = False
-                self._record_event("CARGO_LIFTED_OR_DROPPED", {"accepted": True, "arm_id": arm_id, "rtf": val_rtf})
+                self._record_event("CARGO_LIFTED_OR_DROPPED", {"accepted": True, "arm_id": arm_id, "rtf": val_rtf, **evidence})
                 self._publish_world()
-                return {"accepted": True, "cargo_state": self.cargo_state, "gazebo_tray_empty": True, "inconclusive": self.inconclusive}
+                return {"accepted": True, "cargo_state": self.cargo_state, "gazebo_tray_empty": True, "inconclusive": self.inconclusive, **evidence}
 
             self.cargo_state = "CARGO_FAULT"
-            self._record_event("CARGO_LIFTED_OR_DROPPED", {"accepted": False, "reason": "CARGO_DROP_OR_UNILATERAL_LIFT", "rtf": val_rtf})
+            self._record_event("CARGO_LIFTED_OR_DROPPED", {"accepted": False, "reason": "CARGO_DROP_OR_UNILATERAL_LIFT", "rtf": val_rtf, **evidence})
             self._publish_world()
-            return {"accepted": False, "cargo_state": self.cargo_state, "reason": "CARGO_DROP_OR_UNILATERAL_LIFT", "hitl_required": True, "inconclusive": self.inconclusive}
+            return {"accepted": False, "cargo_state": self.cargo_state, "reason": "CARGO_DROP_OR_UNILATERAL_LIFT", "hitl_required": True, "inconclusive": self.inconclusive, **evidence}
 
     def handle_cell_bed_clear(
         self,
@@ -295,6 +312,7 @@ class CoupledSimController:
             self.mujoco_intake_pose = None
             self.min_rtf = 1.0
             self.inconclusive = False
+            self.evidence_kind = self.contact_claim = self.claim_scope = None
             self.events.clear()
             if clear_faults:
                 self.faults.clear()
@@ -316,6 +334,7 @@ class CoupledSimController:
             "inconclusive": self.inconclusive,
             "faults": self.faults.snapshot()["active"],
             "events": list(self.events),
+            **self._evidence_locked(),
         }
 
     def state_snapshot(self) -> dict[str, Any]:
@@ -340,9 +359,11 @@ class CoupledSimController:
             for rid in CANONICAL_FLEET_ROBOTS["pinkys"]
         ]
         lead_pose = pose_map[self.robot_id]
+        contract_only = self.evidence_kind == "contract_stub" or self.claim_scope == "contract_only"
         return {
             "schema": FACTORY_STATE_SCHEMA,
-            "stream_mode": "live",
+            "stream_mode": "synthetic_demo" if contract_only else "live",
+            **self._evidence_locked(),
             "world_id": self.world_id,
             "adapter": self.adapter,
             "simulator": self.adapter,
@@ -457,6 +478,9 @@ def _make_handler(controller: CoupledSimController) -> type[BaseHTTPRequestHandl
                         lifted=bool(body.get("lifted", True)),
                         bilateral_lift=bool(body.get("bilateral_lift", True)),
                         rtf=body.get("rtf", 1.0),
+                        evidence_kind=body.get("evidence_kind"),
+                        contact_claim=body.get("contact_claim"),
+                        claim_scope=body.get("claim_scope"),
                     ))
                 elif path == "/api/sim/events/cell-bed-clear":
                     self._reply(200, controller.handle_cell_bed_clear(
