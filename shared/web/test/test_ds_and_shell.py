@@ -25,7 +25,7 @@ def test_rosy_ds_spec_and_bundle_stay_in_sync():
         assert key in spec_doc, key
     assert len(spec_doc["custom_elements"]) == 16
     assert spec_doc["limits"]["details_page_max"] == 8
-    assert spec_doc["limits"]["preact_freeze_count"] == 8
+    assert spec_doc["limits"]["preact_freeze_count"] == 0
     assert _load("tools/build_ds.py", "build_ds").main(["--check"]) == 0
 
 

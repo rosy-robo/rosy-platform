@@ -24,7 +24,7 @@ limits:
   details_l2_per_l1_max: 3
   details_page_max: 8
   details_max_nesting: 0
-  preact_freeze_count: 8
+  preact_freeze_count: 0
 custom_elements:
   - ui-button
   - ui-field
