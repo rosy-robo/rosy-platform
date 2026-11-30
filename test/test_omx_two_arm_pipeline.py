@@ -767,37 +767,35 @@ def test_align_and_drive_sleep_only_residual_period_when_tick_takes_time(monkeyp
         rig = Rig(follower_position=2028, leader_position=2028 if stage == "drive" else 2028 + 40)
         sleeps = []
         bus = rig.followers["arm_a"]
+        leader_bus = rig.leaders["arm_a"]
 
         def record_sleep(seconds):
             sleeps.append(seconds)
             rig.sleep(seconds)
 
+        orig_guard = pipeline._guard
+
+        def slow_guard(*args, **kwargs):
+            guard = orig_guard(*args, **kwargs)
+            orig_commit = guard.commit
+
+            def slow_commit(prepared):
+                result = orig_commit(prepared)
+                if not expect_sleep:
+                    if stage == "drive":
+                        leader_bus.advance()
+                    bus.advance()
+                rig.now[0] += work_dt
+                return result
+
+            guard.commit = slow_commit
+            return guard
+
+        monkeypatch.setattr(pipeline, "_guard", slow_guard)
         if stage == "align":
-            orig_read = bus.sync_read
-
-            def slow_read(register, motors=None, *, normalize=True, num_retry=0):
-                if register == "Present_Position":
-                    if not expect_sleep:
-                        bus.advance()
-                    rig.now[0] += work_dt
-                return orig_read(register, motors, normalize=normalize, num_retry=num_retry)
-
-            bus.sync_read = slow_read
             pipeline.stage_align(rig.arms(), config=config(), log=rig.log, clock=rig.clock,
                                  sleep=record_sleep, timeout_s=30)
         else:
-            leader_bus = rig.leaders["arm_a"]
-            orig_read_positions = pipeline.read_positions
-
-            def slow_read_positions(target_bus):
-                if target_bus is leader_bus:
-                    if not expect_sleep:
-                        leader_bus.advance()
-                        bus.advance()
-                    rig.now[0] += work_dt
-                return orig_read_positions(target_bus)
-
-            monkeypatch.setattr(pipeline, "read_positions", slow_read_positions)
             target = poses(park={name: 2028 for name in BODY})
             target["poses"]["arm_a"]["park"]["shoulder_pan"] = 2028 + 40
             pipeline.stage_drive(rig.arms(), poses=target, pose_name="park",
