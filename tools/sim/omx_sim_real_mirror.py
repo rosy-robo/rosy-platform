@@ -15,6 +15,7 @@ points (IK targets) are projected with the sim's surveyed top camera onto a real
 """
 import argparse
 import json
+import math
 from pathlib import Path
 import sys
 import time
@@ -26,6 +27,7 @@ import numpy as np  # noqa: E402
 from arm_status_bridge import STALE_S  # noqa: E402
 import cell_act_inputs as inputs  # noqa: E402  (to_radians, grip_rule, sim_gripper: the shadow's one conversion)
 from omx_real2sim_helpers import Camera  # noqa: E402
+import omx_two_arm_sites as sites  # noqa: E402
 
 VIEWS = {"top": "top", "side": "side", "a_wrist": "a_wrist", "b_wrist": "b_wrist"}  # real frame name -> World camera
 PATH_BGR = {"arm_a": (255, 160, 0), "arm_b": (0, 120, 255)}
@@ -133,6 +135,166 @@ def preview(layout, chunk: dict, top, out: Path) -> dict:
     cv2.putText(image, "PLAN PREVIEW - not executed", (10, 24), cv2.FONT_HERSHEY_SIMPLEX, .6, (0, 0, 255), 2)
     cv2.imwrite(str(out / "preview_top.png"), image)
     return pixels
+
+
+def preflight_ad_hoc_grasp(
+    ad_hoc_obj: dict,
+    arm: str = "arm_a",
+    *,
+    preset: str = PRESET,
+    grasp_depth_m: float = 0.015,
+    hover_m: float = 0.055,
+    lift_m: float = 0.055,
+    top_frame=None,
+    out_dir=None,
+) -> dict:
+    """Check IK reachability, optional top-camera preview, and MuJoCo grasp/lift physics for an ad-hoc box."""
+    if arm not in inputs.ARMS:
+        raise ValueError(f"unknown arm {arm!r}: expected one of {inputs.ARMS}")
+    import omx_two_arm_world
+
+    layout = sites.Layout(**({"preset": preset} if preset else {}))
+    norm = omx_two_arm_world._normalize_ad_hoc(ad_hoc_obj, 0, layout.table_z)
+    pos_m, size_m, yaw_rad, obj_id = norm["pos_m"], norm["size_m"], norm["yaw_rad"], norm["id"]
+    z_top = pos_m[2] + size_m[2] / 2.0
+    gd = min(float(grasp_depth_m), size_m[2] * 0.6)
+    grasp_xyz = [pos_m[0], pos_m[1], z_top - gd]
+    hover_xyz = [pos_m[0], pos_m[1], z_top + float(hover_m)]
+    lift_xyz = [pos_m[0], pos_m[1], z_top + float(lift_m)]
+
+    jaw = inputs.jaw_geometry()
+    max_gap = jaw.gap_m(1.2)
+    candidates = [
+        (yaw_rad, size_m[1]),
+        (yaw_rad + math.pi / 2.0, size_m[0]),
+        (yaw_rad - math.pi / 2.0, size_m[0]),
+    ]
+    fitting = [c for c in candidates if c[1] <= max_gap]
+    ordered = sorted(fitting, key=lambda c: c[1]) if fitting else sorted(candidates, key=lambda c: c[1])
+
+    ik_arm = layout.sim_arms[arm]
+    solved = None
+    best_cost = math.inf
+    for cand_yaw, width_m in ordered:
+        ok_h, q_h, _ = ik_arm.reach(ik_arm.home, hover_xyz, cand_yaw)
+        if not ok_h:
+            continue
+        ok_g, q_g, _ = ik_arm.reach(q_h, grasp_xyz, cand_yaw)
+        if not ok_g:
+            continue
+        ok_l, q_l, _ = ik_arm.reach(q_g, lift_xyz, cand_yaw)
+        if not ok_l:
+            continue
+        cost = float(np.abs(q_h[:5] - ik_arm.home[:5]).sum() + np.abs(q_g[:5] - q_h[:5]).sum())
+        if cost < best_cost:
+            best_cost = cost
+            solved = (cand_yaw, width_m, q_h, q_g, q_l)
+
+    if solved is None:
+        return {
+            "ok": False,
+            "backend": "kin",
+            "sim_checked": False,
+            "arm": arm,
+            "object_id": obj_id,
+            "ik_ok": False,
+            "collision_free": False,
+            "lifted_mm": 0.0,
+            "reason": f"{arm} cannot reach hover/grasp/lift tool-down inside limits",
+        }
+
+    preview_png = None
+    if top_frame is not None and out_dir is not None:
+        out_path = Path(out_dir)
+        preview(layout, {"arm": arm, "points": [hover_xyz, grasp_xyz, lift_xyz]}, top_frame, out_path)
+        preview_png = str(out_path / "preview_top.png")
+
+    try:
+        import mujoco  # noqa: F401
+        if omx_two_arm_world.mujoco is None:
+            raise ImportError("mujoco unavailable")
+    except (ImportError, OSError):
+        out = {
+            "ok": False,
+            "backend": "kin_only",
+            "sim_checked": False,
+            "arm": arm,
+            "object_id": obj_id,
+            "ik_ok": True,
+            "collision_free": False,
+            "lifted_mm": 0.0,
+            "reason": "mujoco unavailable; physics not checked",
+        }
+        if preview_png is not None:
+            out["preview_png"] = preview_png
+        return out
+
+    _, width_m, q_hover, q_grasp, q_lift = solved
+    g_open = jaw.angle_for_gap_clipped(min(max(width_m + 0.012, 0.036), max_gap))
+    g_close = jaw.angle_for_gap_clipped(max(width_m - jaw.SQUEEZE_M, 0.012))
+    world = omx_two_arm_world.World(layout=layout, ad_hoc_objects=[ad_hoc_obj])
+    try:
+        data = world.reset()
+        body_name = f"adhoc-{obj_id}"
+        idle = {other: layout.sim_arms[other].wait.copy() for other in inputs.ARMS if other != arm}
+        collisions = set()
+
+        def step_to(q_from, q_to, frames, grip_from, grip_to=None, j1_lead=False):
+            grip_to = grip_from if grip_to is None else grip_to
+            for i in range(1, frames + 1):
+                s = i / frames
+                if j1_lead:
+                    u1 = min(1.0, s / 0.55)
+                    ur = max(0.0, (s - 0.35) / 0.65)
+                    q5 = q_from[:5] + (ur * ur * (3.0 - 2.0 * ur)) * (q_to[:5] - q_from[:5])
+                    q5[0] = q_from[0] + (u1 * u1 * (3.0 - 2.0 * u1)) * (q_to[0] - q_from[0])
+                else:
+                    u = s * s * (3.0 - 2.0 * s)
+                    q5 = q_from[:5] + u * (q_to[:5] - q_from[:5])
+                g = grip_from + s * (grip_to - grip_from)
+                world.advance(data, {arm: np.append(q5, g), **idle}, frames=1)
+                rep = world.contact_report(data, carried=body_name)
+                collisions.update(rep["arm_other"])
+                collisions.update(rep["arm_arm"])
+
+        q0 = data.qpos[world.q[arm]].copy()
+        step_to(q0, q_hover, 22, g_open, j1_lead=True)
+        step_to(q_hover, q_hover, 8, g_open)
+        step_to(q_hover, q_grasp, 15, g_open)
+        step_to(q_grasp, q_grasp, 8, g_open)
+        z_before = float(world.pose(data, body_name)[0][2])
+        step_to(q_grasp, q_grasp, 15, g_open, g_close)
+        step_to(q_grasp, q_grasp, 10, g_close)
+        step_to(q_grasp, q_lift, 18, g_close)
+        step_to(q_lift, q_lift, 12, g_close)
+        z_after = float(world.pose(data, body_name)[0][2])
+    finally:
+        world.meshes.cleanup()
+
+    lifted_mm = (z_after - z_before) * 1000.0
+    collision_free = not collisions
+    ok = bool(collision_free and lifted_mm >= 10.0)
+    out = {
+        "ok": ok,
+        "backend": "mujoco",
+        "sim_checked": True,
+        "arm": arm,
+        "object_id": obj_id,
+        "ik_ok": True,
+        "collision_free": collision_free,
+        "lifted_mm": round(lifted_mm, 1),
+        "collisions": sorted(map(list, collisions)),
+    }
+    if not ok:
+        reasons = []
+        if not collision_free:
+            reasons.append(f"collisions: {out['collisions']}")
+        if lifted_mm < 10.0:
+            reasons.append(f"lifted {lifted_mm:.1f} mm < 10.0 mm")
+        out["reason"] = "; ".join(reasons)
+    if preview_png is not None:
+        out["preview_png"] = preview_png
+    return out
 
 
 def _pairs(values, what) -> dict:

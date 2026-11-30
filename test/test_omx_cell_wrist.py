@@ -18,11 +18,11 @@ J = [[0.5, 0.0], [0.0, -0.5]]  # 2 px per mm, v grows toward -y
 BAND = {"yaw_lo": -180, "yaw_hi": 180, "J": J, "ref": {"u": 320, "v": 240, "area": 120 * 60, "axis_deg": 0.0}}
 
 
-def frame(cx=320, cy=240, w=120, h=60, extra=None):
-    img = np.full((480, 640, 3), 90, np.uint8)
-    cv2.rectangle(img, (int(cx - w / 2), int(cy - h / 2)), (int(cx + w / 2) - 1, int(cy + h / 2) - 1), (40, 190, 50), -1)
+def frame(cx=320, cy=240, w=120, h=60, extra=None, bg=(90, 90, 90), fg=(40, 190, 50)):
+    img = np.full((480, 640, 3), bg, np.uint8)
+    cv2.rectangle(img, (int(cx - w / 2), int(cy - h / 2)), (int(cx + w / 2) - 1, int(cy + h / 2) - 1), fg, -1)
     if extra:
-        cv2.rectangle(img, *extra, (40, 190, 50), -1)
+        cv2.rectangle(img, *extra, fg, -1)
     return img
 
 
@@ -162,4 +162,46 @@ def test_wrist_hook_and_ref_hook_update_target_pick_without_compounding(tmp_path
     r_out = r_hook()
     assert r_out["verdict"] == "pass"
     assert target["pick"]["x"] == pytest.approx(prev_x + r_out["dx_mm"] / 1000.0, abs=1e-4)
+
+
+def test_observe_foreground_detects_arbitrary_colours_and_safety_flags():
+    blue = cw.observe(frame(400, 200, bg=(120, 120, 120), fg=(210, 70, 30)), mode="foreground")
+    assert blue["found"] and abs(blue["cx"] - 400) < 1 and abs(blue["cy"] - 200) < 1 and blue["blobs"] == 1 and not blue["cut"]
+    dark = cw.observe(frame(260, 280, w=80, h=50, bg=(40, 200, 220), fg=(20, 20, 20)), mode="foreground")
+    assert dark["found"] and abs(dark["cx"] - 260) < 1 and abs(dark["cy"] - 280) < 1 and dark["blobs"] == 1
+    assert not cw.observe(np.full((480, 640, 3), 90, np.uint8), mode="foreground")["found"]
+    assert cw.observe(frame(40, 240, fg=(210, 70, 30)), mode="foreground")["cut"]
+    beside = cw.observe(frame(extra=((382, 210), (440, 270)), fg=(210, 70, 30)), mode="foreground", near=(320, 240))
+    assert beside["blobs"] == 2
+
+
+def test_judge_allow_size_change_relaxes_area_and_axis_while_keeping_safety():
+    rotated_small = cw.observe(frame(w=50, h=90, fg=(210, 70, 30)), mode="foreground")
+    assert cw.judge(rotated_small, BAND)["verdict"] == "refuse"
+    assert cw.judge(rotated_small, BAND, allow_size_change=True)["verdict"] == "pass"
+    assert "cut" in cw.judge({**rotated_small, "cut": True}, BAND, allow_size_change=True)["why"]
+    assert "blobs" in cw.judge({**rotated_small, "blobs": 2}, BAND, allow_size_change=True)["why"]
+    assert "small" in cw.judge({**rotated_small, "area": 80}, BAND, allow_size_change=True)["why"]
+    assert "over" in cw.judge({**rotated_small, "cx": 400.0}, BAND, allow_size_change=True)["why"]
+
+
+def test_align_foreground_generic_object_converges_to_pass(tmp_path):
+    import json
+
+    cell = Cell([frame(340, 220, w=60, h=90, fg=(210, 70, 30))] * 3 + [frame(320, 240, w=60, h=90, fg=(210, 70, 30))] * 3)
+    asked = []
+    out = cw.align(cell, "wrist", BAND, None, lambda dx, dy: asked.append((dx, dy)) or "replan.json",
+                   mode="foreground", allow_size_change=True)
+    assert out["verdict"] == "pass" and len(out["iterations"]) == 2
+    assert asked[0][0] == pytest.approx(10, abs=0.6) and asked[0][1] == pytest.approx(10, abs=0.6)
+
+    cal_path = tmp_path / "cal.json"
+    cal_path.write_text(json.dumps({"schema": cw.SCHEMA, "arms": {"arm_b": {"bands": [BAND]}}}))
+    target = {"pick": {"x": 0.1, "y": -0.05, "z": 0.01, "yaw_deg": -90.0}, "place": {}, "object": {"generic_rigid": True}}
+    cfg = {"arm_id": "arm_b", "params": {"wrist.enabled": 1, "reach.samples": 3},
+           "wrist": {"cal_path": str(cal_path), "camera": "wrist"}, "work_dir": str(tmp_path)}
+    cell2 = Cell([frame(340, 220, w=60, h=90, fg=(210, 70, 30))] * 3 + [frame(320, 240, w=60, h=90, fg=(210, 70, 30))] * 3)
+    run = cw.hook(cfg, cell2, target, lambda _c, _p, _pl, path: path)
+    assert run is not None and run()["verdict"] == "pass"
+
 
