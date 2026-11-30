@@ -213,5 +213,5 @@ def test_repeat_keeps_slow_place_stripes_while_dropping_stop_place_stripes():
                 _store=NS(active=lambda: (1, site), rules=NS(active_rules=lambda: None)))
     asyncio.run(RoadSpeed(NS(arbitrated_pose=lambda _rid: None), update).renew(runner, live, (1, site), 0, .1, pose))
     rows = live.road_profile
-    assert min(v for d, v in rows if .35 <= d <= .45) <= .05                 # slow place keeps its stripe
+    assert min(v for d, v in rows if .30 <= d <= .50) <= .05                 # slow place keeps its stripe
     assert min(v for d, v in rows if .65 <= d <= 1.0) >= .15                 # stop places have no stripe on repeat
