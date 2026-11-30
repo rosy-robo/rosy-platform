@@ -19,6 +19,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -38,18 +39,26 @@ ARM = "arm_a"
 CELL_STOP = {"x": 0.745, "y": -0.207, "yaw": 0.0}
 SOUTH_LANE = {"x": -0.1914, "y": -0.207, "yaw": -1.5708}
 ARRIVE_M = 0.05
+#: Fleet stops a robot's front at a stop place's line, centre front + margin before it (fleet routing/stop_line.py:
+#: 0.04205 + 0.01 m for a Pinky), so S3's line sits that far past CELL_STOP along the +x approach.
+STOP_LINE_M = 0.05205
+#: Fleet counts a free robot within 0.15 m of a segment end as on the next segment (trip_ports advance_free_m) and
+#: measures its lane offset there, so a corridor narrower than 2 x 0.15 m flags a robot rounding the corner off-lane.
+FREE_WIDTH_M = 0.4
+MAP_ID = "site_map_v2"  # virtual_core_fleet's map frame; the site map and the virtual camera use it too
+CAMERA_CAL, CAMERA_CORNERS = "g1-virtual-cal", (30, 31, 32, 33)
 STEPS = ("S1", "S2", "S3", "S4", "S5", "S6", "S7")
 
 
 def _site_map(start: dict) -> dict:
     """START -> LANE -> S3 (stop) on free drive; the Pinky's start pose and the cell stop as places."""
     places = (("START", start["x"], start["y"], "start"), ("LANE", SOUTH_LANE["x"], SOUTH_LANE["y"], "junction"),
-              ("S3", CELL_STOP["x"], CELL_STOP["y"], "stop"))
+              ("S3", CELL_STOP["x"] + STOP_LINE_M, CELL_STOP["y"], "stop"))
     edges = (("e1", "START", "LANE"), ("e2", "LANE", "S3"))
     xy = {p[0]: [p[1], p[2]] for p in places}
-    return {"places": [{"id": p, "name": p, "x": x, "y": y, "kind": k,
+    return {"map_id": MAP_ID, "places": [{"id": p, "name": p, "x": x, "y": y, "kind": k,
                         **({"yaw": start["yaw"]} if k == "start" else {})} for p, x, y, k in places],
-            "edges": [{"id": e, "from": a, "to": b, "polyline": [xy[a], xy[b]], "width_m": 0.2,
+            "edges": [{"id": e, "from": a, "to": b, "polyline": [xy[a], xy[b]], "width_m": FREE_WIDTH_M,
                        "speed_cap_mps": 0.2, "drive_mode": "free"} for e, a, b in edges]}
 
 
@@ -163,8 +172,16 @@ def walk(run: Run, work: Path, logs: Path, budget_s: float) -> None:
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(
         [str(ROOT / rel) for rel in CHILD_PATHS] + [p for p in [os.environ.get("PYTHONPATH")] if p]),
         "ROSY_VIRTUAL_CORE_TOKEN": "virtual-core-g1-token", "PYTHONUNBUFFERED": "1"}
-    env.pop("ROSY_DEPLOYMENT_PROFILE", None)  # Fleet's own default; G1 reports what that default opens
     tokens = {"g1-operator": "g1-operator-token", "g1-approver": "g1-approver-token"}
+    # D-760 job admission: Fleet holds each trip robot's CORE lease and the traffic authority is on.
+    (work / "site.yaml").write_text("fleet:\n  trip_lease_required: true\n  trip_lease_ttl_s: 8.0\n"
+                                    "  traffic:\n    authority: true\n", encoding="utf-8")
+    # The virtual ceiling camera: the site's Rosy Cam sightings anchor Fleet's trip map pose (D-494 3).
+    env["ROSY_G1_SIGHTING_TOKEN"] = "g1-virtual-camera-token"
+    (work / "sightings.yaml").write_text(
+        f"sources:\n  - source_id: g1_virtual_ceiling\n    token_env: ROSY_G1_SIGHTING_TOKEN\n"
+        f"    robot_ids: [{PINKY}]\n    map_id: {MAP_ID}\n    calibration_revision: {CAMERA_CAL}\n"
+        f"    corner_marker_ids: {list(CAMERA_CORNERS)}\n", encoding="utf-8")
     (work / "site-users.yaml").write_text("users:\n" + "".join(
         f"  - principal_id: {pid}\n    role: operator\n"
         f"    token_sha256: {hashlib.sha256(tok.encode()).hexdigest()}\n" for pid, tok in tokens.items()),
@@ -184,17 +201,26 @@ def walk(run: Run, work: Path, logs: Path, budget_s: float) -> None:
                 run.record("S1", "FAIL", "virtual CORE did not come up: " + _tail(vlog), t)
                 return
             port = _free_ports(1)  # after the virtual CORE holds its six, so the two never share a port
-            # No --mission-api: it turns the task dispatcher off (fleet/cli.py), and the goal fallback needs it.
+            # device_trial opens TRIP jobs (step_action_kinds); --mission-api gives them their ledger. The goal fallback
+            # (robots/{id}/goal) then stays QUEUED: --mission-api turns the task dispatcher off (fleet/cli.py).
             children.append(subprocess.Popen(
                 [sys.executable, "-m", "fleet.cli", "console", "--robots", str(work / "robots.yaml"),
                  "--users-file", str(work / "site-users.yaml"), "--host", "127.0.0.1", "--port", str(port),
-                 "--tasks-db", str(work / "fleet.sqlite3")],
-                cwd=str(work), env=env, stdout=fout, stderr=subprocess.STDOUT))
+                 "--tasks-db", str(work / "fleet.sqlite3"), "--mission-api",
+                 "--site-config", str(work / "site.yaml"),
+                 "--sightings-config", str(work / "sightings.yaml")],
+                cwd=str(work), env={**env, "ROSY_DEPLOYMENT_PROFILE": "device_trial", "ROSY_VAR_LIB": str(work)}, stdout=fout, stderr=subprocess.STDOUT))
             fleet = f"http://127.0.0.1:{port}"
             if not _poll(lambda: children[-1].poll() is None and _healthy(fleet + "/healthz"), 90.0, 0.5):
                 run.record("S1", "FAIL", f"Fleet did not come up (exit {children[-1].poll()}): " + _tail(flog), t)
                 return
-            _walk(run, Http(fleet, {"Authorization": "Bearer " + tokens["g1-operator"]}), t, budget_s)
+            seeing = threading.Event()
+            threading.Thread(target=_camera, args=(f"http://127.0.0.1:{base + 1}", fleet, env, seeing),
+                             daemon=True).start()
+            try:
+                _walk(run, Http(fleet, {"Authorization": "Bearer " + tokens["g1-operator"]}), t, budget_s)
+            finally:
+                seeing.set()
     finally:
         for child in reversed(children):
             child.terminate()
@@ -204,6 +230,23 @@ def walk(run: Run, work: Path, logs: Path, budget_s: float) -> None:
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait(timeout=10)
+
+
+def _camera(core: str, fleet: str, env: dict, stop: threading.Event) -> None:
+    """A virtual ceiling camera at 5 Hz: the Pinky's true pose (virtual CORE) as a Rosy Cam sighting."""
+    robot = Http(core, {"Authorization": "Bearer " + env["ROSY_VIRTUAL_CORE_TOKEN"]})
+    cam = Http(fleet, {"Authorization": "Bearer " + env["ROSY_G1_SIGHTING_TOKEN"]})
+    seq = 0
+    while not stop.wait(0.2):
+        try:
+            pose = robot.get("/api/v1/robot/state").json()["pose"]
+            cam.call("POST", "/api/fleet/sightings", {
+                "robot_id": PINKY, "x": pose["x"], "y": pose["y"], "yaw": pose["yaw"], "captured_at": time.time(),
+                "seq": seq, "map_id": MAP_ID, "calibration_revision": CAMERA_CAL, "processor_revision": "g1-virtual",
+                "quality": 1.0, "corner_marker_ids": list(CAMERA_CORNERS)})
+            seq += 1
+        except (OSError, ValueError, KeyError):
+            continue  # a missed frame is a missed frame; Fleet's map pose ages it out
 
 
 def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
@@ -246,15 +289,16 @@ def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
         act = post("/api/fleet/site-map/activate", {"expected_revision": draft.json().get("revision")})
         if act.status_code != 200:
             why.append("site-map activate " + _code(act))
+    # A job starts only on a trusted map pose: wait until the camera's sightings have anchored it.
+    pose_ok = _poll(lambda: get(f"/api/fleet/robots/{PINKY}/map-pose").json().get("state") == "LOCALIZED", 10.0, 0.3)
+    if not pose_ok:
+        why.append("map pose not LOCALIZED: " + json.dumps(get(f"/api/fleet/robots/{PINKY}/map-pose").json())[:200])
     trip = post("/api/fleet/trip-jobs", {"robot_id": PINKY, "steps": [{"to": "S3"}]})
     if trip.status_code == 200:
         job = trip.json()["job"]
         run.record("S3", "PASS", "trip-job " + job["mission_id"], t, trip_job=job)
     else:
-        why.append("trip-jobs " + _code(trip) + (
-            " (fleet.cli opens no simulation profile: ROSY_DEPLOYMENT_PROFILE takes device_trial|production, and"
-            " trip-jobs POST also needs --mission-api, which turns the task dispatcher off)"
-            if trip.status_code in (404, 405) else ""))
+        why.append("trip-jobs " + _code(trip))
         target = CELL_STOP
         goal = post(f"/api/fleet/robots/{PINKY}/goal", target, {"Idempotency-Key": "g1-goal-cell"})
         if goal.status_code != 200:
@@ -284,7 +328,10 @@ def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
     seen = _poll(arrived, budget_s, 0.3)
     pose = _robot(get("/api/fleet/state").json(), PINKY)["state"]["pose"]
     if not seen:
-        run.record("S4", "FAIL", f"not at {target} within {budget_s:.0f} s (pose {pose})", t)
+        held = {}
+        if job:  # why the job stopped: Fleet's trip records name the reason and the pose it saw
+            held = {"trips": get("/api/fleet/trips").json()}
+        run.record("S4", "FAIL", f"not at {target} within {budget_s:.0f} s (pose {pose})", t, held=held)
     elif target is CELL_STOP:
         run.record("S4", "PASS", "at the cell stop", t, pose=pose)
     else:
@@ -307,9 +354,14 @@ def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
     t = time.monotonic()
     if job:
         row = get(f"/api/fleet/trip-jobs/{job['mission_id']}")
-        ok = row.status_code == 200 and row.json()["job"]["status"] == "GOAL_CONFIRMED"
-        run.record("S6", "PASS" if ok else "FAIL", "trip-job " + (row.json()["job"]["status"] if row.status_code == 200
-                                                                  else _code(row)), t)
+        status = row.json()["job"]["status"] if row.status_code == 200 else _code(row)
+        arm = next(s["status"] for s in run.steps if s["step"] == "S5")
+        if status != "GOAL_CONFIRMED":
+            run.record("S6", "FAIL", "trip-job " + status, t)
+        elif arm != "PASS":  # G1 completes only when the carry and the arm work end in one job
+            run.record("S6", "GAP", "carry trip-job GOAL_CONFIRMED; no arm step in the same job (S5 " + arm + ")", t)
+        else:
+            run.record("S6", "PASS", "trip-job " + status, t)
     else:
         task_id = ((goal.json() or {}).get("task") or {}).get("task_id") if goal is not None else None
         if task_id:

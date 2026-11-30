@@ -346,7 +346,8 @@ def build(
     ):
         files[name] = (HERE / name).read_bytes()
     sim_dir = HERE.parents[1] / "tools" / "sim"
-    for name in ("world_env_adapter.py", "world_swarm.py", "world_training_hooks.py", "world_train_parallel.py", "virtual_core_fleet.py", "world_r2s_calibrate.py"):
+    for name in ("world_env_adapter.py", "world_swarm.py", "world_training_hooks.py", "world_train_parallel.py", "virtual_core_fleet.py", "virtual_core_contract.py",
+                 "world_r2s_calibrate.py"):
         files[name] = (sim_dir / name).read_bytes()
     files["manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
     files[SUMS] = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
