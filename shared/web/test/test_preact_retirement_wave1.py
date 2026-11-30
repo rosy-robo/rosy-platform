@@ -22,6 +22,12 @@ RETIRED_FILES = (
 )
 ARM_INCIDENT_CLEAR = "applications/fleet/web/cell/arm-incident-clear.js"
 COCKPIT_HOSTS = "applications/fleet/web/shared/cockpit-hosts.js"
+DEAD_FILES = (
+    "shared/web/preact-ui.js",
+    "shared/web/vendor/htm-preact.esm.min.js",
+    "shared/web/vendor/htm-preact.LICENSE",
+    "operations/fleet/test/web/preact-ui-bridge.test.mjs",
+)
 FORBIDDEN_IMPORTS = re.compile(r"preact-ui\.js|htm-preact(?:\.esm\.min\.js)?")
 INNER_HTML = re.compile(r"\.innerHTML\b")
 
@@ -75,3 +81,8 @@ def test_arm_incident_clear_exports_pure_dom_only() -> None:
     assert re.search(r"export\s+function\s+clearIncidentClearBody\b", text)
     assert not re.search(r"export\s+function\s+IncidentClearBody\b", text)
     assert not INNER_HTML.search(text), f"{ARM_INCIDENT_CLEAR} uses innerHTML"
+
+
+def test_dead_preact_runtime_files_are_deleted() -> None:
+    still_present = [rel for rel in DEAD_FILES if (REPO / rel).exists()]
+    assert not still_present, f"dead Preact runtime/bridge files still exist: {still_present}"
