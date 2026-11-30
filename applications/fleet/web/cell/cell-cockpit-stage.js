@@ -1,7 +1,7 @@
 // D-960 / D-136 — ARM-CELL Primary Stage & shared Workcell Observation Normalizer.
 // Fetches read-only /api/fleet/workcell-observations on both R and ARM-CELL and renders the primary
 // workcell camera wall + 3-arm EICAS strip when this control unit owns arms without drive (!owns("drive") && owns("arms")).
-import { action, node, patchAttr, patchHidden, patchText, reconcileChildren, uiTag } from "/common/control-dom.js";
+import { node, patchAttr, patchHidden, patchText, reconcileChildren, uiTag } from "/common/control-dom.js";
 import { createMotorHealthState } from "/common/motor-health.js";
 import { createCellContextPanel } from "/console/assets/cell-context-panel.js";
 import { armIncidentAlertRows, clearArmIncident, clearIncidentClearBody, renderIncidentClearBody } from "/console/assets/arm-incident-clear.js";

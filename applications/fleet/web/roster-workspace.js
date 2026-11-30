@@ -7,7 +7,6 @@ import { createRobotPanel } from "/console/assets/robot-panel.js";
 import { createRobot3dHost, createTelemetryChartHost, renderPanelKvList } from "/console/assets/cockpit-hosts.js";
 import { createMotorHealthState, renderMotorHealth } from "/common/motor-health.js";
 import { robotProfile, armEffectivePose, armPositionLine, armCameraChannels, mobileCameraChannels } from "/console/assets/robot-profile.js";
-import { EVIDENCE_LABEL } from "/common/core_ui_logic.js";
 import { setOff } from "/common/cause-line.js";
 import { action, node, patchAttr, patchText, reconcileChildren } from "/common/control-dom.js";
 import { armIncidentAlertRows } from "/console/assets/arm-incident-clear.js";
@@ -17,7 +16,7 @@ import { createCellFrameFeed } from "/console/assets/cell-frames.js";
 import { robotMapPose, robotPoseText, sitePoseText } from "./localization-badge.js";
 import { createLocalizationPanel } from "./localization-panel.js";
 import { OMX_CELL_DEFS, createFrontCamera } from "./roster-cards.js";
-import { rosterPower } from "./roster-presentation.js";
+import { buildTelemetryProps, rosterPower } from "./roster-presentation.js";
 import { staleAgeS } from "./state-age.js";
 
 export function createRosterWorkspace({ scope, el, view, auth, selection, call, render, roster, manualControl, log, confirmedAction, objectHighlight = null, onCellChanged = null, isOperator = () => false, namedReason = () => "", openQueueRow = null }) {
@@ -88,32 +87,6 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
     telemetryHost.clear();
   }
 
-  function buildTelemetryProps(profile, detail) {
-    if (profile.kind === "arm") {
-      const ma = typeof detail?.currentMa === "number" ? detail.currentMa : null;
-      const pwmPct = typeof detail?.pwmPct === "number" ? detail.pwmPct : null;
-      const temp = typeof detail?.tempC === "number" ? detail.tempC : null;
-      const tone = detail?.obsArm?.held || detail?.anc?.held ? "warn" : detail?.obsArm?.hwFaultMotors ? "crit" : "primary";
-      const tempSuf = temp !== null ? ` · ${temp} °C` : "";
-      if (ma !== null) return { id: `arm:${profile.id}:ma`, title: "SERVO · LOAD", readout: `${ma} mA${tempSuf}`, value: ma, unit: "mA", minBound: null, maxBound: null, tone };
-      if (pwmPct !== null) return { id: `arm:${profile.id}:pwm`, title: "SERVO · PWM", readout: `${pwmPct}%${tempSuf}`, value: pwmPct, unit: "%", minBound: 0, maxBound: 100, tone };
-      if (temp !== null) return { id: `arm:${profile.id}:temp`, title: "SERVO · TEMP", readout: `${temp} °C`, value: temp, unit: "°C", minBound: 0, maxBound: 85, tone };
-      return { id: `arm:${profile.id}`, title: "SERVO · LOAD", readout: "—", value: null, unit: "mA", minBound: null, maxBound: null, tone };
-    }
-    const robot = detail?.robot || {};
-    const power = rosterPower(view, robot, Date.now());
-    const pct = robot.online && !view.stateUnavailable ? power.percent : null;
-    const readout = pct !== null
-      ? `${pct}%${typeof power.voltage === "number" ? ` · ${power.voltage.toFixed(1)}V` : ""}`
-      : !robot.online ? "오프라인"
-      : power.note ? `확인 불가 · ${power.note}` : "확인 불가";
-    return {
-      id: `batt:${profile.id}`, title: "POWER · BATT", readout, value: pct, unit: "%", minBound: 0, maxBound: 100,
-      battery: { percent: pct, charging: power.chargingConfirmed, online: robot.online && !view.stateUnavailable },
-      tone: pct === null ? (robot.online && !view.stateUnavailable ? "warn" : "neutral") : pct <= 15 ? "crit" : pct <= 25 ? "warn" : "primary",
-    };
-  }
-
   function syncTwin(profile, detail) {
     const pose = detail?.effectivePose ?? detail?.robot?.state?.pose;
     const joints = profile.kind === "arm" ? (detail?.obsArm?.positions || detail?.anc?.joints || undefined) : undefined;
@@ -132,7 +105,7 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
       pose,
       joints,
     });
-    telemetryHost.update({ active: true, ...buildTelemetryProps(profile, detail), sampleSeq });
+    telemetryHost.update({ active: true, ...buildTelemetryProps(view, profile, detail), sampleSeq });
   }
 
   const isWide = () => typeof matchMedia !== "function" || matchMedia("(min-width: 64rem)").matches;

@@ -18,6 +18,39 @@ export function rosterPower(view, robot, nowMs) {
   return calmPower ? calmPower.read(robot, { receivedAtMs, nowMs, stateUnavailable }) : powerHealthView(robot, receivedAtMs, nowMs);
 }
 
+/** Build telemetry readout and chart properties for either an arm or a mobile robot. */
+export function buildTelemetryProps(view, profile, detail) {
+  if (profile.kind === "arm") {
+    const ma = typeof detail?.currentMa === "number" ? detail.currentMa : null;
+    const pwmPct = typeof detail?.pwmPct === "number" ? detail.pwmPct : null;
+    const temp = typeof detail?.tempC === "number" ? detail.tempC : null;
+    const tone = detail?.obsArm?.held || detail?.anc?.held ? "warn" : detail?.obsArm?.hwFaultMotors ? "crit" : "primary";
+    const tempSuffix = temp !== null ? ` · ${temp} °C` : "";
+    if (ma !== null) {
+      return { id: `arm:${profile.id}:ma`, title: "SERVO · LOAD", readout: `${ma} mA${tempSuffix}`, value: ma, unit: "mA", minBound: null, maxBound: null, tone };
+    }
+    if (pwmPct !== null) {
+      return { id: `arm:${profile.id}:pwm`, title: "SERVO · PWM", readout: `${pwmPct}%${tempSuffix}`, value: pwmPct, unit: "%", minBound: 0, maxBound: 100, tone };
+    }
+    if (temp !== null) {
+      return { id: `arm:${profile.id}:temp`, title: "SERVO · TEMP", readout: `${temp} °C`, value: temp, unit: "°C", minBound: 0, maxBound: 85, tone };
+    }
+    return { id: `arm:${profile.id}`, title: "SERVO · LOAD", readout: "—", value: null, unit: "mA", minBound: null, maxBound: null, tone };
+  }
+  const robot = detail?.robot || {};
+  const power = rosterPower(view, robot, Date.now());
+  const pct = robot.online && !view.stateUnavailable ? power.percent : null;
+  const readout = pct !== null
+    ? `${pct}%${typeof power.voltage === "number" ? ` · ${power.voltage.toFixed(1)}V` : ""}`
+    : !robot.online ? "오프라인"
+    : power.note ? `확인 불가 · ${power.note}` : "확인 불가";
+  return {
+    id: `batt:${profile.id}`, title: "POWER · BATT", readout, value: pct, unit: "%", minBound: 0, maxBound: 100,
+    battery: { percent: pct, charging: power.chargingConfirmed, online: robot.online && !view.stateUnavailable },
+    tone: pct === null ? (robot.online && !view.stateUnavailable ? "warn" : "neutral") : pct <= 15 ? "crit" : pct <= 25 ? "warn" : "primary",
+  };
+}
+
 const TAG_STATUS = { nav: "active", ok: "active", warn: "warn", crit: "crit" };
 
 // console_view._error_of 는 닿지 못한 예외를 클래스 이름(code)으로 싣는다. 운영자 말은
