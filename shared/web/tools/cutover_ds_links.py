@@ -34,8 +34,8 @@ _SCRIPT_RE = re.compile(
     re.I,
 )
 _TOKENS_THEME_RE = re.compile(
-    r"""<link\b[^>]*\bhref=(?P<q>["'])(?P<prefix>\./|/)common/rosy-ds/rosy-tokens\.css(?P=q)[^>]*>"""
-    r"""\s*<script\b[^>]*\bsrc=(?P<q2>["'])(?P=prefix)common/theme\.js(?P=q2)[^>]*>\s*</script>""",
+    r"""<link\b[^>]*\bhref=(?P<q>["'])(?P<prefix>\./|/)common/rosy-ds/rosy-tokens\.css(?:\?[^"']*)?(?P=q)[^>]*>"""
+    r"""\s*<script\b[^>]*\bsrc=(?P<q2>["'])(?P=prefix)common/theme\.js(?:\?[^"']*)?(?P=q2)[^>]*>\s*</script>""",
     re.I,
 )
 
@@ -59,7 +59,7 @@ def _rewrite_segment(segment: str, state: dict[str, bool]) -> str:
         m = _LINK_RE.search(out, pos)
         if not m:
             break
-        asset = m.group("asset")
+        asset = m.group("asset").split("?", 1)[0]
         prefix = m.group("prefix")
         if not _REL_STYLESHEET_RE.search(m.group(0)):
             pos = m.end()
@@ -83,7 +83,7 @@ def _rewrite_segment(segment: str, state: dict[str, bool]) -> str:
         m = _SCRIPT_RE.search(out, pos)
         if not m:
             break
-        asset = m.group("asset")
+        asset = m.group("asset").split("?", 1)[0]
         prefix = m.group("prefix")
         if asset == "ui.js" or asset == ROSY_UI_JS:
             if not state["seen_ui_js"]:
@@ -107,7 +107,7 @@ def _ensure_theme_after_tokens(html: str) -> str:
     theme_tag = None
     for idx in range(0, len(parts), 2):
         for m in _SCRIPT_RE.finditer(parts[idx]):
-            if m.group("asset") == "theme.js":
+            if m.group("asset").split("?", 1)[0] == "theme.js":
                 theme_tag = m.group(0)
                 parts[idx], _ = _strip_span_or_line(parts[idx], m.start(), m.end())
                 break
@@ -118,7 +118,7 @@ def _ensure_theme_after_tokens(html: str) -> str:
 
     for idx in range(0, len(parts), 2):
         for m in _LINK_RE.finditer(parts[idx]):
-            if m.group("asset") == ROSY_TOKENS_CSS:
+            if m.group("asset").split("?", 1)[0] == ROSY_TOKENS_CSS:
                 seg = parts[idx]
                 line_start = seg.rfind("\n", 0, m.start()) + 1
                 indent_match = re.match(r"[ \t]*", seg[line_start:m.start()])
@@ -148,6 +148,8 @@ def _iter_html_files(targets: list[str]) -> list[Path]:
     files: list[Path] = []
     for raw in targets:
         path = Path(raw)
+        if path.is_symlink():
+            continue
         if path.is_dir():
             root_resolved = path.resolve()
             files.extend(
@@ -160,7 +162,7 @@ def _iter_html_files(targets: list[str]) -> list[Path]:
                 )
             )
         elif path.is_file():
-            if not path.is_symlink() and path.suffix.lower() == ".html":
+            if path.suffix.lower() == ".html":
                 files.append(path)
         else:
             raise FileNotFoundError(f"Target not found: {raw}")

@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from unittest import mock
 
 WEB = Path(__file__).resolve().parents[1]
 REPO = WEB.parents[1]
@@ -448,3 +449,32 @@ def test_cutover_directory_scan_ignores_ancestor_skip_names_and_errors_when_empt
         empty_dir = Path(tmp) / "empty"
         empty_dir.mkdir()
         assert cutover_ds_links.main(["--check", str(empty_dir)]) == 2
+
+
+def test_cutover_rewrites_query_string_legacy_links_and_skips_symlink_roots():
+    html = (
+        '<!doctype html><html lang="ko"><head>'
+        '<link rel="stylesheet" href="/common/tokens.css?v=1">'
+        '<script src="/common/theme.js?v=1"></script>'
+        '<link rel="stylesheet" href="/common/components.css?v=1">'
+        '<script type="module" src="/common/ui.js?v=1"></script>'
+        '</head></html>\n'
+    )
+    assert cutover_ds_links.needs_cutover(html)
+    updated = cutover_ds_links.cutover_html(html)
+    assert updated == (
+        '<!doctype html><html lang="ko"><head>'
+        '<link rel="stylesheet" href="/common/rosy-ds/rosy-tokens.css?v=1">'
+        '<script src="/common/theme.js?v=1"></script>'
+        '<link rel="stylesheet" href="/common/rosy-ds/rosy-ui.css?v=1">'
+        '<script type="module" src="/common/rosy-ds/rosy-ui.js?v=1"></script>'
+        '</head></html>\n'
+    )
+    assert not cutover_ds_links.needs_cutover(updated)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        (tmp_dir / "index.html").write_text(html, encoding="utf-8")
+        with mock.patch.object(Path, "is_symlink", return_value=True):
+            assert cutover_ds_links._iter_html_files([str(tmp_dir)]) == []
+            assert cutover_ds_links.main(["--check", str(tmp_dir)]) == 2
