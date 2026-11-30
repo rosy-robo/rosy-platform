@@ -11,6 +11,7 @@ import argparse
 import functools
 import json
 import math
+import sys
 import time
 from typing import Any, Callable
 import urllib.error
@@ -21,6 +22,9 @@ DEFAULT_DY_LIMIT_M = 0.06
 DEFAULT_DYAW_LIMIT_RAD = 0.20
 
 BACKENDS = ("auto", "mujoco", "stub")
+EVIDENCE_CONTRACT_STUB = "contract_stub"
+EVIDENCE_MUJOCO_CONTACT = "mujoco_contact_verified"
+EVIDENCE_MINIMAL_NO_CONTACT = "minimal_mjcf_no_contact"
 _DOWNSTREAM_STAGES: dict[str, tuple[str, ...]] = {
     "IN_CELL_ARM_S": ("ON_BELT", "IN_CELL_AB", "ON_SHIP"),
     "ON_BELT": ("IN_CELL_AB", "ON_SHIP"),
@@ -177,6 +181,7 @@ class MujocoCellRunner:
         backend: str = "auto",
         pacer: WallClockPacer | None = None,
         step_count: int = 5,
+        contact_verifier: Callable[[float, float, float], dict[str, Any]] | None = None,
     ) -> None:
         if backend not in BACKENDS:
             raise ValueError(f"INVALID_BACKEND:{backend}")
@@ -184,6 +189,7 @@ class MujocoCellRunner:
             raise ValueError("step_count must be >= 1")
         self.pacer = pacer or WallClockPacer()
         self.step_count = int(step_count)
+        self.contact_verifier = contact_verifier
         self._mujoco: Any = None
         self._np: Any = None
 
@@ -237,8 +243,20 @@ class MujocoCellRunner:
 
         if self.backend == "mujoco":
             measured_rtf = self._step_mujoco(dx, dy, dyaw)
+            evidence_kind, claim_scope = EVIDENCE_MINIMAL_NO_CONTACT, "contact_unverified"
         else:
             measured_rtf = self.pacer.run_steps(self.step_count)
+            evidence_kind, claim_scope = EVIDENCE_CONTRACT_STUB, "contract_only"
+        result = {
+            "lifted": False,
+            "bilateral_lift": False,
+            "arm_in_bed_zone": False,
+            "rtf": measured_rtf,
+            "backend": self.backend,
+            "evidence_kind": evidence_kind,
+            "contact_claim": "not_evaluated",
+            "claim_scope": claim_scope,
+        }
 
         in_envelope = (
             abs(dx) <= DEFAULT_DX_LIMIT_M
@@ -246,35 +264,25 @@ class MujocoCellRunner:
             and abs(dyaw) <= DEFAULT_DYAW_LIMIT_RAD
         )
         if not in_envelope:
-            return {
-                "lifted": False,
-                "bilateral_lift": False,
-                "arm_in_bed_zone": False,
-                "reason": "POSE_OUT_OF_ENVELOPE",
-                "rtf": measured_rtf,
-                "backend": self.backend,
-            }
+            return {**result, "reason": "POSE_OUT_OF_ENVELOPE"}
 
         if act_client is not None:
             pred = act_client.predict({"dx_m": dx, "dy_m": dy, "dyaw_rad": dyaw})
             if not bool(pred.get("ok", False)):
-                return {
-                    "lifted": False,
-                    "bilateral_lift": False,
-                    "arm_in_bed_zone": False,
-                    "reason": str(pred.get("reason") or "ACT_POLICY_REFUSED"),
-                    "rtf": measured_rtf,
-                    "backend": self.backend,
-                }
+                return {**result, "reason": str(pred.get("reason") or "ACT_POLICY_REFUSED")}
 
-        return {
-            "lifted": True,
-            "bilateral_lift": True,
-            "arm_in_bed_zone": False,
-            "reason": None,
-            "rtf": measured_rtf,
-            "backend": self.backend,
-        }
+        if self.backend == "mujoco":
+            if self.contact_verifier is None:
+                return {**result, "reason": "minimal_mjcf_lacks_jaw_contact_and_cargo_z"}
+            res = self.contact_verifier(dx, dy, dyaw)
+            if not (bool(res.get("contact_verified")) and bool(res.get("held_by_both"))):
+                return {**result, "reason": str(res.get("reason") or "CONTACT_NOT_VERIFIED")}
+            result.update(
+                evidence_kind=EVIDENCE_MUJOCO_CONTACT,
+                contact_claim="mujoco_geometry_and_contact_candidate",
+                claim_scope="geometry_vision_and_act_policy",
+            )
+        return {**result, "lifted": True, "bilateral_lift": True, "reason": None}
 
 
 class CoupledMujocoBridge:
@@ -348,6 +356,9 @@ class CoupledMujocoBridge:
                     "lifted": bool(grasp["lifted"]),
                     "bilateral_lift": bool(grasp["bilateral_lift"]),
                     "rtf": rtf,
+                    "evidence_kind": grasp.get("evidence_kind"),
+                    "contact_claim": grasp.get("contact_claim"),
+                    "claim_scope": grasp.get("claim_scope"),
                 },
             )
             cargo_state = str(lift_reply.get("cargo_state") or cargo_state)
@@ -373,6 +384,7 @@ class CoupledMujocoBridge:
             res = self._advance_downstream(cargo_state, rtf=rtf)
             res["lift_reply"] = lift_reply
             res["clear_reply"] = clear_reply
+            res["grasp"] = grasp
             return res
 
         if cargo_state in _DOWNSTREAM_STAGES:

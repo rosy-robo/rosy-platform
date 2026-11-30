@@ -1,6 +1,7 @@
 """Headless MuJoCo physics smoke: step a deterministic rigid-body scene and verify finite state.
 
-Prefers the real two-arm OMX cell when it loads (`omx_two_arm_world`); otherwise
+With `--xml`, loads only the supplied scene. By default, prefers the real two-arm
+OMX cell when it loads (`omx_two_arm_world`); otherwise
 steps a minimal box-on-plane scene. Prints one JSON summary line, writes it to
 `--out` when given, exits 0 on pass, 3 when mujoco is missing, 4 when the scene
 cannot load or the state goes non-finite. LOCAL evidence only (D-91).
@@ -48,15 +49,22 @@ def _load_scene(mujoco):
         return mujoco.MjModel.from_xml_string(BOX_ON_PLANE_XML), "minimal_box_on_plane"
 
 
-def run(steps: int) -> tuple[dict, int]:
+def run(steps: int, xml_path: Path | None = None) -> tuple[dict, int]:
     try:
         import mujoco  # deferred so importing this module never needs mujoco
     except (ImportError, OSError) as error:  # a broken native install must not traceback
         return {"ok": False, "engine": "mujoco", "error": f"mujoco is not importable: {error}"}, 3
     try:
-        model, scene = _load_scene(mujoco)
+        if xml_path is None:
+            model, scene = _load_scene(mujoco)
+        else:
+            scene = str(xml_path)
+            model = mujoco.MjModel.from_xml_path(scene)
     except Exception as error:
-        return {"ok": False, "engine": "mujoco", "error": f"scene load failed: {error}"}, 4
+        result = {"ok": False, "engine": "mujoco", "error": f"scene load failed: {error}"}
+        if xml_path is not None:
+            result["scene"] = str(xml_path)
+        return result, 4
     data = mujoco.MjData(model)
     for _ in range(max(0, steps)):
         mujoco.mj_step(model, data)
@@ -80,9 +88,10 @@ def run(steps: int) -> tuple[dict, int]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--steps", type=int, default=200, help="physics steps to run")
+    parser.add_argument("--xml", type=Path, default=None, help="load this MJCF scene without fallback")
     parser.add_argument("--out", type=Path, help="optional path for the JSON summary")
     args = parser.parse_args(argv)
-    summary, code = run(args.steps)
+    summary, code = run(args.steps, xml_path=args.xml)
     line = json.dumps(summary, ensure_ascii=False, allow_nan=False)
     print(line)
     if args.out is not None:
