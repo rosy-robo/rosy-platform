@@ -63,8 +63,15 @@ def cached_battery(state):
     <= 5 s old) and its age; None when there is no display or no good read (fail closed)."""
     async def read(robot_id: str):
         display = getattr(state, "power_health_display", None)  # installed with the console routes
-        health = await display.shown(robot_id, wait_s=2.0, await_pending=True) if display is not None else None
-        return None if health is None else {"battery": health.get("battery"), "age_s": display.age(robot_id)}
+        if display is None:
+            return None
+        health = await display.shown(robot_id, wait_s=2.0, await_pending=True)
+        reading = None if health is None else {"battery": health.get("battery"), "age_s": display.age(robot_id)}
+        if (reading is not None and battery_refusal(reading) in ("evidence_old", "evidence_stale")
+                and (reading["age_s"] or 0.0) > 0):
+            health = await display.shown(robot_id, wait_s=2.0, await_pending=True, force=True)
+            reading = None if health is None else {"battery": health.get("battery"), "age_s": display.age(robot_id)}
+        return reading
     return read
 
 

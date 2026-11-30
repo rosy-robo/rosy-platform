@@ -1,9 +1,11 @@
 """D-344 §11 보강·§13: 조향을 아는 앞 물체 정지(path)와 수동 한도 계단을 따르는 각속도 상한."""
 
 import math
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import yaml
 
 from core.bridge import observation as bridge_observation
 from core.services import _line_follow_config
@@ -398,3 +400,20 @@ def test_sector_reselection_with_a_near_last_reading_stays_blocked_until_the_nex
     m.observe_clearance(0.40, received_at=10.1)
     _camera(m, 10.1, error=0.0)
     assert m.tick(10.11).linear > 0
+
+
+def test_packaged_default_decouples_steering_cap_from_manual_ladder_while_keeping_l1_floor():
+    default_yaml = Path(__file__).resolve().parents[4] / "contracts" / "foundation" / "config" / "rosy_default.yaml"
+    cfg = _line_follow_config(yaml.safe_load(default_yaml.read_text(encoding="utf-8"))["line_follow"])
+    assert cfg.max_angular_follows_manual is False
+    assert cfg.lane_auto_min_manual_angular == pytest.approx(0.30)
+
+    level = {"angular": 0.30}
+    m = LineFollowManager(_Events(), config=cfg, clock=lambda: 10.0, angular_ceiling=lambda: level["angular"])
+    m.set_mode(LineFollowMode.CAMERA_LINE)
+    _camera(m, 10.0, error=-0.8)
+    assert m.tick(10.05).angular == pytest.approx(0.64)
+
+    level["angular"] = 0.10
+    _camera(m, 10.1, error=-0.8)
+    assert m.tick(10.15).linear == 0 and m.status().reason == "limit_level_too_low"

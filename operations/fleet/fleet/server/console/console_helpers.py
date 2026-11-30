@@ -38,7 +38,7 @@ def refresh_console_dispatch_fields(console, row: dict) -> None:
         sent_at = getattr(console, "_goal_sent_at", {}).get(rid)
         observed = row.get("_state_mono")
         st = row.get("state")
-        settle_s = max(5.0, float(getattr(console, "_hub_state_max_age_s", 3.0)) + 2.0)
+        settle_s = max(5.0, float(getattr(console, "_hub_state_max_age_s", 1.5)) + 2.0)
         retained_terminal = (
             rid not in console._goal_busy
             and rid not in console.goal_leases.pending

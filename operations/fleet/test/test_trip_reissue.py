@@ -249,3 +249,31 @@ def test_a_fault_on_one_robot_does_not_end_the_poll(monkeypatch):
     monkeypatch.setattr(reissue, "_judge", lambda _live: 1 / 0)
     run(reissue.tick())                          # logged, not raised
     assert reissue.pending == {}
+
+
+def test_transient_unready_retries_at_ready_retry_interval_not_full_delay():
+    """B-4: once REISSUE_DELAYS_S has elapsed, a transient _ready miss retries after READY_RETRY_S (2.0 s)."""
+    robot, clock, runner, live, reissue, calls = _rig()
+    _end_pose(runner, live)
+    run(reissue.tick())
+    saved_vel = dict(robot._state["velocity"])
+    robot._state["velocity"] = {"linear": 0.05, "angular": 0.0}
+
+    _poll(reissue, clock, ri.REISSUE_DELAYS_S[0])
+    assert calls == []
+    run(reissue.tick())                          # t = 10.0: transient failure -> next_at = 12.0
+    record = live.view["detail"]["reissue"]
+    assert record["waiting_for"] == "robot_stopped"
+    assert record["next_at"] == clock() + ri.READY_RETRY_S
+
+    clock.advance(1.0)
+    robot._state["velocity"] = saved_vel         # recovered at t = 11.0
+    run(reissue.tick())                          # t = 11.0 < next_at (12.0): still waiting
+    assert calls == [] and reissue.pending["rosy_42"]["reads"] == 0
+
+    clock.advance(1.0)
+    run(reissue.tick())                          # t = 12.0: read 1
+    assert calls == [] and reissue.pending["rosy_42"]["reads"] == 1
+    clock.advance(1.0)
+    run(reissue.tick())                          # t = 13.0: read 2 -> reissued well before another 10 s
+    assert len(calls) == 1 and "waiting_for" not in live.view["detail"]["reissue"]
