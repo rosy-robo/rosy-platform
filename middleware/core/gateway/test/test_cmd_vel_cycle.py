@@ -270,6 +270,51 @@ def test_the_bridge_still_owns_the_only_cmd_vel_publisher():
 
 
 def test_manual_mode_uses_is_manual_ready_while_preserving_cycle_order():
+    from core_features.command.arbitration import Mode, ModeMachine, SourceRegistry
+    from core_features.command.manager import CommandManager, Twist
+    from core_features.navigation.readiness import NavigationReadinessGate
+    from core_features.safety.manager import BatteryPolicy, SafetyManager, SpeedLimits
+
+    class TrackingCommand(CommandManager):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.log: list[str] = []
+
+        def select_output(self):
+            self.log.append("select")
+            return super().select_output()
+
+        def announce_pending(self):
+            self.log.append("announce")
+            super().announce_pending()
+
+    gate = NavigationReadinessGate(required=True)
+    gate.observe("motor_adapter", True, lease=True)
+    modes = ModeMachine()
+    cmd = TrackingCommand(SourceRegistry(), modes, SafetyManager(SpeedLimits(), BatteryPolicy()), readiness=gate)
+    sent: list[tuple[float, float]] = []
+    power = type("P", (), {"on_activity": lambda self, _: cmd.log.append("power")})()
+
+    def send(out):
+        cmd.log.append("wheels")
+        sent.append((out.linear, out.angular))
+
+    assert modes.transition(Mode.MANUAL) == (True, "")
+    assert cmd.teleop(0.05, 0.0) == (True, "")
+    cmd_vel_cycle(cmd, power, send, gate)
+    assert sent == [(0.05, 0.0)]
+    assert cmd.log.index("select") < cmd.log.index("wheels") < cmd.log.index("announce")
+
+    cmd.log.clear()
+    sent.clear()
+    cmd.clear_manual()
+    assert modes.transition(Mode.NAVIGATION) == (True, "")
+    cmd.set_nav_twist(Twist(0.05, 0.0))
+    cmd_vel_cycle(cmd, power, send, gate)
+    assert sent == [(0.0, 0.0)]
+    assert cmd.log.index("select") < cmd.log.index("wheels") < cmd.log.index("announce")
+
+    # Protocol-only doubles fail closed to readiness.is_ready().
     class SplitGate:
         def is_ready(self) -> bool:
             return False
@@ -277,14 +322,7 @@ def test_manual_mode_uses_is_manual_ready_while_preserving_cycle_order():
         def is_manual_ready(self) -> bool:
             return True
 
-    manual = Recorder(Out(0.2, -0.1))
-    manual.is_manual_mode = True
-    cmd_vel_cycle(manual, manual, manual.send, SplitGate())
-    assert manual.sent == [(0.2, -0.1)]
-    assert manual.log.index("select") < manual.log.index("wheels") < manual.log.index("announce")
-
-    auto = Recorder(Out(0.2, -0.1))
-    auto.is_manual_mode = False
-    cmd_vel_cycle(auto, auto, auto.send, SplitGate())
-    assert auto.sent == [(0.0, 0.0)]
-    assert auto.log.index("select") < auto.log.index("wheels") < auto.log.index("announce")
+    fake = Recorder(Out(0.2, -0.1))
+    fake.is_manual_mode = True
+    cmd_vel_cycle(fake, fake, fake.send, SplitGate())
+    assert fake.sent == [(0.0, 0.0)]

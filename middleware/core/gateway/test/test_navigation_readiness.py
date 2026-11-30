@@ -262,7 +262,8 @@ def test_hardware_profiles_still_require_every_existing_component(core_client, b
         else:
             assert services.command.teleop(0.02, 0.0) == (True, "")
             assert services.command.select_output() == Twist(0.02, 0.0)
-        services.modes.transition(Mode.NAVIGATION)
+            services.command.clear_manual()
+        assert services.modes.transition(Mode.NAVIGATION) == (True, "")
         services.command.set_nav_twist(Twist(0.02, 0.0))
         assert services.command.select_output() == Twist(0.0, 0.0)
 
@@ -286,7 +287,8 @@ def test_manual_teleop_passes_when_only_motor_adapter_is_ready_and_nav_is_blocke
     cmd_vel_cycle(command, power, sent.append, readiness=gate)
     assert sent == [Twist(0.05, 0.0)]
 
-    modes.transition(Mode.NAVIGATION)
+    command.clear_manual()
+    assert modes.transition(Mode.NAVIGATION) == (True, "")
     assert command.is_manual_mode is False
     command.set_nav_twist(Twist(0.05, 0.0))
     assert command.select_output() == Twist(0.0, 0.0)

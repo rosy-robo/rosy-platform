@@ -22,6 +22,7 @@ from typing import Any, Callable, Optional, Protocol
 
 from core_features.command.manager import ZERO, Twist, RoadSpeedTwist, CommandManager
 from core_features.command._execution_fence import CONTEXT_CHANGED
+from core_features.navigation.readiness import NavigationReadinessGate
 from rosy.contracts.motion import (BaseTwist, EstopStatus, GuardedMotion, MotionKind,
                                    PortCapabilities, PortDecision, PortState)
 
@@ -216,7 +217,8 @@ def _cmd_vel_cycle(command, power, send, readiness, warn, *, trial_guard,
     if readiness is not None:
         try:
             ready = (readiness.is_manual_ready()
-                     if getattr(command, "is_manual_mode", False) is True and hasattr(readiness, "is_manual_ready")
+                     if (isinstance(command, CommandManager) and command.is_manual_mode
+                         and isinstance(readiness, NavigationReadinessGate))
                      else readiness.is_ready())
         except Exception as exc:
             if execution_fence is None:

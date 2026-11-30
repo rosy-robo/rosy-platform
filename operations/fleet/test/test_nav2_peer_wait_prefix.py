@@ -546,8 +546,8 @@ def test_forward_expansion_preempt_extends_without_cancel_or_fence(monkeypatch):
     _drive(monkeypatch, h2, S_FROM)
     assert h2.live.active_route["hold_point"]["segment"] == 0
     h2.clock.advance(1.)
-    h2.owned["end"] = 1.8
-    h2.table_row(occupied_ahead_m=1.6)  # cut moved forward onto segment 1
+    h2.owned["end"] = 2.1
+    h2.table_row(occupied_ahead_m=(S_TO - S_FROM) + 1.0 + .06)  # cut moved forward onto segment 1
     _drive(monkeypatch, h2, .4, nav="NAVIGATING")
     assert h2.cancels == [] and len(h2.sent) == 2 and h2.sent[1][1].get("extend") is True
     assert h2.live.active_route["hold_point"]["segment"] == 1
@@ -555,10 +555,10 @@ def test_forward_expansion_preempt_extends_without_cancel_or_fence(monkeypatch):
 
 
 def test_shrink_cut_and_uncovered_hold_still_cancel_and_fence(monkeypatch):
-    h = hold_snapshot(lengths=((S_FROM, S_TO), (0., 1.0), (0., .5)), authority=1.8)
+    h = hold_snapshot(lengths=((S_FROM, S_TO), (0., 1.0), (0., .5)), authority=2.1)
     h.live.graph.places["S2"] = NS(id="S2", kind="stop", x=S_TO + 1.0, y=0.)
     h.live.place = lambda i: ("J_out", "S2", "P3")[i]
-    h.table_row(occupied_ahead_m=1.6)  # initially cut on segment 1
+    h.table_row(occupied_ahead_m=(S_TO - S_FROM) + 1.0 + .06)  # initially cut on segment 1
     _drive(monkeypatch, h, S_FROM)
     assert h.live.active_route["hold_point"]["segment"] == 1
     h.clock.advance(1.)
@@ -673,10 +673,10 @@ def test_bound_named_stop_preempt_extend_reuses_owner_and_records_only_on_accept
 
 def test_ephemeral_preempt_extend_clears_on_exception_and_lane_departure_cancels(monkeypatch):
     # 1. Exception during preempt_extend clears flags so next tick shrink cancels + fences.
-    h = hold_snapshot(lengths=((S_FROM, S_TO), (0., 1.0), (0., .5)), authority=1.8)
+    h = hold_snapshot(lengths=((S_FROM, S_TO), (0., 1.0), (0., .5)), authority=2.1)
     h.live.graph.places["S2"] = NS(id="S2", kind="stop", x=S_TO + 1.0, y=0.)
     h.live.place = lambda i: ("J_out", "S2", "P3")[i]
-    h.table_row(occupied_ahead_m=1.6)
+    h.table_row(occupied_ahead_m=(S_TO - S_FROM) + 1.0 + .06)
     _drive(monkeypatch, h, S_FROM)
     assert h.live.active_route["hold_point"]["segment"] == 1
 
