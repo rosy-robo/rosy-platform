@@ -755,3 +755,54 @@ def test_leader_actuator_check_effort_uses_sync_read_on_dynamixel_bus():
     bus.sync_read = sync_read
     actuator.check_effort({name: 2028 for name in BODY})
     assert sync_calls == [("Present_PWM", BODY, False, 2)]
+
+
+def test_align_and_drive_sleep_only_residual_period_when_tick_takes_time():
+    for stage, work_dt, expect_sleep in (
+        ("align", 0.010, True),
+        ("align", pipeline.LOOP_S + 0.010, False),
+        ("drive", 0.010, True),
+        ("drive", pipeline.LOOP_S + 0.010, False),
+    ):
+        rig = Rig(follower_position=2028, leader_position=2028 if stage == "drive" else 2028 + 40)
+        sleeps = []
+        bus = rig.followers["arm_a"]
+
+        def record_sleep(seconds):
+            sleeps.append(seconds)
+            rig.sleep(seconds)
+
+        if stage == "align":
+            orig_read = bus.sync_read
+
+            def slow_read(register, motors=None, *, normalize=True, num_retry=0):
+                if not expect_sleep:
+                    bus.advance()
+                rig.now[0] += work_dt
+                return orig_read(register, motors, normalize=normalize, num_retry=num_retry)
+
+            bus.sync_read = slow_read
+            pipeline.stage_align(rig.arms(), config=config(), log=rig.log, clock=rig.clock,
+                                 sleep=record_sleep, timeout_s=30)
+        else:
+            leader_bus = rig.leaders["arm_a"]
+            orig_lread = leader_bus.sync_read
+
+            def slow_lread(register, motors=None, *, normalize=True, num_retry=0):
+                if not expect_sleep:
+                    leader_bus.advance()
+                    bus.advance()
+                rig.now[0] += work_dt
+                return orig_lread(register, motors, normalize=normalize, num_retry=num_retry)
+
+            leader_bus.sync_read = slow_lread
+            target = poses(park={name: 2028 for name in BODY})
+            target["poses"]["arm_a"]["park"]["shoulder_pan"] = 2028 + 40
+            pipeline.stage_drive(rig.arms(), poses=target, pose_name="park",
+                                 attestation="hands-off:tester:2026-10-22T23:00:00+09:00",
+                                 config=config(), log=rig.log, clock=rig.clock, sleep=record_sleep, timeout_s=120)
+        if expect_sleep:
+            assert sleeps and all(s == pytest.approx(pipeline.LOOP_S - work_dt, abs=1e-9) for s in sleeps)
+        else:
+            assert sleeps == []
+
