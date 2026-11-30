@@ -127,7 +127,7 @@ function buildOptionSelect(ariaLabel, items, initialValue) {
   return select;
 }
 
-/** Pure-DOM equivalent of IncidentClearBody for non-Preact containers. */
+/** Render the arm incident clearance panel body into container. */
 export function renderIncidentClearBody(container, { arm, incident, clearReason, onClearIncident }) {
   if (!container) return;
   const plan = armIncidentClearPlan(incident);
