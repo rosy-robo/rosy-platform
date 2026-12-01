@@ -351,3 +351,41 @@ def test_free_source_generic_rigid_off_catalog_opt_in_and_bounds(tmp_path, monke
     cfg_wide, _, _, err_wide = cfs.prepare(wide_cell, cfg_in, data, "plate", ROI, CATALOG, out_wide)
     assert err_wide and err_wide.startswith("refused: free source: generic_rigid rejected:")
     assert "_ad_hoc_catalog_entry" not in cfg_wide and "ad_hoc_object" not in out_wide["free_source"]
+
+
+def test_run_auto_free_source_generic_rigid_plans_end_to_end(tmp_path, monkeypatch):
+    off_box = {"x": 0.072, "y": 0.120, "long": 30.0, "length": 44, "width": 19}
+    cell = Cell([off_box])
+    depth(monkeypatch, cell, top_mm=28.0)
+    cfg = clipped_config(tmp_path)
+    cfg["allow_generic_rigid"] = True
+    result = run(tmp_path, cell, cfg, "free:plate")
+    assert result["result"] == "planned"
+    assert result["free_source"]["object"] == "generic_rigid"
+
+
+def test_run_auto_drift_reference_frames_holds_when_camera_shifted(tmp_path, monkeypatch):
+    cell = Cell([CONT])
+    rng = np.random.default_rng(7)
+    live_bgr = rng.integers(0, 256, (480, 640, 3), dtype=np.uint8)
+    ref_bgr = np.roll(live_bgr, 10, axis=1)
+    monkeypatch.setattr(cell, "frame", lambda cam: live_bgr)
+    cfg = clipped_config(tmp_path)
+    cfg["drift_reference_frames"] = {"top": ref_bgr}
+    result = run(tmp_path, cell, cfg, "free:plate")
+    assert "calibration_invalid" in result["result"]
+    assert result["camera_drift_gate"]["allow_motion"] is False
+
+    # Empty drift_reference_frames, unreadable spec, and live .frame() OSError must all fail closed
+    for bad_refs in ({}, {"top": {"path": 123}}):
+        cfg_bad = clipped_config(tmp_path)
+        cfg_bad["drift_reference_frames"] = bad_refs
+        res_bad = run(tmp_path, cell, cfg_bad, "free:plate")
+        assert "calibration_invalid" in res_bad["result"]
+
+    def raise_os(_cam):
+        raise OSError("camera disconnected")
+
+    monkeypatch.setattr(cell, "frame", raise_os)
+    res_err = run(tmp_path, cell, cfg, "free:plate")
+    assert "calibration_invalid" in res_err["result"]
