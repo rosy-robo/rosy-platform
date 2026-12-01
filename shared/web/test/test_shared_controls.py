@@ -513,7 +513,7 @@ def loads_shared_ui(page, text):
         source = re.search(r'\bsrc="([^"]+)"', attrs)
         if not source:
             continue
-        if source[1] in ("/common/ui.js", "./common/ui.js", "/common/rosy-ds/rosy-ui.js", "./common/rosy-ds/rosy-ui.js"):
+        if source[1].split("?", 1)[0] in ("/common/ui.js", "./common/ui.js", "/common/rosy-ds/rosy-ui.js", "./common/rosy-ds/rosy-ui.js"):
             return True
         entry = page.parent / source[1].lstrip("/")
         if not entry.is_file():

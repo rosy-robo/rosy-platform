@@ -300,7 +300,8 @@ def _domain_stylesheets(html: str) -> list[str]:
         if not match:
             continue
         href = match.group(2)
-        if any(href == f"{prefix}common/{name}" for prefix in ("/", "./") for name in ds_css):
+        href_path = href.split("?", 1)[0]
+        if any(href_path == f"{prefix}common/{name}" for prefix in ("/", "./") for name in ds_css):
             continue
         hrefs.append(href)
     return hrefs
@@ -368,7 +369,8 @@ def _assert_cutover_page_gates(page: Path, original: str, rel: str) -> str:
         assert test_shared_controls.loads_shared_ui(page, transformed), (
             f"{rel}: loads_shared_ui failed after cutover"
         )
-        assert any(script in transformed for script in test_stop_always_live.UI_SCRIPTS), (
+        normalized_scripts = re.sub(r'(\bsrc=["\'][^"?\']+)\?[^"\']*(["\'])', r"\1\2", transformed)
+        assert any(script in normalized_scripts for script in test_stop_always_live.UI_SCRIPTS), (
             f"{rel}: UI_SCRIPTS did not match after cutover"
         )
 
@@ -471,6 +473,8 @@ def test_cutover_rewrites_query_string_legacy_links_and_skips_symlink_roots():
         '</head></html>\n'
     )
     assert not cutover_ds_links.needs_cutover(updated)
+    _assert_cutover_page_gates(Path("cell.html"), html, "cell.html (?v=1)")
+    _assert_cutover_page_gates(Path("cell.html"), updated, "cell.html (?v=1 already-cutover)")
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
