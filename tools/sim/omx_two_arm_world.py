@@ -27,7 +27,6 @@ import numpy as np  # noqa: E402
 import omx_physics as physics  # noqa: E402
 import omx_two_arm_kin as kin  # noqa: E402
 import omx_two_arm_sites as sites  # noqa: E402
-import omx_two_arm_stand  # noqa: E402
 import palletizing_gripper as jaw  # noqa: E402
 import ship_plate  # noqa: E402
 
@@ -444,6 +443,8 @@ class World:
 
     def _stand(self, spec):
         """Conveyor-right r05 outbound stand: real v6 gray chute + non-gooseneck gate on 2 floor-seated r05 plates + white U-dock."""
+        import omx_two_arm_stand
+
         omx_two_arm_stand.add_stand(spec, self.layout, self._asset, COLOURS)
 
     # -- state ---------------------------------------------------------------------------------------------------------------
