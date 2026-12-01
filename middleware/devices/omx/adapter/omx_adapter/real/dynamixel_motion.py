@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from typing import Mapping, Sequence
 
 from .dynamixel_bus import ADDR_GOAL, ADDR_PRESENT, ADDR_PRESENT_CURRENT, _signed, to_rad, to_raw
@@ -14,9 +15,13 @@ class _Hold(Exception):
         self.reason = reason
 
 
-
 class _DynamixelMotion:
     """Legacy motion execution; the port retains resource and lifecycle ownership."""
+
+    def _sleep_rest(self, t0: float, period: float) -> None:
+        rest = min(period, (t0 + period) - getattr(self, "clock", time.monotonic)())
+        if rest > 0:
+            self.sleep(rest)
 
     def _check_cancel(self) -> None:
         if self._stop_requested or self.latched:
@@ -62,20 +67,23 @@ class _DynamixelMotion:
         self._last_command = list(q)
 
     def _move(self, goal: Sequence[float]) -> None:
+        clock = getattr(self, "clock", time.monotonic)
         start = self._read_joints() if self._last_command is None else self._last_command
         vel = self._vel
         steps = max(1, math.ceil(max(
             abs(g - s) / (vel[name] * self.tracking.period_s * 0.95)
             for name, g, s in zip(self.config.joint_names, goal, start))))
         for k in range(1, steps + 1):
+            t0 = clock()
             self._send([s + (g - s) * k / steps for s, g in zip(start, goal)])
-            self.sleep(self.tracking.period_s)
+            self._sleep_rest(t0, self.tracking.period_s)
         for _ in range(max(1, math.ceil(self.tracking.arrive_s / self.tracking.period_s))):
+            t0 = clock()
             self._check_fence()
             error = max(abs(a - b) for a, b in zip(self._read_joints(), goal))
             if error <= self.tracking.arrive_rad:
                 return
-            self.sleep(self.tracking.period_s)
+            self._sleep_rest(t0, self.tracking.period_s)
         raise _Hold(f"POSE_NOT_REACHED: {error:.3f} rad")
 
     def _grip(self, close: bool) -> None:
@@ -99,8 +107,10 @@ class _DynamixelMotion:
             self._write(self.hw.gripper_id, ADDR_GOAL, 4, to_raw(rad))
 
     def _grasp(self, spec: Mapping[str, object]) -> None:
+        clock = getattr(self, "clock", time.monotonic)
         positions = []
         for index in range(spec["samples"]):
+            t0 = clock()
             self._check_fence()
             with self._bus_lock:
                 pos = to_rad(_signed(self.bus.read(self.hw.gripper_id, ADDR_PRESENT, 4), 32))
@@ -111,7 +121,7 @@ class _DynamixelMotion:
                     raise _Hold(f"EMPTY_GRASP: {key}={value:.3f} outside measured range")
             positions.append(pos)
             if index + 1 < spec["samples"]:
-                self.sleep(spec["period_s"])
+                self._sleep_rest(t0, spec["period_s"])
         if max(positions) - min(positions) > spec["stable_rad"]:
             raise _Hold("EMPTY_GRASP: gripper position not stable")
 

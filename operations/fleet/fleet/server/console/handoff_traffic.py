@@ -156,13 +156,24 @@ def _check_terminal(maps, site, scope, path, fit_error, *, check_walls=False):
 #: obstacle; farther off, the straight claim no longer says where it goes and the dock waits as before).
 CLAIM_GOAL_MATCH_M = 0.05
 CLAIM_FOLLOW_M = 0.10
+PEER_READ_MARGIN_S = 0.25
 
 
-def _check_moving_peer(console, robot, state, position, path, site_map_id, unknown_body, turn):
+def _pose_age_bound(state, peer_elapsed_s=None) -> float:
+    """Bounded moving-peer pose age (CORE sample_age_s + elapsed read age + margin), failing closed to STALE_POSE_S."""
+    age = ((state.get("evidence") or {}).get("pose") or {}).get("sample_age_s")
+    if (type(age) in (int, float) and math.isfinite(age) and 0.0 <= age <= STALE_POSE_S
+            and type(peer_elapsed_s) in (int, float) and math.isfinite(peer_elapsed_s)
+            and 0.0 <= peer_elapsed_s <= STALE_POSE_S):
+        return min(STALE_POSE_S, float(age) + float(peer_elapsed_s) + PEER_READ_MARGIN_S)
+    return STALE_POSE_S
+
+
+def _check_moving_peer(console, robot, state, position, path, site_map_id, unknown_body, turn, peer_elapsed_s=None):
     """A moving peer clears the mover's path only by its fresh position and Fleet's claimed route for its goal.
 
     The whole remaining route must stay one tray-inclusive turn clearance (both bodies) plus the distance the peer can
-    drive at its trip speed cap while its pose ages (STALE_POSE_S) away from every point of the mover's path. Goals
+    drive at its trip speed cap while its pose ages (bounded by _pose_age_bound) away from every point of the mover's path. Goals
     sent later meet the mover's own claim (rear-bay claims, D-1010). No leased goal, a claim for another goal, a
     peer off its claim, unknown body or speed: it waits. CORE's LiDAR stop stays the last guard either way.
     """
@@ -178,13 +189,13 @@ def _check_moving_peer(console, robot, state, position, path, site_map_id, unkno
             or not all(map(_geometry_point, claim[1]))
             or traffic.polyline_distance([position], claim[1]) > CLAIM_FOLLOW_M):
         raise HubError("COMMAND_REJECTED", "LINE_HANDOFF_PEER_MOTION_UNVERIFIED")
-    reach = turn + trip.max_speed * STALE_POSE_S
+    reach = turn + trip.max_speed * _pose_age_bound(state, peer_elapsed_s)
     gap = traffic.polyline_distance(path, [position, *claim[1]])
     if gap is None or gap < reach:
         raise HubError("COMMAND_REJECTED", "LINE_HANDOFF_ROUTE_OCCUPIED")
 
 
-def site_corridor(console, mover, mover_state, stop_binding, scope, goal, peers, *, route, correction_padding=None, held_by_fleet=frozenset()):
+def site_corridor(console, mover, mover_state, stop_binding, scope, goal, peers, *, route, correction_padding=None, held_by_fleet=frozenset(), peer_elapsed_s=None):
     # held_by_fleet (#1122): peers Fleet holds for the mover; a stopped peer in NAVIGATION now passes without it.
     clients, observed = peers
     marker_clearance = getattr(console, "_site_marker_clearance", None)
@@ -266,7 +277,8 @@ def site_corridor(console, mover, mover_state, stop_binding, scope, goal, peers,
             # A driving peer may turn too: both tray sweeps, as for a peer known from a camera marker alone.
             sweep = (sum(max(body.rotation_radius_m, TRAY_TURN_RADIUS_M) for body in bodies) + error
                      if None not in bodies else turn)
-            _check_moving_peer(console, robot, state, position, path, site[0], None in bodies, sweep)
+            _check_moving_peer(console, robot, state, position, path, site[0], None in bodies, sweep,
+                               peer_elapsed_s=peer_elapsed_s)
             continue
         if (any(_point_segment(position, a, b) < lane for a, b in zip(path, path[1:]))
                 or any(math.dist(position, point) < turn for point in path[:-1])):

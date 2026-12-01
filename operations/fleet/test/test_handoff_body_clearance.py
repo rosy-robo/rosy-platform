@@ -25,7 +25,7 @@ class _Leases(dict):
 
 
 def _run(peer_xy, *, peer_caps=PINKY_CAPS, fit_error=.037, peer_shift=.001, peer_state=None, claims=None, pending=None,
-         leases=None, goals=None, own=None):
+         leases=None, goals=None, own=None, peer_elapsed_s=0.0):
     fit = Fit(0., 0., 0., (fit_error,))
     # A different transform for the peer by default (its error counts); peer_shift=0 shares the mover's.
     fits = {"mover": fit, "peer": Fit(0., peer_shift, 0., (fit_error,))}
@@ -42,7 +42,7 @@ def _run(peer_xy, *, peer_caps=PINKY_CAPS, fit_error=.037, peer_shift=.001, peer
     mover = _state(-.42, .04)
     peers = ({"peer": clients["peer"]}, {"peer": _state(*peer_xy) | (peer_state or {})})
     site_corridor(console, "mover", mover, {"site_map_id": "m", "site_map_version": 1}, None, (-.42, .47),
-                  peers, route=[(-.42, .15)])
+                  peers, route=[(-.42, .15)], peer_elapsed_s=peer_elapsed_s)
 
 
 def test_peer_off_centre_shares_the_binding_and_does_not_block():
@@ -172,3 +172,21 @@ def test_navigation_mode_peer_stopped_with_inert_navigation_is_a_fixed_body():
         _peer_run(sticky | {"navigation": "NAVIGATING"}, held_by_fleet={"peer"})
     with pytest.raises(HubError, match="LINE_HANDOFF_PEER_MOTION_UNVERIFIED"):
         _peer_run(sticky | {"velocity": {"linear": .1, "angular": 0.}}, held_by_fleet={"peer"})
+
+
+def test_moving_peer_uses_fresh_sample_age_and_fails_closed_on_invalid_age():
+    # Near-loop moving peer at x=-1.0, y=-0.39 is ~0.43 m from P1 (-.42, .04):
+    # blocked under static 2.0 s horizon (0.288 + 0.074 + 0.10*2.0 = 0.562 m),
+    # admitted with fresh sample_age_s=0.05 (+0.25 s margin -> 0.392 m), and blocked when elapsed or invalid.
+    near_claim = ("m", [(-1.0, -.39), (.16, -.39), (.8, -.21)])
+    fresh = DRIVING | {"evidence": {"pose": {"evidence": "fresh", "sample_age_s": 0.05}, "velocity": {"evidence": "fresh"}}}
+    _run((-1.0, -.39), peer_state=fresh, claims={"peer": near_claim}, peer_elapsed_s=0.0)
+    with pytest.raises(HubError, match="LINE_HANDOFF_ROUTE_OCCUPIED"):
+        _run((-1.0, -.39), peer_state=fresh, claims={"peer": near_claim}, peer_elapsed_s=1.5)
+    for bad_age in (None, True, -0.1, float("nan"), 2.1, "0.05"):
+        bad = DRIVING | {"evidence": {"pose": {"evidence": "fresh", "sample_age_s": bad_age}, "velocity": {"evidence": "fresh"}}}
+        with pytest.raises(HubError, match="LINE_HANDOFF_ROUTE_OCCUPIED"):
+            _run((-1.0, -.39), peer_state=bad, claims={"peer": near_claim}, peer_elapsed_s=0.0)
+    for bad_elapsed in (None, True, -0.1, float("nan"), 2.1):
+        with pytest.raises(HubError, match="LINE_HANDOFF_ROUTE_OCCUPIED"):
+            _run((-1.0, -.39), peer_state=fresh, claims={"peer": near_claim}, peer_elapsed_s=bad_elapsed)

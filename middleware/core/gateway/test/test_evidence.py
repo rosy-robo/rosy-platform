@@ -105,3 +105,28 @@ def test_host_status_evidence_keeps_its_public_alias_and_wire_defaults():
     assert PublicHostStatusEvidence().model_dump(mode="json") == {
         "evidence": "unavailable", "observed_at": None, "age_s": None,
         "stale_after_s": 15.0, "reason": ""}
+
+
+def test_value_evidence_reports_sample_age_only_when_fresh():
+    clock = Clock(1_000.0)
+    state = StateManager("rosy_01", clock=clock)
+    state.set_pose(1.0, 2.0, 0.0)
+    clock.t += 0.12
+    fresh = state.snapshot().evidence["pose"]
+    assert fresh.evidence is EvidenceState.FRESH
+    assert fresh.sample_age_s == 0.12
+    state.set_velocity(0.1, 0.0, sampled_at=clock.t - 0.15)
+    vel = state.snapshot().evidence["velocity"]
+    assert vel.evidence is EvidenceState.FRESH
+    assert vel.sample_age_s == 0.15
+    clock.t += 2.5
+    delayed = state.snapshot().evidence["pose"]
+    assert delayed.evidence is EvidenceState.DELAYED
+    assert delayed.sample_age_s is None
+    assert judge(has_source=True, received_at=9.6, now=10.0, stale_after_s=0.5).sample_age_s == 0.4
+    assert judge(has_source=True, received_at=9.8, sampled_at=9.6, now=10.0, stale_after_s=0.5).sample_age_s == 0.4
+    back_jump = judge(has_source=True, received_at=10.5, now=10.0, stale_after_s=0.5)
+    assert back_jump.evidence is EvidenceState.DELAYED
+    assert back_jump.sample_age_s is None
+    assert judge(has_source=True, received_at=None, now=10.0, stale_after_s=0.5).sample_age_s is None
+    assert judge(has_source=False, received_at=None, now=10.0, stale_after_s=0.5).sample_age_s is None

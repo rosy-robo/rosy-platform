@@ -67,5 +67,6 @@ async def check_correction_path(console, live, evidence, place_data, *, cable_in
     padding = (limits.position_uncertainty_m + abs(left)
                + 2 * abs(decision["forward_m"]) * math.sin(limits.heading_uncertainty_rad / 2))
     site_corridor(console, robot, state, {"site_map_id": site[0], "site_map_version": site[1]},
-                  scope, goal, peers, route=(), correction_padding=padding)
+                  scope, goal, peers, route=(), correction_padding=padding,
+                  peer_elapsed_s=console._clock() - before)
     return {**decision, "site_end": list(fit.apply(goal)), "terminal_arc": scope["terminal"]["arc_id"]}

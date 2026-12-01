@@ -124,6 +124,8 @@ DEFAULTS = {
     "jitter.sway_mm": (1.5, "mm", 0.3, 20), "jitter.sway_deg": (1.0, "deg", 0.2, 10),
     "runner.pitch_hold_gain": (0.0, "ratio", 0, 0.5), "runner.pitch_hold_max": (0.5, "joint_unit", 0, 1.0),
     "runner.speed_adapt": (0, "flag", 0, 1), "runner.speed_min": (0.4, "ratio", 0.2, 1.0),
+    "worker.poll_interval_s": (1.5, "s", 0.5, 5.0), "runner.settle_s": (3.0, "s", 0.5, 10.0),
+    "transfer.shed_retry_s": (1.0, "s", 0.2, 5.0), "cycle.tick_s": (0.5, "s", 0.1, 2.0),
     "loadcheck.risky_share": (0.5, "ratio", 0.2, 0.95), "loadcheck.min_cell": (20, "count", 1, 1000),
     "loadcheck.refuse_unknown": (0, "flag", 0, 1),
     "corridor.half_width_mm": (30.0, "mm", 10, 80), "corridor.clear_z_m": (0.10, "m", 0.04, 0.25),
