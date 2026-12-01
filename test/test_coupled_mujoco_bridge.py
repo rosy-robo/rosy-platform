@@ -270,3 +270,45 @@ def test_mujoco_backend_real_physics_if_installed() -> None:
     bad = runner.execute_s3_grasp(dx_m=0.10, dy_m=0.0, dyaw_rad=0.0)
     assert bad["backend"] == "mujoco"
     assert bad["lifted"] is False and bad["reason"] == "POSE_OUT_OF_ENVELOPE"
+
+
+def test_make_s3_pickup_contact_verifier_and_runner_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _FakeScene:
+        geometry = {"tray": {"top": 0.08}, "box_size_m": 0.04}
+        digest = "scene-digest-01"
+
+        def __init__(self, row: dict[str, object]) -> None:
+            self._row = row
+
+        def rollout(self, condition: object, correction: tuple[float, float, float], *, attempted: bool, capture: bool = False):
+            assert attempted is True and capture is False
+            return dict(self._row), []
+
+    start_z = 0.08 + 0.02
+    passing = cmb.make_s3_pickup_contact_verifier(
+        scene=_FakeScene({"apex_m": start_z + 0.03, "settled_s": 0.35, "held_by_both": True, "result": "placed", "placement_error_m": 0.004})
+    )
+    ok_res = passing(0.005, -0.004, 0.02)
+    assert ok_res["contact_verified"] is True and ok_res["lift_mm"] == 30.0 and ok_res["settled_s"] == 0.35
+
+    runner = cmb.MujocoCellRunner(backend="stub", pacer=_make_pacer(step_wall_s=0.002), contact_verifier=passing)
+    monkeypatch.setattr(runner, "_step_mujoco", lambda *_: 1.0, raising=False)
+    runner.backend = "mujoco"
+    verified = runner.execute_s3_grasp(dx_m=0.005, dy_m=-0.004, dyaw_rad=0.02)
+    assert verified["lifted"] is True and verified["bilateral_lift"] is True
+    assert verified["evidence_kind"] == cmb.EVIDENCE_MUJOCO_CONTACT
+    assert verified["contact"] == {"held_by_both": True, "lift_mm": 30.0, "settled_s": 0.35}
+    assert verified["scene_digest"] == "scene-digest-01"
+
+    for bad_row in (
+        {"apex_m": start_z + 0.03, "settled_s": 0.35, "held_by_both": True, "result": "forbidden_contact"},
+        {"apex_m": start_z + 0.015, "settled_s": 0.35, "held_by_both": True, "result": "placed"},
+        {"apex_m": start_z + 0.03, "settled_s": 0.20, "held_by_both": True, "result": "placed"},
+        {"apex_m": start_z + 0.03, "settled_s": 0.35, "held_by_both": False, "result": "placed"},
+    ):
+        fail_verifier = cmb.make_s3_pickup_contact_verifier(scene=_FakeScene(bad_row))
+        fail_runner = cmb.MujocoCellRunner(backend="stub", pacer=_make_pacer(step_wall_s=0.002), contact_verifier=fail_verifier)
+        monkeypatch.setattr(fail_runner, "_step_mujoco", lambda *_: 1.0, raising=False)
+        fail_runner.backend = "mujoco"
+        held = fail_runner.execute_s3_grasp(dx_m=0.005, dy_m=-0.004, dyaw_rad=0.02)
+        assert held["lifted"] is False and held["bilateral_lift"] is False

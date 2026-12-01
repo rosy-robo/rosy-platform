@@ -281,8 +281,65 @@ class MujocoCellRunner:
                 evidence_kind=EVIDENCE_MUJOCO_CONTACT,
                 contact_claim="mujoco_geometry_and_contact_candidate",
                 claim_scope="geometry_vision_and_act_policy",
+                contact={
+                    "held_by_both": True,
+                    "lift_mm": res.get("lift_mm"),
+                    "settled_s": res.get("settled_s"),
+                },
             )
+            if res.get("scene_digest"):
+                result["scene_digest"] = res["scene_digest"]
         return {**result, "lifted": True, "bilateral_lift": True, "reason": None}
+
+
+def make_s3_pickup_contact_verifier(
+    *,
+    scene: Any = None,
+    correction: tuple[float, float, float] = (0.0, 0.0, 0.0),
+) -> Callable[[float, float, float], dict[str, Any]]:
+    """Build a MuJoCo S3 jaw-contact and lift verifier backed by ``world_s3_pickup_physics.Scene``."""
+    cache: dict[str, Any] = {"scene": scene}
+
+    def _verify(dx_m: float, dy_m: float, dyaw_rad: float) -> dict[str, Any]:
+        # Deferred import so non-MuJoCo hosts and CI static tests do not require mujoco DLLs.
+        from world_s3_pickup_train import Condition  # noqa: PLC0415
+
+        active_scene = cache["scene"]
+        if active_scene is None:
+            from world_s3_pickup_physics import Scene  # noqa: PLC0415
+
+            active_scene = Scene()
+            cache["scene"] = active_scene
+
+        cond = Condition(
+            seed=0,
+            stratum="nominal",
+            box_dx_m=float(dx_m),
+            box_dy_m=float(dy_m),
+            box_yaw_rad=float(dyaw_rad),
+            observed_dx_m=float(dx_m),
+            observed_dy_m=float(dy_m),
+            observed_yaw_rad=float(dyaw_rad),
+        )
+        row, _ = active_scene.rollout(cond, correction, attempted=True, capture=False)
+        start_z = float(active_scene.geometry["tray"]["top"]) + float(active_scene.geometry["box_size_m"]) / 2.0
+        lift_mm = max(0.0, (float(row["apex_m"]) - start_z) * 1000.0)
+        settled_s = float(row["settled_s"])
+        held_by_both = bool(row["held_by_both"])
+        placed = row.get("result") == "placed"
+        contact_verified = bool(placed and held_by_both and lift_mm >= 20.0 and settled_s >= 0.30)
+        return {
+            "contact_verified": contact_verified,
+            "held_by_both": held_by_both,
+            "lift_mm": round(lift_mm, 3),
+            "settled_s": round(settled_s, 4),
+            "result": row.get("result"),
+            "placement_error_m": row.get("placement_error_m"),
+            "scene_digest": getattr(active_scene, "digest", None),
+            "reason": None if contact_verified else str(row.get("result") or "CONTACT_NOT_VERIFIED"),
+        }
+
+    return _verify
 
 
 class CoupledMujocoBridge:
@@ -418,10 +475,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--poll-interval", type=float, default=0.1)
     parser.add_argument("--no-downstream", action="store_true")
+    parser.add_argument("--s3-physics-scene", action="store_true")
     args = parser.parse_args(argv)
 
     act_client = ActPolicyClient(args.act_url) if args.act_url else None
-    runner = MujocoCellRunner(backend=args.backend)
+    verifier = make_s3_pickup_contact_verifier() if args.s3_physics_scene else None
+    runner = MujocoCellRunner(backend=args.backend, contact_verifier=verifier)
     bridge = CoupledMujocoBridge(
         args.controller_url,
         runner=runner,
