@@ -376,10 +376,10 @@
             <p id="address-banner" class="enroll-alarm" role="alert" hidden></p>
             <ul id="address-movable" class="address-movable" aria-label="새 주소로 옮길 수 있는 로봇"></ul>
           </div>
-          <details id="site-path" class="site-path">
-            <summary class="cockpit-disclosure-row">관제 경로 · <span id="site-path-summary" role="status" aria-live="polite">확인 중</span></summary>
+          <section id="site-path" class="site-path" aria-labelledby="site-path-heading">
+            <h3 id="site-path-heading" class="cockpit-disclosure-row">관제 경로 · <span id="site-path-summary" role="status" aria-live="polite">확인 중</span></h3>
             <ul id="site-path-list"></ul>
-          </details>
+          </section>
         </div>
         <div class="robot-list-details" data-unit-scope="drive">
           <h3 class="ui-section-heading">연결·안전 요약</h3>
@@ -449,7 +449,7 @@
             <ui-tag id="formation-state" status="neutral" title="IDLE">대기</ui-tag>
           </div>
           <!-- 대형(D-20): 리더를 Fleet이 몰고 팔로워가 리더 뒤 자리로 붙는다. 대열(D-517 M3)은 차로 위 반복 운행이다. -->
-          <details class="formation-form-wrap"><summary class="ui-disclosure-row" id="formation-form-summary">대형 설정 · 리더와 팔로워</summary><div class="formation-form">
+          <section class="formation-form-wrap" aria-labelledby="formation-form-summary"><h4 class="ui-disclosure-row" id="formation-form-summary">대형 설정 · 리더와 팔로워</h4><div class="formation-form">
             <label for="formation-leader">리더</label>
             <select class="ui-field" id="formation-leader" data-robot-picker></select>
             <label for="formation-shape">모양</label>
@@ -458,7 +458,7 @@
             <input class="ui-field" id="formation-spacing" type="number" min="0.2" max="3" step="0.1" value="0.6">
             <span class="member-label" id="formation-members-label">팔로워</span>
             <div id="formation-members" class="member-list" role="group" aria-labelledby="formation-members-label"></div>
-          </div></details>
+          </div></section>
           <p class="hint" id="formation-why" role="status"></p>
           <div class="robot-actions formation-actions">
             <ui-button kind="quiet" id="formation-start" type="button">대형 시작</ui-button>
@@ -467,16 +467,16 @@
             <ui-button kind="quiet" id="formation-stop" type="button">대형 해제</ui-button>
           </div>
           <p class="hint">리더는 같은 진행 방향에서 가장 앞인 로봇이고, 팔로워는 나머지가 따라갑니다. 대형을 시작한 뒤 리더에게 길을 주면 팔로워가 움직입니다.</p>
-          <details class="hint-more"><summary class="ui-disclosure-row">대형 조작 규칙</summary>
+          <section class="hint-more" aria-labelledby="formation-rules-heading"><h4 class="ui-disclosure-row" id="formation-rules-heading">대형 조작 규칙</h4>
               <p class="hint">방향이 없거나 앞이 겹치면 번호가 앞선 로봇이 리더입니다. 변경은 모양·간격만 바꾸고, 재개는 멈춘 대형을 다시 움직이며, 해제는 추종을 끕니다.</p>
-            </details>
+            </section>
           <div class="robot-actions">
             <ui-button kind="quiet" id="formation-path" type="button">리더에게 길 주기</ui-button>
           </div>
           <p class="hint" id="formation-detail"></p>
           <label class="robot-filter" for="formation-filter">로봇 찾기
             <input class="ui-field" id="formation-filter" type="search" placeholder="이름 일부 · 예: 012" autocomplete="off"></label>
-          <details class="convoy-form-wrap"><summary class="ui-disclosure-row">대열 · 반복 운행하는 리더 뒤를 따라 돌기</summary><div class="formation-form">
+          <section class="convoy-form-wrap" aria-labelledby="convoy-form-heading"><h4 class="ui-disclosure-row" id="convoy-form-heading">대열 · 반복 운행하는 리더 뒤를 따라 돌기</h4><div class="formation-form">
             <label for="convoy-leader">리더</label>
             <select class="ui-field" id="convoy-leader" data-robot-picker></select>
             <label for="convoy-follower">팔로워</label>
@@ -487,7 +487,7 @@
           <div class="robot-actions formation-actions">
             <ui-button kind="quiet" id="convoy-go" type="button">대열 시작</ui-button>
           </div>
-          <p class="hint" id="convoy-detail" role="status"></p></details>
+          <p class="hint" id="convoy-detail" role="status"></p></section>
         </div>
 
         <div class="signals" aria-labelledby="signals-heading" data-unit-scope="drive">
@@ -571,15 +571,15 @@
         <h3 id="inbox-messages-heading">판단 전달 기록</h3>
         <ul id="inbox-messages" class="issue-list"></ul>
       </section>
-      <details id="log-panel" class="log-panel" open>
-        <summary class="ui-disclosure-row">기록</summary>
+      <section id="log-panel" class="log-panel" aria-labelledby="log-panel-heading">
+        <h2 id="log-panel-heading" class="ui-disclosure-row">기록</h2>
         <div class="log-toolbar">
           <ui-button kind="quiet" id="log-clear" type="button" title="화면의 기록을 지웁니다">지우기</ui-button>
         </div>
         <div id="log" class="log" role="status" aria-live="polite" aria-label="최근 관제 이벤트">
           <ui-empty>최근 이벤트가 없습니다 — 관제 요청과 연결 상태 변화가 여기에 표시됩니다.</ui-empty>
         </div>
-      </details>
+      </section>
         </div>
       </section>
     </aside>

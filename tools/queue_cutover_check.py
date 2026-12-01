@@ -64,7 +64,6 @@ def checks(repo: Path) -> list[tuple[str, bool, str]]:
         ("D-1055 Accepted (activation marker)", adr == "Accepted", f"status={adr}"),
         ("merge_group trigger in workflows", "merge_group" in wf, ""),
         ("ci-result check defined", "ci-result" in wf, ""),
-        ("review-gate workflow present", (repo / ".github/workflows/review-gate.yml").is_file(), ""),
         ("lab-evidence required check defined", "lab-evidence" in wf, "item 3.5/7: evidence as required status check"),
         ("pr_land.py has --dry-run", "--dry-run" in read(repo, "tools/pr_land.py"), ""),
         ("pr_land.py verify_lab_evidence gate", "verify_lab_evidence(" in read(repo, "tools/pr_land.py"), ""),

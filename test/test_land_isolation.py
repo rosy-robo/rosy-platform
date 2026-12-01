@@ -18,6 +18,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "tools" / "remote"))  # remote_pytest; no sibling import puts it there since #17
 
 import land_guards  # noqa: E402
 import land_isolation  # noqa: E402

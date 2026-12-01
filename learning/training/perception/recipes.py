@@ -1,4 +1,4 @@
-"""ROS-free recipes informed by now2466/pinky-lane-segmentation@443f63f.
+"""ROS-free recipes informed by rosy-robo/pinky-lane-segmentation@443f63f.
 
 Use the ROSY manifest's classes, not the upstream 4/5-class semantic IDs.
 No partial-label/background remapping: 255 remains the only ignored label.

@@ -17,10 +17,8 @@ The goal is a general execution platform where business apps assign tasks to rob
 
 | I am | Start here |
 |---|---|
-| New team member | [Handoff](docs/reference/handoff.md): what we build and how far we got → [Team guide](docs/reference/team-guide.md): from accepting the invite to your first PR |
-| Person · agent on the lab shared checkout | [Working on shared git](docs/reference/shared-checkout.md): work location and stop conditions |
-| PR author · reviewer · publisher | [Working with git](docs/reference/git-workflow.md): branch · commit · PR · push rules · [PR pipeline](docs/reference/pr-pipeline.md) · [Contributing](.github/CONTRIBUTING.md) |
-| Concurrent work · shift owner | [Task split and handoff](docs/reference/team-guide.md#36-동시-작업과-인수인계) · [Task · bug issue forms](https://github.com/rosy-robo/rosy-platform/issues/new/choose) |
+| Person · agent starting work | [Working on shared git](docs/reference/shared-checkout.md): work location and stop conditions |
+| PR author · submitter | [Working with git](docs/reference/git-workflow.md): branch · commit · PR · push rules · [PR pipeline](docs/reference/pr-pipeline.md) · [Contributing](.github/CONTRIBUTING.md) |
 | Build · sim · test · deploy | [Developer guide](docs/reference/developer-guide.md) |
 | Product app developer | [Applications](applications/README.md): where to develop per product · [Fleet app](applications/fleet/README.md): screens and app entry points |
 | Current implementation · verification status | [STATUS.md](STATUS.md): gates per module |
@@ -79,7 +77,7 @@ Dashed lines are target connections. The current implementation vs proposal spli
 | Deployment | [Robot deployment](docs/deployment/) · [Site PC deployment](deploy/site/README.md) |
 | Calibration system | [Calibration system](docs/reference/calibration-system.en.md) — code · screens · procedures · history |
 | Video records | [Learning-data videos](docs/reference/video-records-learning.en.md) · [real · sim demo videos](docs/reference/video-records-demo.en.md) |
-| Collaboration | [Handoff](docs/reference/handoff.md) · [Working with git](docs/reference/git-workflow.md) · [Held branches](docs/reference/held-branches.md) |
+| Collaboration | [Working with git](docs/reference/git-workflow.md) · [Held branches](docs/reference/held-branches.md) |
 | Records | [Solved records](docs/solutions/) · [docs module index](docs/index.md) |
 
 When documents disagree, **SRS · API reference · ADR** win.

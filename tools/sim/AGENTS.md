@@ -16,7 +16,7 @@ Developer-side simulation helpers that compose several packages: ROS-free host s
 - Gazebo benches (`fleet_trips.py`, `route_drive.py`, `formation_lane.py`) run only through `remote_sim.py ... <name>`, never on this laptop. Each kills only processes carrying its own run mark or `GZ_PARTITION`, so other sessions' sims survive.
 - `fleet_trips.py` owns its D-426 reservations (domain 20-29, ports) and lock; tokens stay in a temp run root. D-725: `native_gazebo_map_pose.py` is built only by a developer SIM bootstrap.
 - The D-395 bench and `sim_verify.sh` need WSL Ubuntu with ROS 2 Jazzy and a built workspace and are run by hand. Write output under `$ROSY_SCRATCH` or `/tmp`, never into the repo. Shell scripts compute the repo root from their own path.
-- The `probe_*.sh`, `probe2.sh`, `find_map.sh` and `check_merge_logs.sh` files are disposable: do not extend them; fold lasting checks into a pytest or `sim_verify.sh`.
+- One-off probe scripts are not kept: fold lasting checks into a pytest or `sim_verify.sh` (the `probe_*.sh` set was retired 2026-11-29).
 - Run MuJoCo two-arm tools (`omx_two_arm_teacher.py run TASK --out DIR --video`) on the AI PC only. `omx_two_arm_tasks.py` and `omx_two_arm_kin.py` need no MuJoCo; the validator refuses a plan with the reason.
 - `omx_real2sim.py` reads the real cell read only (`capture` over ssh). `measure --prev` refuses when the top camera moved (over 3 px, 0.3 deg or 0.5 % scale); `--camera-moved-ok` overrides. `sim` needs the snapshot committed at the sha.
 - `omx_load.py check` reviews every new real-arm pose, path or recovery before it runs: joint torque share of the session caps, flagged at 50 %. Near the limit means slower or shorter, never clearance. Limits in `docs/validation/omx-load-2026-11-09/result.md`.
@@ -24,6 +24,7 @@ Developer-side simulation helpers that compose several packages: ROS-free host s
 - D-877/D-866: `--gripper palletizing-v2.1` selects the jaw v2.1 in the OMX backends; the Isaac adapter does not take it yet.
 - `run_sim_reach_pipeline.py` has `--dry-run` and `--from-stage`; use `--dry-run` first on a sim host.
 - Simulations are deterministic and write results to a path given by flag (`--output` required for `simulate_line_follow.py`).
+- `golden_g1.py --out <json>` walks G1 (Fleet job, Pinky to the cell, arm pick/place, evidence, E-stop) as an outside app: stdlib only, `virtual_core_fleet.py` and `python -m fleet.cli console` as child processes, public Fleet HTTP only; laptop run allowed. Each step is PASS/FAIL/GAP; exit 1 only on FAIL. CI: `.github/workflows/golden-g1.yml` daily 04:00 KST.
 
 ### Testing Requirements
 

@@ -604,7 +604,7 @@ def test_merge_group_and_push_run_scoped_affected_against_their_base():
     assert "known_failures.should_rerun" in test["run"] and "known_failures.rerun_passed" in test["run"]
 
 
-def test_draft_pull_requests_skip_ci_and_review_gate():
+def test_draft_pull_requests_skip_ci():
     import yaml
 
     ci_doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
@@ -613,8 +613,6 @@ def test_draft_pull_requests_skip_ci_and_review_gate():
     assert "!github.event.pull_request.draft" in ci_doc["jobs"]["scope"]["if"]
     ci_res_if = ci_doc["jobs"]["ci-result"]["if"]
     assert "always()" in ci_res_if and "!github.event.pull_request.draft" in ci_res_if
-    rg_doc = yaml.safe_load((ROOT / ".github" / "workflows" / "review-gate.yml").read_text(encoding="utf-8"))
-    assert "!github.event.pull_request.draft" in rg_doc["jobs"]["review-gate"]["if"]
 
 
 @pytest.mark.parametrize("paths,output,expected", [
@@ -823,11 +821,6 @@ def test_ci_scope_bare_partial_clone_and_test_tiered_checkout_and_caches():
     roll_run_pkgs = wheel_cmd.search(next(s["run"] for s in rolling["jobs"]["run-shard"]["steps"] if "Build platform wheels" in s["name"])).group(1).split()
     assert scope_pkgs == test_pkgs == roll_plan_pkgs == roll_run_pkgs
     assert "rm -rf build/interfaces install/interfaces" in next(s["run"] for s in rolling["jobs"]["run-shard"]["steps"] if "Build platform wheels" in s["name"])
-
-    rg = yaml.safe_load((ROOT / ".github" / "workflows" / "review-gate.yml").read_text(encoding="utf-8"))
-    assert rg["concurrency"]["cancel-in-progress"] == "${{ github.event_name == 'pull_request' }}"
-    rg_co = next(s["with"] for s in rg["jobs"]["review-gate"]["steps"] if "uses" in s and "actions/checkout" in s["uses"])
-    assert rg_co == {"fetch-depth": 0, "fetch-tags": False, "filter": "blob:none"}
 
 
 def test_container_test_jobs_mark_safe_directory_in_system_gitconfig():

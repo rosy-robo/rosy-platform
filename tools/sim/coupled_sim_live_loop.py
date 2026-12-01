@@ -26,7 +26,9 @@ from coupled_gazebo_bridge import (  # noqa: E402
     CoupledGazeboBridge,
     compute_s3_arrival_observation,
 )
-from coupled_mujoco_bridge import CoupledMujocoBridge, MujocoCellRunner, WallClockPacer  # noqa: E402
+from coupled_mujoco_bridge import (  # noqa: E402
+    EVIDENCE_MUJOCO_CONTACT, CoupledMujocoBridge, MujocoCellRunner, WallClockPacer,
+)
 from coupled_sim_sandbox import CoupledSimSandbox, _ensure_repo_paths  # noqa: E402
 
 _ensure_repo_paths()
@@ -170,6 +172,8 @@ def run_live_loop_rehearsal(
     *,
     work_dir: Path,
     site_map_sha256: str | None = None,
+    world_spec_sha256: str | None = None,
+    physics_sha256: str | None = None,
     mujoco_backend: str = "auto",
     mujoco_python: str | None = None,
     ai_advisor: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
@@ -184,7 +188,6 @@ def run_live_loop_rehearsal(
 
     diagnoses: list[dict[str, Any]] = []
     phases: dict[str, Any] = {}
-    used_backend = "mujoco" if mujoco_python else mujoco_backend
 
     with CoupledSimSandbox(work_dir=work_dir / "sandbox", world_bundle_dir=bundle, site_map_sha256=sha) as sb:
         gazebo = CoupledGazeboBridge(sb.sim_url, robot_id="rosy_45")
@@ -232,31 +235,79 @@ def run_live_loop_rehearsal(
 
             # Phase 2: Full closed-loop recovery to ON_SHIP + departure + Read-Only World SSE
             done, used_backend = _run_mujoco_step(sb.sim_url, mujoco_backend=mujoco_backend, mujoco_python=mujoco_python)
-            assert done["cargo_state"] == "ON_SHIP"
-            dep = gazebo.check_departure_permission()
-            assert dep["permitted"] is True
+            grasp = done.get("grasp") if isinstance(done.get("grasp"), dict) else {}
+            if done.get("cargo_state") == "ON_SHIP":
+                dep = gazebo.check_departure_permission()
+                assert dep["permitted"] is True
+            else:
+                dep = gazebo.check_departure_permission()
             sse = read_world_sse_once(sb.world_url, world_id=sb.world_id)
             assert sse["read_only"] is True
             assert sse["parity"]["ok"] is True
-            assert sse["cargo"]["state"] == "ON_SHIP"
             assert sse["inconclusive"] is False
+            parity_fingerprint = sb.controller.build_world_state()["parity"] if sb.controller is not None else {}
             phases["nominal_complete"] = {
-                "cargo_state": done["cargo_state"],
+                "cargo_state": done.get("cargo_state"),
                 "departure": dep,
                 "world_sse_parity_ok": sse["parity"]["ok"],
                 "world_sse_read_only": sse["read_only"],
                 "world_sse_inconclusive": sse["inconclusive"],
             }
 
-    return {
+    reached_on_ship = done.get("cargo_state") == "ON_SHIP"
+    evidence_kind = grasp.get("evidence_kind")
+    if used_backend == "stub" or sse.get("stream_mode") == "synthetic_demo":
+        evidence = {
+            "stream_mode": "synthetic_demo",
+            "claim_scope": "contract_only",
+            "contact_claim": "not_evaluated",
+            "evidence_kind": evidence_kind or "contract_stub",
+            "physics_verified": False,
+            "overall_verdict": "contract_pass_physics_pending",
+        }
+    elif used_backend == "mujoco" and reached_on_ship and evidence_kind == EVIDENCE_MUJOCO_CONTACT:
+        evidence = {
+            "stream_mode": "live",
+            "claim_scope": "geometry_vision_and_act_policy",
+            "contact_claim": "mujoco_geometry_and_contact_candidate",
+            "evidence_kind": EVIDENCE_MUJOCO_CONTACT,
+            "physics_verified": True,
+            "overall_verdict": "mujoco_contact_passed",
+        }
+    else:
+        evidence = {
+            "stream_mode": str(sse.get("stream_mode") or "live"),
+            "claim_scope": str(grasp.get("claim_scope") or "contact_unverified"),
+            "contact_claim": "not_evaluated",
+            "evidence_kind": str(evidence_kind or "minimal_mjcf_no_contact"),
+            "physics_verified": False,
+            "overall_verdict": "contact_unverified_hold",
+        }
+    stages = (
+        ["c2_departure", "s1_yield", "s3_stop", "cell_claim", "arm_s_to_belt", "belt_transit", "ab_stack"]
+        if reached_on_ship
+        else ["c2_departure", "s1_yield", "s3_stop", "cell_claim"]
+    )
+    out: dict[str, Any] = {
         "schema": SCHEMA,
-        "all_passed": True,
+        "all_passed": reached_on_ship,
+        **evidence,
+        "backend": "coupled",
+        "adapter": "gazebo",
         "mujoco_backend": used_backend,
         "world_parity_ok": True,
-        "cargo_state": "ON_SHIP",
+        "parity": parity_fingerprint,
+        "rtf": sse.get("rtf", 1.0),
+        "stages": stages,
+        "cargo_state": done.get("cargo_state"),
         "ai_diagnoses": diagnoses,
         "phases": phases,
     }
+    if world_spec_sha256:
+        out["world_spec_sha256"] = world_spec_sha256
+    if physics_sha256:
+        out["physics_sha256"] = physics_sha256
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:

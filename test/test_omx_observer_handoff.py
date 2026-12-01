@@ -746,7 +746,7 @@ def test_a_stop_that_times_out_is_checked_before_any_restart(cell):
     assert "start" not in host.log and state_of(cell)["observer"] == "stop_failed"
 
 
-# --- WINNAKEN PR #374 CHANGES_REQUESTED fixes: signal parity, leader linger hold, command target verification ---
+# --- PR #374 review fixes: signal parity, leader linger hold, command target verification ---
 
 
 def test_handoff_and_interrupt_signals_align_with_sighup():
