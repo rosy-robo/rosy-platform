@@ -18,7 +18,7 @@ cd "$(git rev-parse --show-toplevel)"
 PUSH_SHA=""
 PUBLISH_REF=""
 # D-868: a clone with `git config rosy.publishOnly true` (the shared agent clone) reaches
-# origin only through publish/main-* PRs; teammates' clones leave it unset and are not gated.
+# origin only through publish/main-* PRs; other clones leave it unset and are not gated.
 PUBLISH_ONLY=$(git config --bool rosy.publishOnly 2>/dev/null || true)
 if [ $# -ge 2 ]; then
   while read -r _ local_sha remote_ref _; do

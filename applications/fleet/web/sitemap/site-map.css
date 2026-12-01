@@ -104,3 +104,5 @@ a:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outl
 @media (width >= 64rem) and (hover: hover) and (pointer: fine) {
   .plane-tools > summary, .site-points-panel > summary { min-height: var(--target-tool); }
 }
+:is(.hint-more, .survey-section, .reality-section) { display: grid; gap: var(--space-2); }
+:is(.hint-more, .survey-section, .reality-section) > h3 { margin: 0; cursor: default; }

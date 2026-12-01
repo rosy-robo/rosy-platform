@@ -6,6 +6,17 @@ body:
       value: |
         기존 이슈와 PR에 같은 작업이 있는지 먼저 확인해 주세요.
         공개 이슈입니다. 실제 장치 주소·계정·토큰·비공개 자료를 적지 마세요.
+  - type: dropdown
+    id: area
+    attributes:
+      label: 영역
+      description: 맞는 영역 라벨(area:*)을 이슈에 붙입니다. 여러 영역이면 모두 고릅니다.
+      multiple: true
+      options:
+        - fleet
+        - pinky
+        - omx
+        - 공통·기타
   - type: textarea
     id: outcome
     attributes:
