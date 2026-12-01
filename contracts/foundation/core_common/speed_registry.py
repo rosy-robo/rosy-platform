@@ -60,7 +60,7 @@ CATALOG: tuple[ParamSpec, ...] = (
     _spec("core.line_follow.cruise_speed", "core", _CORE_CFG, "yaml_core", "line_follow.cruise_speed", "m/s", 0.01, 0.10, "tunable", "restart", "sim_gazebo", "Line-follow nominal cruise linear speed"),
     _spec("core.line_follow.max_linear", "core", _CORE_CFG, "yaml_core", "line_follow.max_linear", "m/s", 0.01, 0.10, "ceiling", "restart", "real_bench", "Line-follow hard linear ceiling"),
     _spec("core.line_follow.max_angular", "core", _CORE_CFG, "yaml_core", "line_follow.max_angular", "rad/s", 0.05, 1.00, "ceiling", "restart", "real_bench", "Line-follow hard angular ceiling"),
-    _spec("core.line_follow.obstacle_decel_mps2", "core", _CORE_CFG, "yaml_core", "line_follow.obstacle_decel_mps2", "m/s^2", 0.10, 2.50, "ceiling", "restart", "real_bench", "Conservative Pinky braking decel"),
+    _spec("core.line_follow.obstacle_decel_mps2", "core", _CORE_CFG, "yaml_core", "line_follow.obstacle_decel_mps2", "m/s^2", 0.10, 2.50, "ceiling", "restart", "real_bench", "Conservative mobile-base braking decel"),
     _spec("core.line_follow.crosswalk_clear_s", "core", _CORE_CFG, "yaml_core", "line_follow.crosswalk_clear_s", "s", 0.50, 15.0, "tunable", "restart", "real_bench", "Crosswalk continuous clear scan wait"),
     _spec("core.line_follow.crosswalk_cross_speed", "core", _CORE_CFG, "yaml_core", "line_follow.crosswalk_cross_speed", "m/s", 0.01, 0.10, "tunable", "restart", "real_bench", "Speed while crossing camera crosswalk"),
     # Nav2 (nav2_params.yaml)
