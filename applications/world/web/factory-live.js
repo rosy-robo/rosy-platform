@@ -1,6 +1,6 @@
 import { loadBinaryStl, loadOmxArmMeshes } from "./omx-arm.js";
 import { createWorldMonitor } from "./world-monitor.js";
-import { createFactoryLiveUi, factoryMetaText, factoryStreamLabel } from "./factory-live-ui.js";
+import { createFactoryLiveUi, factoryMetaText, factoryStreamLabel, formatRoundtripSummary } from "./factory-live-ui.js";
 import {
   SIM_NAMES,
   STAGES,
@@ -39,6 +39,9 @@ export function initFactoryTab({
   const r2sOpacityEl = byId("factory-r2s-opacity");
   const r2sPctEl = byId("factory-r2s-pct");
   const r2sNoteEl = byId("factory-r2s-note");
+  const pipelineBarEl = byId("factory-pipeline-bar");
+  const pipelineGateEl = byId("factory-pipeline-gate");
+  const pipelineNoteEl = byId("factory-pipeline-note");
   const stageBtns = [...byId("factory-stages").querySelectorAll("[data-stage]")];
   const statusEl = byId("factory-stream-status");
   const cadStatusEl = byId("factory-cad-status");
@@ -357,13 +360,22 @@ export function initFactoryTab({
       cadStatusEl.hidden = false;
       cadStatusEl.setAttribute("state", "pending");
       cadStatusEl.textContent = "공장 3D 스튜디오·로봇 관절 CAD를 불러오는 중…";
-      const [manifest, r2sResp] = await Promise.all([
-        manifestRead,
-        fetch("./data/r2s-calibration.json", { cache: "no-store" })
-          .then((res) => (res.ok ? res.json() : null))
-          .catch(() => null),
+      const readOptJson = (u) => (u ? fetch(u, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null);
+      const [manifest, r2sResp] = await Promise.all([manifestRead, readOptJson("./data/r2s-calibration.json")]);
+      const [worldVerif, roundtripRep] = await Promise.all([
+        readOptJson(manifest?.r2s_s2r?.world_verification?.bundle_path ? `./${manifest.r2s_s2r.world_verification.bundle_path}` : null),
+        readOptJson(manifest?.r2s_s2r?.roundtrip_report?.bundle_path ? `./${manifest.r2s_s2r.roundtrip_report.bundle_path}` : null),
       ]);
       r2sCal = r2sResp;
+      const pipe = formatRoundtripSummary(worldVerif, roundtripRep);
+      if (pipelineBarEl) {
+        pipelineBarEl.hidden = !pipe.visible;
+        if (pipe.visible) {
+          pipelineGateEl?.setAttribute("state", pipe.state);
+          if (pipelineGateEl) pipelineGateEl.textContent = pipe.badge;
+          if (pipelineNoteEl) pipelineNoteEl.textContent = pipe.note;
+        }
+      }
       if (r2sNoteEl) {
         const audit = r2sCal?.geometry_audit;
         const pal = r2sCal?.palette;

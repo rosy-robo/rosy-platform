@@ -10,6 +10,9 @@
 
 | ID | 제목 | Status |
 |---|---|---|
+| D-1093 | ADR 수명: Proposed 30일 만료와 대체 관계 표기. [전문](../adr/D-1093-adr-proposed-lapse-and-relations.md) | Accepted (2026-11-30, 사용자 승인 "추천안대로"; 구조 보고서 2026-11-29 3번 권고) |
+| D-1092 | 1인 개발 게이트 정리 (review-gate 은퇴·기록 봇 주기·원격 시험 완화). [전문](../adr/D-1092-solo-developer-gates.md) | Accepted (2026-11-29, 사용자 승인 "추천안대로", "지금 팀원들이 아니라 너와 내가 다 같이 해야 해서"). 1·2항은 이 ADR과 같은 PR에서 구현한다. 3항은 다음 PR에서 구현한다. |
+| D-1041 | learning 저장소 분리 준비: 경계 시험으로 고정하고, 공유 코드는 플랫폼이 소유하며, 분리는 Harbor 모양이 된 뒤에. [전문](../adr/D-1041-learning-repository-split-preparation.md) | Accepted (2026-11-17, 사용자 결정 "추천안대로"; 0단계 경계 시험·learning 착지 차선 구현, 나머지 단계와 분리 실행은 별도) 2026-11-30 보류: 이 ADR은 착지하지 못한 채 브랜치에만 있었다. 1인 개발로 바뀌어(D-1092) 저장소를 둘로 나누면 유지비만 늘어 분리 계획(0~5단계)을 멈춘다. 4항 착지 차선은 `land.py`가 은퇴해(D-1055) 해당 없다. 1항 "지금은 분리하지 않는다"만 유효하다. |
 | D-1090 | 영역별 파일 수 상한과 저장소 밖 증거 (D-226 4항 개정). [전문](../adr/D-1090-file-count-budget-and-evidence-outside-repo.md) | Accepted (2026-11-28, 사용자 승인 "좋아": 네 입장 병렬 토론 결론 1단계와 작업마다 문서를 쓰는 규칙 축소). 구현은 이 ADR과 같은 PR이다. |
 | D-1088 | 이벤트 기반 결합 시뮬레이션(Gazebo Pinky ↔ MuJoCo OMX) 및 경계 고장 주입 컨트롤러. [전문](../adr/D-1088-event-driven-coupled-sim-and-fault-controller.md) | Accepted (2026-11-28, 사용자 결정: 2단계 하이브리드 물리 루프 목표, 호스트별 스택 분리, 초기 현장 장애 토글 포함, World 읽기 전용 순수성 유지, 이벤트 기반 결합). 호스트 계약·시뮬 컨트롤러·단위 시험 범위이며 실물/현장 수용은 별도다. |
 | D-1089 | OMX 셀·Fleet·CORE 안전 가드와 복구 경로의 3단계 구조 통합 (공통 코어·기기별 프로필·3층 분리). [전문](../adr/D-1089-omx-fleet-structural-consolidation.md) | Accepted (2026-11-28, 사용자 승인 — 3층 분리·공통/기기별 경계·개발 단계 우회금지 `audit` 전환 확정; 단계별 PR로 구현, 실물 수용은 별도). |

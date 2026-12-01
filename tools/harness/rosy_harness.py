@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -72,7 +73,8 @@ from rosy_harness_helpers import (  # noqa: E402,F401
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import worktrees  # noqa: E402  (D-761: tools/worktrees.py, the .worktrees/ cap warning)
 from adr_gaps import (  # noqa: E402,F401
-    ADR_GAPS, ADR_ID, load_adr_gaps, parse_adr_gaps, reservation_warnings, reserved_adrs, validate_adr_log,
+    ADR_GAPS, ADR_ID, lapse_warning, lapsed_proposed, load_adr_gaps, parse_adr_gaps, reservation_warnings, reserved_adrs,
+    validate_adr_log,
 )
 
 
@@ -297,6 +299,7 @@ def lint(repo: Path) -> tuple[list[str], list[str]]:
     errors += [f"ADR log: {e}" for e in adr_errors]
     warnings += [f"ADR log: {w}" for w in adr_warnings]
     warnings += [f"ADR log: {w}" for w in reservation_warnings(adr, gaps, reserved_adrs(repo))]
+    warnings += [f"ADR log: {w}" for w in lapse_warning(lapsed_proposed(repo / "docs" / "adr", date.today()))]
     warnings += [note for note in [worktrees.lint_note(repo)] if note]
     if config.get("sim2real_gaps"):
         registry, problem = sim2real.load(repo / config["sim2real_gaps"])

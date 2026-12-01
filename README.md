@@ -17,8 +17,8 @@ ROSY Platform은 관측한 세계 상태, 현장 미션 조정, 로봇의 안전
 
 | 나는 | 여기부터 |
 |---|---|
-| 실험실 공유 체크아웃의 사람·에이전트 | [같이 하는 깃](docs/reference/shared-checkout.md): 작업 위치와 중단 조건 |
-| PR 작성·검토·게시 담당 | [git으로 일하는 법](docs/reference/git-workflow.md): 브랜치·커밋·PR·push 규칙 · [PR 파이프라인](docs/reference/pr-pipeline.md) · [기여 안내](.github/CONTRIBUTING.md) |
+| 작업을 시작하는 사람·에이전트 | [같이 하는 깃](docs/reference/shared-checkout.md): 작업 위치와 중단 조건 |
+| PR 작성·제출 | [git으로 일하는 법](docs/reference/git-workflow.md): 브랜치·커밋·PR·push 규칙 · [PR 파이프라인](docs/reference/pr-pipeline.md) · [기여 안내](.github/CONTRIBUTING.md) |
 | 빌드·시뮬·테스트·배포 담당 | [개발 가이드](docs/reference/developer-guide.md) |
 | 제품 앱 개발자 | [Applications](applications/README.md): 제품별 개발 위치 · [Fleet 앱](applications/fleet/README.md): 화면과 앱 진입점 |
 | 현재 구현·검증 상태 확인 | [STATUS.md](STATUS.md): 모듈별 게이트 |
