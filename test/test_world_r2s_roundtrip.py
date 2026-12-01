@@ -330,8 +330,8 @@ def test_roundtrip_factory_receipts_and_real_site_snapshot_adapters(tmp_path: Pa
     )
     assert rt.compare_roundtrip(spec, [ev_pass])["overall_verdict"] == "simulation_passed"
 
-    # Mismatched site_map_sha256 in receipts -> rejected
-    bad_rows = [{**row, "site_map_sha256": "b" * 64} for row in rows]
+    # Mismatched site_map_sha256 (non-placeholder) in receipts -> rejected
+    bad_rows = [{**row, "site_map_sha256": _sha(b"other-site-map")} for row in rows]
     bad_rpath = fdir / "bad_receipts.json"
     bad_rpath.write_text(json.dumps(bad_rows) + "\n", encoding="utf-8")
     assert rt.compare_roundtrip(spec, [rt.evidence_from_factory_receipts(bad_rpath, spec, rtf=1.0)])["overall_verdict"] == "rejected"
