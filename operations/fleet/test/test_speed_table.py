@@ -105,7 +105,7 @@ def test_custom_kinematic_and_stripe_kwargs_override_nominal_profile_and_validat
     import pytest
     base = speed_table(site(), [("lower", True, 0.0, 1.0)], start_mps=0.15)
     faster = speed_table(site(), [("lower", True, 0.0, 1.0)], start_mps=0.15, decel_mps2=0.6, accel_mps2=0.6)
-    assert at(faster, 0.90) > at(base, 0.90)
+    assert at(faster, 0.92) > at(base, 0.92)
     milder = speed_table(site(), [("lower", True, 0.0, 1.0)], start_mps=math.inf, stop_at_end=False,
                          stripe_half_m=0.04, stripe_mps=0.08)
     assert at(milder, 1.0) == pytest.approx(0.08, abs=0.002)

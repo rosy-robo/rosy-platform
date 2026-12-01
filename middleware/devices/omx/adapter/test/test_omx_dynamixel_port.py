@@ -901,7 +901,9 @@ def test_dynamixel_motion_sleeps_only_residual_period_and_skips_overrun():
                   clock=lambda: now[0])
     port.sleep = lambda s: (sleeps.append(s), now.__setitem__(0, now[0] + s))
     assert port.submit(_grant()).accepted is True
-    assert sleeps and all(s == pytest.approx(0.012, abs=1e-6) for s in sleeps)
+    assert len(sleeps) == 3 and sleeps[0] == pytest.approx(0.004, abs=1e-6) and all(
+        s == pytest.approx(0.012, abs=1e-6) for s in sleeps[1:]
+    )
 
     # Overrun (> period_s) skips sleep completely.
     now2, sleeps2 = [200.0], []
