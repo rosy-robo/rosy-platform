@@ -27,7 +27,11 @@ from coupled_gazebo_bridge import (  # noqa: E402
     compute_s3_arrival_observation,
 )
 from coupled_mujoco_bridge import (  # noqa: E402
-    EVIDENCE_MUJOCO_CONTACT, CoupledMujocoBridge, MujocoCellRunner, WallClockPacer,
+    EVIDENCE_MUJOCO_CONTACT,
+    CoupledMujocoBridge,
+    MujocoCellRunner,
+    WallClockPacer,
+    make_s3_pickup_contact_verifier,
 )
 from coupled_sim_sandbox import CoupledSimSandbox, _ensure_repo_paths  # noqa: E402
 
@@ -142,6 +146,7 @@ def _run_mujoco_step(
     *,
     mujoco_backend: str,
     mujoco_python: str | None,
+    s3_physics_scene: bool = False,
 ) -> tuple[dict[str, Any], str]:
     if mujoco_python:
         cmd = [
@@ -153,16 +158,22 @@ def _run_mujoco_step(
             "mujoco",
             "--once",
         ]
+        if s3_physics_scene:
+            cmd.append("--s3-physics-scene")
         res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=True)
         return json.loads(res.stdout.strip()), "mujoco"
-    runner = MujocoCellRunner(backend=mujoco_backend, pacer=WallClockPacer())
+    verifier = make_s3_pickup_contact_verifier() if s3_physics_scene else None
+    runner = MujocoCellRunner(backend=mujoco_backend, pacer=WallClockPacer(), contact_verifier=verifier)
     bridge = CoupledMujocoBridge(controller_url, runner=runner, advance_downstream=True)
     return bridge.poll_once(), runner.backend
 
 
+_S3_SAMPLE_POSE_M = [-0.1864, -0.197, -1.5508]
+
+
 def _sample_s3_observation() -> dict[str, Any]:
     samples = [
-        {"sim_time_s": 10.0 + i * 0.5, "pose_xy_yaw": [-0.1864, -0.197, -1.5508], "linear_m_s": 0.0, "angular_rad_s": 0.0}
+        {"sim_time_s": 10.0 + i * 0.5, "pose_xy_yaw": list(_S3_SAMPLE_POSE_M), "linear_m_s": 0.0, "angular_rad_s": 0.0}
         for i in range(4)
     ]
     return compute_s3_arrival_observation(samples, DEFAULT_S3_LIMITS, wall_elapsed_s=1.5)
@@ -176,6 +187,7 @@ def run_live_loop_rehearsal(
     physics_sha256: str | None = None,
     mujoco_backend: str = "auto",
     mujoco_python: str | None = None,
+    s3_physics_scene: bool = False,
     ai_advisor: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Execute fault-hold + AI diagnosis + recovery + nominal closed-loop rehearsal."""
@@ -226,7 +238,12 @@ def run_live_loop_rehearsal(
 
             # Fault 3: bridge.seq_conflict_409 holds MuJoCo handoff cleanly, then recovers
             sb.set_fault("bridge.seq_conflict_409", True, {"arm_id": "arm_s"})
-            held, _ = _run_mujoco_step(sb.sim_url, mujoco_backend=mujoco_backend, mujoco_python=mujoco_python)
+            held, _ = _run_mujoco_step(
+                sb.sim_url,
+                mujoco_backend=mujoco_backend,
+                mujoco_python=mujoco_python,
+                s3_physics_scene=s3_physics_scene,
+            )
             assert held["action"] == "cargo_lifted_held" and held["cargo_state"] == "HANDOFF_AT_S3"
             assert held["reply"]["status_code"] == 409
             diagnoses.append(advisor({"fault_id": "bridge.seq_conflict_409", "reply": held["reply"]}))
@@ -234,7 +251,12 @@ def run_live_loop_rehearsal(
             phases["fault_bridge_409"] = held["reply"]
 
             # Phase 2: Full closed-loop recovery to ON_SHIP + departure + Read-Only World SSE
-            done, used_backend = _run_mujoco_step(sb.sim_url, mujoco_backend=mujoco_backend, mujoco_python=mujoco_python)
+            done, used_backend = _run_mujoco_step(
+                sb.sim_url,
+                mujoco_backend=mujoco_backend,
+                mujoco_python=mujoco_python,
+                s3_physics_scene=s3_physics_scene,
+            )
             grasp = done.get("grasp") if isinstance(done.get("grasp"), dict) else {}
             if done.get("cargo_state") == "ON_SHIP":
                 dep = gazebo.check_departure_permission()
@@ -299,10 +321,19 @@ def run_live_loop_rehearsal(
         "parity": parity_fingerprint,
         "rtf": sse.get("rtf", 1.0),
         "stages": stages,
+        "s3_stop": {
+            "pose_m": list(_S3_SAMPLE_POSE_M),
+            "dx_m": obs["dx_m"],
+            "dy_m": obs["dy_m"],
+            "dyaw_rad": obs["dyaw_rad"],
+            "in_bounds": obs["in_bounds"],
+        },
         "cargo_state": done.get("cargo_state"),
         "ai_diagnoses": diagnoses,
         "phases": phases,
     }
+    if isinstance(grasp.get("contact"), dict):
+        out["contact"] = dict(grasp["contact"])
     if world_spec_sha256:
         out["world_spec_sha256"] = world_spec_sha256
     if physics_sha256:
@@ -316,6 +347,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--mujoco-backend", default="auto", choices=("auto", "mujoco", "stub"))
     parser.add_argument("--mujoco-python", default=None)
+    parser.add_argument("--s3-physics-scene", action="store_true")
+    parser.add_argument("--world-spec-sha256", default=None)
+    parser.add_argument("--physics-sha256", default=None)
     parser.add_argument("--ollama-url", default="http://127.0.0.1:11434")
     parser.add_argument("--ollama-model", default="qwen3-vl:8b-instruct")
     parser.add_argument("--no-ai", action="store_true")
@@ -324,8 +358,11 @@ def main(argv: list[str] | None = None) -> int:
     advisor = None if args.no_ai else OllamaFaultAdvisor(args.ollama_url, args.ollama_model)
     receipt = run_live_loop_rehearsal(
         work_dir=args.work_dir,
+        world_spec_sha256=args.world_spec_sha256,
+        physics_sha256=args.physics_sha256,
         mujoco_backend=args.mujoco_backend,
         mujoco_python=args.mujoco_python,
+        s3_physics_scene=args.s3_physics_scene,
         ai_advisor=advisor,
     )
     rendered = json.dumps(receipt, indent=2, ensure_ascii=False)
