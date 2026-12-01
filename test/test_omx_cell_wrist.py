@@ -171,7 +171,7 @@ def test_observe_foreground_detects_arbitrary_colours_and_safety_flags():
     assert dark["found"] and abs(dark["cx"] - 260) < 1 and abs(dark["cy"] - 280) < 1 and dark["blobs"] == 1
     assert not cw.observe(np.full((480, 640, 3), 90, np.uint8), mode="foreground")["found"]
     assert cw.observe(frame(40, 240, fg=(210, 70, 30)), mode="foreground")["cut"]
-    beside = cw.observe(frame(extra=((382, 210), (440, 270)), fg=(210, 70, 30)), mode="foreground", near=(320, 240))
+    beside = cw.observe(frame(extra=((390, 210), (450, 270)), fg=(210, 70, 30)), mode="foreground", near=(320, 240))
     assert beside["blobs"] == 2
 
 

@@ -83,16 +83,14 @@ def test_the_mirror_cannot_command_an_arm():
 
 
 def test_normalize_ad_hoc_accepts_meter_and_mm_forms_and_rejects_invalid():
-    import omx_two_arm_world
-
-    m = omx_two_arm_world._normalize_ad_hoc(
+    m = mirror_mod._normalize_ad_hoc(
         {"id": "my obj!", "pos_m": [0.1, -0.1, 0.04], "size_m": [0.04, 0.03, 0.03], "yaw_rad": 0.5},
         0,
         0.02,
     )
     assert m["id"] == "my_obj" and np.allclose(m["pos_m"], [0.1, -0.1, 0.04]) and m["mass_kg"] == 0.03
 
-    mm = omx_two_arm_world._normalize_ad_hoc(
+    mm = mirror_mod._normalize_ad_hoc(
         {"centre_mm": [100.0, -50.0], "size_mm": [40.0, 30.0], "height_mm": 30.0, "top_z_m": 0.05, "yaw_deg": 90.0},
         2,
         0.02,
@@ -108,7 +106,7 @@ def test_normalize_ad_hoc_accepts_meter_and_mm_forms_and_rejects_invalid():
         {"centre_mm": [0.0, 0.0]},
     ):
         with pytest.raises(ValueError):
-            omx_two_arm_world._normalize_ad_hoc(bad, 0, 0.02)
+            mirror_mod._normalize_ad_hoc(bad, 0, 0.02)
 
 
 def test_preflight_ad_hoc_grasp_rejects_unreachable_object():

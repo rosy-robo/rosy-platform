@@ -345,10 +345,10 @@ def test_free_source_generic_rigid_off_catalog_opt_in_and_bounds(tmp_path, monke
     assert cfg_out["sites"]["free:plate"]["free_object"] == "generic_rigid"
 
     # Refused when box width > 48 mm even with allow_generic_rigid=True
-    wide_cell = Cell([{"x": 0.072, "y": 0.120, "long": 30.0, "length": 80, "width": 65}])
+    wide_cell = Cell([{"x": 0.072, "y": 0.120, "long": 30.0, "length": 64, "width": 56}])
     depth(monkeypatch, wide_cell, top_mm=28.0)
     out_wide = {}
-    cfg_wide, _, _, err_wide = cfs.prepare(wide_cell, cfg_in, data, "plate", ROI, CATALOG, out_wide)
+    cfg_wide, _, _, err_wide = cfs.prepare(wide_cell, cfg_in, data, "plate", [10, 140, 400, 460], CATALOG, out_wide)
     assert err_wide and err_wide.startswith("refused: free source: generic_rigid rejected:")
     assert "_ad_hoc_catalog_entry" not in cfg_wide and "ad_hoc_object" not in out_wide["free_source"]
 

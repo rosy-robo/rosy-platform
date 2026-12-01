@@ -56,7 +56,9 @@ def test_capture_file_directory_newest_and_depth_maps(tmp_path):
     os.utime(old_img, ns=(1_000_000_000, 1_000_000_000))
     os.utime(new_img, ns=(2_000_000_000, 2_000_000_000))
 
-    depth_png = tmp_path / "depth.png"
+    depth_dir = tmp_path / "depth"
+    depth_dir.mkdir()
+    depth_png = depth_dir / "depth.png"
     depth_u16 = np.array([[0, 500], [1000, 2000]], dtype=np.uint16)
     cv2.imwrite(str(depth_png), depth_u16)
 
@@ -68,7 +70,7 @@ def test_capture_file_directory_newest_and_depth_maps(tmp_path):
     assert res["depth_mm"][0, 1] == pytest.approx(250.0)
     assert res["depth_mm"][1, 1] == pytest.approx(1000.0)
 
-    depth_npy = tmp_path / "depth.npy"
+    depth_npy = depth_dir / "depth.npy"
     np.save(depth_npy, np.array([[100.0, -5.0], [np.nan, 400.0]], dtype=np.float32))
     res_npy = ccs.capture_frame({"path": str(old_img), "depth_path": str(depth_npy)})
     assert res_npy["depth_mm"][0, 0] == pytest.approx(100.0)

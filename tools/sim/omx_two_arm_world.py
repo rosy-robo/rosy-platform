@@ -7,26 +7,18 @@ capacity, D-947). Contact and friction numbers are not results.
 
     MUJOCO_GL=egl python tools/sim/omx_two_arm_world.py render OUT_DIR      # scene PNGs to compare with reality
 """
-import functools
-import json
-import math
-import os
+import functools, json, math, os, re, shutil, sys, tempfile
 from pathlib import Path
-import re
-import shutil
-import sys
-import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ.setdefault("MUJOCO_GL", "egl")
-try:
-    import mujoco  # noqa: E402
-except (ImportError, OSError):
-    mujoco = None
+import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 import omx_physics as physics  # noqa: E402
+import omx_sim_real_mirror as mirror  # noqa: E402
 import omx_two_arm_kin as kin  # noqa: E402
 import omx_two_arm_sites as sites  # noqa: E402
+import omx_two_arm_stand  # noqa: E402
 import palletizing_gripper as jaw  # noqa: E402
 import ship_plate  # noqa: E402
 
@@ -87,73 +79,21 @@ def camera_axes(eye, focus, up):
     return np.cross(forward, up), up
 
 
-def _normalize_ad_hoc(spec: dict, index: int, table_z: float) -> dict:
-    """Normalize meter or cell_free_source mm ad-hoc object spec into validated SI fields."""
-    if not isinstance(spec, dict):
-        raise ValueError("ad-hoc object spec must be a dict")
-    try:
-        if "pos_m" in spec and "size_m" in spec:
-            pos_m = [float(v) for v in spec["pos_m"]]
-            size_m = [float(v) for v in spec["size_m"]]
-            if len(pos_m) != 3 or len(size_m) != 3:
-                raise ValueError("pos_m and size_m must have 3 elements")
-            yaw_raw = spec.get("yaw_rad")
-            yaw_rad = float(yaw_raw) if yaw_raw is not None else math.radians(float(spec.get("yaw_deg") or 0.0))
-        elif "centre_mm" in spec and "size_mm" in spec and "height_mm" in spec:
-            centre_mm = [float(v) for v in spec["centre_mm"]]
-            size_mm = [float(v) for v in spec["size_mm"]]
-            height_mm = float(spec["height_mm"])
-            if len(centre_mm) != 2 or len(size_mm) != 2:
-                raise ValueError("centre_mm and size_mm must have 2 elements")
-            top_raw = spec.get("top_z_m")
-            top_z_m = float(top_raw) if top_raw is not None else float(table_z) + height_mm / 1000.0
-            pos_m = [centre_mm[0] / 1000.0, centre_mm[1] / 1000.0, top_z_m - height_mm / 2000.0]
-            size_m = [size_mm[0] / 1000.0, size_mm[1] / 1000.0, height_mm / 1000.0]
-            yaw_rad = math.radians(float(spec.get("yaw_deg") or 0.0))
-        else:
-            raise ValueError("ad-hoc object requires (pos_m, size_m) or (centre_mm, size_mm, height_mm)")
-        mass_kg = float(spec["mass_kg"]) if spec.get("mass_kg") is not None else 0.03
-        rgba_raw = spec.get("rgba")
-        rgba = [float(c) for c in ([0.25, 0.55, 0.85, 1.0] if rgba_raw is None else rgba_raw)]
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"invalid ad-hoc object spec: {exc}") from exc
-    if not all(math.isfinite(v) for v in (*pos_m, *size_m, yaw_rad, mass_kg, *rgba)):
-        raise ValueError("ad-hoc object fields must be finite")
-    if not all(0.005 <= s <= 0.30 for s in size_m):
-        raise ValueError(f"ad-hoc object dimensions {size_m} out of range [0.005, 0.30] m")
-    if not (0.002 <= mass_kg <= 2.0):
-        raise ValueError(f"ad-hoc object mass {mass_kg} out of range [0.002, 2.0] kg")
-    if len(rgba) != 4 or not all(0.0 <= c <= 1.0 for c in rgba):
-        raise ValueError(f"ad-hoc object rgba {rgba} must be 4 floats in [0, 1]")
-    raw_id = str(spec.get("id") or f"obj{index}")
-    obj_id = re.sub(r"[^A-Za-z0-9_-]+", "_", raw_id).strip("_") or f"obj{index}"
-    return {"id": obj_id, "pos_m": pos_m, "size_m": size_m, "yaw_rad": yaw_rad, "mass_kg": mass_kg, "rgba": rgba}
-
-
 class World:
     def __init__(self, layout=None, wrist=None, cone="elliptic", *, fixture_only=False, ad_hoc_objects=None, **choices):
-        if mujoco is None:
-            raise ImportError("mujoco is required for World")
         self.layout = layout or sites.Layout(**choices)
         self.physics = physics.Physics(self.layout.choices["physics"])
         self.wrist = wrist or self.layout.choices["wrist_camera"]
         self.cone = cone
         self.meshes = tempfile.TemporaryDirectory()
         self.pairs = {}
-        self.ad_hoc_objects = []
         if fixture_only:
             spec = mujoco.MjSpec()
             spec.compiler.meshdir = self.meshes.name
             self._fixture_geoms(spec)
             self.model = spec.compile()
             return
-        seen_ids = set()
-        for i, obj in enumerate(ad_hoc_objects or ()):
-            norm = _normalize_ad_hoc(obj, i, self.layout.table_z)
-            if norm["id"] in seen_ids:
-                norm["id"] = f"{norm['id']}_{i}"
-            seen_ids.add(norm["id"])
-            self.ad_hoc_objects.append(norm)
+        self.ad_hoc_objects = mirror.normalize_ad_hoc_list(ad_hoc_objects, self.layout.table_z)
         spec = self._spec()
         self.model = spec.compile()
         self.renderers = {}
@@ -240,12 +180,7 @@ class World:
             if r08:  # the printed body with its doors, drawn over the collision box (body x 0..90, the box centre at 45, 14.99, 16.2 mm)
                 body.add_geom(type=mujoco.mjtGeom.mjGEOM_MESH, meshname="container", pos=[-L.box[0] / 2, -L.box[1] / 2, -L.box[2] / 2],
                               contype=0, conaffinity=0, density=0, rgba=rgba)
-        for obj in self.ad_hoc_objects:
-            name = f"adhoc-{obj['id']}"
-            body = world.add_body(name=name, pos=obj["pos_m"])
-            body.add_freejoint(name=name)
-            body.add_geom(name=name, type=box, size=[s / 2 for s in obj["size_m"]], mass=obj["mass_kg"], condim=4,
-                          friction=held["friction"], priority=held.get("priority", 0), rgba=obj["rgba"])
+        mirror.add_ad_hoc_bodies(world, self.ad_hoc_objects, held)
         for arm, p in PREFIX.items():
             for part in spec.body(p + "link0").geoms:  # follower_01_base.stl duplicates PR33_C02_BASE un-mirrored; keep only m11 housing
                 part.contype = part.conaffinity = 0
@@ -443,8 +378,6 @@ class World:
 
     def _stand(self, spec):
         """Conveyor-right r05 outbound stand: real v6 gray chute + non-gooseneck gate on 2 floor-seated r05 plates + white U-dock."""
-        import omx_two_arm_stand
-
         omx_two_arm_stand.add_stand(spec, self.layout, self._asset, COLOURS)
 
     # -- state ---------------------------------------------------------------------------------------------------------------
@@ -460,8 +393,6 @@ class World:
             self.hold_dof[arm] = self.physics.hold_dofs(m, p)
         self.box_q = {c: m.joint(c).qposadr[0] for c, _ in self.layout.containers()}
         self.box_v = {c: m.joint(c).dofadr[0] for c, _ in self.layout.containers()}
-        self.adhoc_q = {f"adhoc-{o['id']}": m.joint(f"adhoc-{o['id']}").qposadr[0] for o in self.ad_hoc_objects}
-        self.adhoc_v = {f"adhoc-{o['id']}": m.joint(f"adhoc-{o['id']}").dofadr[0] for o in self.ad_hoc_objects}
         self.substeps = round(1 / FPS / m.opt.timestep)
         self.body_name = [m.body(i).name for i in range(m.nbody)]
         self.geom_name = [m.geom(i).name for i in range(m.ngeom)]
@@ -476,12 +407,7 @@ class World:
             data.ctrl[self.act[arm]] = q
         for k, (cid, _) in enumerate(self.layout.containers()):
             self.put(data, cid, None, k)
-        for o in self.ad_hoc_objects:
-            name = f"adhoc-{o['id']}"
-            qa, va = self.adhoc_q[name], self.adhoc_v[name]
-            h = o["yaw_rad"] / 2.0
-            data.qpos[qa:qa + 7] = [*o["pos_m"], math.cos(h), 0.0, 0.0, math.sin(h)]
-            data.qvel[va:va + 6] = 0.0
+        mirror.reset_ad_hoc(self.model, data, self.ad_hoc_objects)
         mujoco.mj_forward(self.model, data)
         return data
 

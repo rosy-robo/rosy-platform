@@ -194,10 +194,12 @@ def capture_frame(spec: Any, *, role: str | None = None, source_id: str | None =
     norm = normalize_spec(spec, role=role, source_id=source_id)
     kind = norm["kind"]
     bgr, depth_mm, meta = _capture_fleet(norm, scratch_dir) if kind == "fleet" else _SIMPLE_CAPTURES[kind](norm)
+    cam_meta = norm.get("camera")
     return {
         "schema": SCHEMA, "source_id": norm["source_id"], "kind": kind, "role": norm["role"],
         "timestamp": time.time(), "bgr": _validate_bgr(bgr, norm["source_id"]), "depth_mm": depth_mm,
-        "camera": dict(norm.get("camera") or {}), "meta": meta,
+        "camera": dict(cam_meta) if isinstance(cam_meta, dict) else ({"name": cam_meta} if cam_meta else {}),
+        "meta": meta,
     }
 
 
