@@ -30,6 +30,16 @@ def test_run_live_loop_rehearsal_stub_and_diagnoses(tmp_path: Path) -> None:
     assert receipt["all_passed"] is True
     assert receipt["world_parity_ok"] is True
     assert receipt["mujoco_backend"] == "stub"
+    assert receipt["overall_verdict"] == "contract_pass_physics_pending"
+    assert receipt["claim_scope"] == "contract_only"
+    assert receipt["stream_mode"] == "synthetic_demo"
+    assert receipt["contact_claim"] == "not_evaluated"
+    assert receipt["physics_verified"] is False
+    assert receipt["backend"] == "coupled"
+    assert receipt["parity"]["schema"] == "rosy.world.parity.v1"
+    assert receipt["parity"]["has_cargo_tray"] is True
+    assert receipt["rtf"] >= 0.9
+    assert len(receipt["stages"]) == 7
     assert receipt["phases"]["nominal_complete"]["world_sse_inconclusive"] is False
     assert receipt["cargo_state"] == "ON_SHIP"
     assert seen == ["pinky.tangled_or_stall", "arm.usb_unplugged", "bridge.seq_conflict_409"]

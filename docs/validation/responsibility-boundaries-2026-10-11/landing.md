@@ -47,7 +47,7 @@ native no-clobber와 incidents 설치 검사를 함께 보존했다. 독립 검�
 ## 팀 수용과 남은 관문
 
 팀이 새 Discord 서버·채널·비공개 설정과 Pinky 정답 검수를 맡는다.
-[팀 인수 절차](../../reference/team-discord-incidents.md)와
+[팀 인수 절차](../../reference/discord-incidents.md)와
 [독립 평가 검수](../pinky-judgment-acceptance-2026-10-11/review.md)를 사용한다.
 실제 채널 발송/수신/이름 있는 로그인/담당 인수 readback/현장 결과/종료 통지와
 정답·허용 한계 receipt는 없다. 단계 3~5 운영 수용과 단계 6 제한 모델 토론은 HOLD다.

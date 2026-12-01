@@ -12,11 +12,10 @@ import size_limits  # noqa: E402
 import structure_report  # noqa: E402
 
 
-def test_report_workflow_uses_only_job_token_and_leaves_jira_manual():
+def test_report_workflow_uses_only_job_token():
     workflow = (ROOT / '.github/workflows/structure-report.yml').read_text(encoding='utf-8')
     assert re.findall(r'secrets\.([A-Za-z_][A-Za-z_0-9]*)', workflow) == []
     assert '${{ github.token }}' in workflow
-    assert 'structure_jira.py' not in workflow
     assert 'issues: write' in workflow
 
 
@@ -70,25 +69,16 @@ def test_pick_rules_skip_with_reasons_and_take_one_per_unit(monkeypatch):
               ("operations/fleet/y*", 1050, ["operations/fleet/y.py", "operations/fleet/y_b.py"])),
     ]}
     picks, skipped = structure_report.pick(data)
-    assert [(p["unit"], p["group"], p["epic"]) for p in picks] == [
-        ("big", "operations/fleet/x*", "KAN-19"), ("small", "a/two*", None)]
+    assert [(p["unit"], p["group"]) for p in picks] == [("big", "operations/fleet/x*"), ("small", "a/two*")]
     reasons = {s["group"]: s["reason"] for s in skipped}
     assert reasons["w/site*"].startswith("not Python") and reasons["a/one*"].startswith("one file")
     assert "floor" in reasons["m/thin*"] and "safety" in reasons["m/safe*"] and "safety" in reasons["m/root*"]
     assert reasons["p/pend*"] == structure_report.PENDING[pending]
 
 
-def test_epics_follow_the_team_guide_paths():
-    assert structure_report.epic_for("middleware/devices/omx/adapter/x.py") == "KAN-21"
-    assert structure_report.epic_for("learning/training/omx/act_job.py") == "KAN-21"
-    assert structure_report.epic_for("learning/curation/perception/x.py") == "KAN-22"
-    assert structure_report.epic_for("middleware/drive/x.py") == "KAN-20"
-    assert structure_report.epic_for("middleware/perception/nodes/x.py") is None
-
-
 def test_issue_body_has_the_task_form_sections():
     text = structure_report.issue(structure_report.report())
-    for heading in ("### 문제와 원하는 결과", "### 담당자와 수정 경로", "### 완료 조건과 검증 방법",
+    for heading in ("### 문제와 원하는 결과", "### 수정 경로", "### 완료 조건과 검증 방법",
                     "### 관련 계약과 참고 자료"):
         assert heading in text
     assert "\n## " not in text  # the report's own headings sit below the form sections

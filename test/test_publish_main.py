@@ -251,7 +251,7 @@ def test_code_or_add_add_conflict_stops_for_the_sync_owner(repo, capsys, origin_
     main_before = _git(local, "rev-parse", "main")
     assert _run(local) == 3
     err = capsys.readouterr().err
-    assert "sync needs 동기화·게시 담당:" in err and blocked in err
+    assert "sync needs 수동 동기화:" in err and blocked in err
     assert _git(local, "rev-parse", "main") == main_before  # merge-tree touched no branch or checkout
     assert _git(local, "status", "--porcelain") == ""
 
@@ -471,7 +471,7 @@ def test_after_the_merge_a_direct_code_push_to_origin_stops_the_sync_back(repo, 
     calls = []
     monkeypatch.setattr(tool, "run_gh", _merge_gh(local, sha, calls))
     assert _run(local, "--merge-when-green", "7", "--apply") == 3
-    assert "sync needs 동기화·게시 담당:" in capsys.readouterr().err
+    assert "sync needs 수동 동기화:" in capsys.readouterr().err
 
 
 def _auto_gh(local, sha, calls, prs):
