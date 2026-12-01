@@ -98,3 +98,23 @@ def test_design_md_documents_v2_governance_without_harbor_sync():
     missing = [token for token in required_tokens if token not in text]
     assert not missing, f"DESIGN.md missing required v2.0 governance tokens: {missing}"
     assert "harborlogi" not in text.lower(), "DESIGN.md must not contain HarborLogi sync claims"
+
+
+def test_amended_ui_adrs_cite_d1091_constitution():
+    """All 8 amended UI ADRs resolve uniquely under docs/adr/ and cite Amended by D-1091."""
+    adr_dir = REPO / "docs" / "adr"
+    amended_ids = (
+        "D-345",
+        "D-359",
+        "D-396",
+        "D-624",
+        "D-639",
+        "D-926",
+        "D-945",
+        "D-978",
+    )
+    for adr_id in amended_ids:
+        matches = sorted(adr_dir.glob(f"{adr_id}-*.md"))
+        assert len(matches) == 1, f"{adr_id} expected 1 ADR file under docs/adr/, got {[m.name for m in matches]}"
+        adr_text = matches[0].read_text(encoding="utf-8")
+        assert "Amended by D-1091" in adr_text, f"{matches[0].name} missing 'Amended by D-1091'"
