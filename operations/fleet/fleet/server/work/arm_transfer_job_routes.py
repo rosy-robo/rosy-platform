@@ -137,21 +137,16 @@ def install_arm_transfer_job_routes(app, *, installation, deployment_profile, ta
         validate_intake(intake, store)
         app.state.intake = intake  # the readings route maps tags with it (port_event_routes)
 
-        @app.on_event("startup")
-        async def intake_start():
+        def intake_start() -> asyncio.Task | None:
             trips = getattr(app.state, "trip_proposal_store", None)
             if trips is None:
                 _log.warning("intake proposals are off: trip proposals are not installed")
-                return
+                return None
             app.state.intake_task = asyncio.create_task(intake_loop(
                 trips, store, intake, _log, port_store=getattr(app.state, "port_event_store", None)))
+            return app.state.intake_task
 
-        @app.on_event("shutdown")
-        async def intake_stop():
-            task = getattr(app.state, "intake_task", None)
-            if task is not None:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+        app.state.intake_start = intake_start
     control = getattr(app.state, "control_unit", None)
 
     async def check_parent(mission_id):

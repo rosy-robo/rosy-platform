@@ -24,7 +24,7 @@ Developer-side simulation helpers that compose several packages: ROS-free host s
 - D-877/D-866: `--gripper palletizing-v2.1` selects the jaw v2.1 in the OMX backends; the Isaac adapter does not take it yet.
 - `run_sim_reach_pipeline.py` has `--dry-run` and `--from-stage`; use `--dry-run` first on a sim host.
 - Simulations are deterministic and write results to a path given by flag (`--output` required for `simulate_line_follow.py`).
-- `golden_g1.py --out <json>` walks G1 (Fleet job, Pinky to the cell, arm pick/place, evidence, E-stop) as an outside app: stdlib only, `virtual_core_fleet.py` and `python -m fleet.cli console` as child processes, public Fleet HTTP only; laptop run allowed. Each step is PASS/FAIL/GAP; exit 1 only on FAIL. CI: `.github/workflows/golden-g1.yml` daily 04:00 KST.
+- `golden_g1.py --out <json>` walks G1 (Fleet job, Pinky to the cell, arm pick/place, evidence, E-stop) as an outside app: stdlib only (helpers `golden_g1_site.py`), `virtual_core_fleet.py`, `golden_g1_fleet.py` (Fleet, simulation profile) and on Linux `golden_g1_arm.py` (virtual cell owner) as child processes, public Fleet HTTP only; two-person trip proposal then intake arm job, S5/S6 are GAP without AF_UNIX/SO_PEERCRED (win32); laptop run allowed. Each step is PASS/FAIL/GAP; exit 1 only on FAIL. CI: `.github/workflows/golden-g1.yml` daily 04:00 KST.
 
 ### Testing Requirements
 

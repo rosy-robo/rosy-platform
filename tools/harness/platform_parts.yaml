@@ -103,6 +103,8 @@ app_subtrees:
   tools/sim/world_*: site-fleet
   tools/sim/coupled_sim_sandbox.py: site-fleet
   tools/sim/coupled_sim_live_loop.py: site-fleet
+  tools/sim/golden_g1_arm.py: omx-cell  # golden G1 S5 child: the real OMX cell owner on a virtual arm
+  tools/sim/golden_g1_fleet.py: site-fleet  # golden G1 child: fleet.cli with create_app replaced (simulation profile)
   test/test_omx_*: omx-cell
   tools/land*.py: tooling
   tools/publish*.py: tooling

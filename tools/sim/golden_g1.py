@@ -3,84 +3,33 @@
 
     python tools/sim/golden_g1.py --out $ROSY_SCRATCH/golden-g1/run.json [--budget-s 20]
 
-An outside app: it imports only the standard library. It starts virtual_core_fleet.py (3 Pinky + 3 arm) and the real
-Fleet (`python -m fleet.cli console`) as child processes, the source roots on the children's PYTHONPATH only, and
-walks G1 through the public Fleet HTTP an application uses (never a direct CORE call). Child logs go beside --out.
+An outside app: it imports only the standard library (helpers: golden_g1_site.py). It starts virtual_core_fleet.py
+(3 Pinky + 3 arm), on Linux the virtual cell owner golden_g1_arm.py, and the real Fleet (golden_g1_fleet.py, the
+simulation profile) as child processes, the source roots on the children's PYTHONPATH only, and walks G1 through the
+public Fleet HTTP an application uses (never a direct CORE call): a two-person trip proposal, the carry, Fleet's intake
+proposal of the arm job, its admission, the receipt and the vehicle release. Without AF_UNIX/SO_PEERCRED (win32) there
+is no cell owner and S5, S6 are GAP. Child logs go beside --out.
 Each step S1..S7 is PASS, FAIL or GAP (the platform has no such path yet) with a reason and seconds.
 Exit 1 on any FAIL; GAP alone exits 0 (a missing path is work to do, not a regression). LOCAL evidence only (D-91).
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
-import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-#: Source roots the Fleet child imports from (its environment only; this script imports none of them).
-CHILD_PATHS = ("tools/sim", "contracts/foundation", "operations/fleet", "operations/account", "operations/decision/src",
-               "operations/world/src", "operations/site_execution/src", "contracts/learning/src",
-               "contracts/skill/src", "contracts/motion/src", "middleware/core/services")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from golden_g1_site import (ARRIVE_M, CELL_STOP, CHILD_PATHS, OBSERVER_ENV, OBSERVER_TOKEN, PINKY, ROOT,  # noqa: E402
+                            SOUTH_LANE, STEPS, Http, _camera, _code, _free_ports, _healthy, _poll, _site_map, _tail,
+                            arm_supported, start_arm, write_site)
 
-PINKY = "rosy_45"
-ARM = "arm_a"
-#: The cell stop beside the arms (the S3 stop of virtual_core_fleet's world hook) and the south lane point
-#: the 2026-11-24 closed loop drives to (>= 0.818 m from every arm, clear of the 0.45 m keep-out).
-CELL_STOP = {"x": 0.745, "y": -0.207, "yaw": 0.0}
-SOUTH_LANE = {"x": -0.1914, "y": -0.207, "yaw": -1.5708}
-ARRIVE_M = 0.05
-#: Fleet stops a robot's front at a stop place's line, centre front + margin before it (fleet routing/stop_line.py:
-#: 0.04205 + 0.01 m for a Pinky), so S3's line sits that far past CELL_STOP along the +x approach.
-STOP_LINE_M = 0.05205
-#: Fleet counts a free robot within 0.15 m of a segment end as on the next segment (trip_ports advance_free_m) and
-#: measures its lane offset there, so a corridor narrower than 2 x 0.15 m flags a robot rounding the corner off-lane.
-FREE_WIDTH_M = 0.4
-MAP_ID = "site_map_v2"  # virtual_core_fleet's map frame; the site map and the virtual camera use it too
-CAMERA_CAL, CAMERA_CORNERS = "g1-virtual-cal", (30, 31, 32, 33)
-STEPS = ("S1", "S2", "S3", "S4", "S5", "S6", "S7")
-
-
-def _site_map(start: dict) -> dict:
-    """START -> LANE -> S3 (stop) on free drive; the Pinky's start pose and the cell stop as places."""
-    places = (("START", start["x"], start["y"], "start"), ("LANE", SOUTH_LANE["x"], SOUTH_LANE["y"], "junction"),
-              ("S3", CELL_STOP["x"] + STOP_LINE_M, CELL_STOP["y"], "stop"))
-    edges = (("e1", "START", "LANE"), ("e2", "LANE", "S3"))
-    xy = {p[0]: [p[1], p[2]] for p in places}
-    return {"map_id": MAP_ID, "places": [{"id": p, "name": p, "x": x, "y": y, "kind": k,
-                        **({"yaw": start["yaw"]} if k == "start" else {})} for p, x, y, k in places],
-            "edges": [{"id": e, "from": a, "to": b, "polyline": [xy[a], xy[b]], "width_m": FREE_WIDTH_M,
-                       "speed_cap_mps": 0.2, "drive_mode": "free"} for e, a, b in edges]}
-
-
-def _code(resp) -> str:
-    try:
-        detail = resp.json().get("detail")
-    except ValueError:
-        return f"HTTP {resp.status_code}"
-    code = detail.get("code") if isinstance(detail, dict) else None
-    inner = detail.get("detail") if isinstance(detail, dict) else None
-    tail = f" {json.dumps(inner, default=str)[:200]}" if inner else ""
-    return f"HTTP {resp.status_code} {code or json.dumps(detail)[:160]}{tail}"
-
-
-def _poll(fn, budget_s: float, every_s: float = 0.2):
-    deadline = time.monotonic() + budget_s
-    while True:
-        value = fn()
-        if value or time.monotonic() >= deadline:
-            return value
-        time.sleep(every_s)
-
+CARGO = "g1-cargo-1"  # the app's own cargo code: opaque to ROSY, carried into the arm job by Fleet's intake
 
 class Run:
     def __init__(self) -> None:
@@ -102,90 +51,14 @@ def _robot(state: dict, robot_id: str) -> dict:
     return next(r for r in state["robots"] if r["robot_id"] == robot_id)
 
 
-class Resp:
-    """The two calls _walk reads from a reply: status_code and json()."""
-
-    def __init__(self, status: int, body: bytes) -> None:
-        self.status_code, self._body = status, body
-
-    def json(self):
-        return json.loads(self._body.decode("utf-8") or "null")
-
-
-class Http:
-    def __init__(self, base: str, headers: dict) -> None:
-        self.base, self.headers = base, headers
-
-    def call(self, method: str, path: str, body=None, headers=None, params=None) -> Resp:
-        url = self.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
-        data = None if body is None else json.dumps(body).encode("utf-8")
-        req = urllib.request.Request(url, data=data, method=method, headers={
-            **self.headers, **(headers or {}), **({"Content-Type": "application/json"} if data is not None else {})})
-        try:
-            with urllib.request.urlopen(req, timeout=10.0) as res:
-                return Resp(res.status, res.read())
-        except urllib.error.HTTPError as err:
-            return Resp(err.code, err.read())
-
-    def get(self, path, **kw):
-        return self.call("GET", path, **kw)
-
-    def put(self, path, json=None, headers=None):  # noqa: A002 (the requests-style name _walk uses)
-        return self.call("PUT", path, json, headers)
-
-
-def _free_ports(count: int) -> int:
-    """First port of `count` consecutive free loopback ports (virtual_core_fleet takes base..base+5)."""
-    for _ in range(50):
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            base = probe.getsockname()[1]
-        if base + count > 65535:
-            continue
-        try:
-            for port in range(base, base + count):
-                with socket.socket() as probe:
-                    probe.bind(("127.0.0.1", port))
-            return base
-        except OSError:
-            continue
-    raise RuntimeError(f"no {count} consecutive free ports")
-
-
-def _healthy(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(url, timeout=2.0) as res:
-            return res.status == 200
-    except (OSError, ValueError):
-        return False
-
-
-def _tail(path: Path, n: int = 400) -> str:
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")[-n:].replace("\n", " | ")
-    except OSError:
-        return ""
-
-
 def walk(run: Run, work: Path, logs: Path, budget_s: float) -> None:
     t = time.monotonic()
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(
         [str(ROOT / rel) for rel in CHILD_PATHS] + [p for p in [os.environ.get("PYTHONPATH")] if p]),
-        "ROSY_VIRTUAL_CORE_TOKEN": "virtual-core-g1-token", "PYTHONUNBUFFERED": "1"}
-    tokens = {"g1-operator": "g1-operator-token", "g1-approver": "g1-approver-token"}
-    # D-760 job admission: Fleet holds each trip robot's CORE lease and the traffic authority is on.
-    (work / "site.yaml").write_text("fleet:\n  trip_lease_required: true\n  trip_lease_ttl_s: 8.0\n"
-                                    "  traffic:\n    authority: true\n", encoding="utf-8")
-    # The virtual ceiling camera: the site's Rosy Cam sightings anchor Fleet's trip map pose (D-494 3).
-    env["ROSY_G1_SIGHTING_TOKEN"] = "g1-virtual-camera-token"
-    (work / "sightings.yaml").write_text(
-        f"sources:\n  - source_id: g1_virtual_ceiling\n    token_env: ROSY_G1_SIGHTING_TOKEN\n"
-        f"    robot_ids: [{PINKY}]\n    map_id: {MAP_ID}\n    calibration_revision: {CAMERA_CAL}\n"
-        f"    corner_marker_ids: {list(CAMERA_CORNERS)}\n", encoding="utf-8")
-    (work / "site-users.yaml").write_text("users:\n" + "".join(
-        f"  - principal_id: {pid}\n    role: operator\n"
-        f"    token_sha256: {hashlib.sha256(tok.encode()).hexdigest()}\n" for pid, tok in tokens.items()),
-        encoding="utf-8")
+        "ROSY_VIRTUAL_CORE_TOKEN": "virtual-core-g1-token", "PYTHONUNBUFFERED": "1",
+        "ROSY_G1_SIGHTING_TOKEN": "g1-virtual-camera-token", OBSERVER_ENV: OBSERVER_TOKEN}
+    env.pop("ROSY_DEPLOYMENT_PROFILE", None)  # golden_g1_fleet.py sets the simulation profile itself
+    tokens = write_site(work)
     base = _free_ports(6)
     children = []
     try:
@@ -201,16 +74,24 @@ def walk(run: Run, work: Path, logs: Path, budget_s: float) -> None:
                 run.record("S1", "FAIL", "virtual CORE did not come up: " + _tail(vlog), t)
                 return
             port = _free_ports(1)  # after the virtual CORE holds its six, so the two never share a port
-            # device_trial opens TRIP jobs (step_action_kinds); --mission-api gives them their ledger. The goal fallback
+            fleet = f"http://127.0.0.1:{port}"
+            ctx = {"arm": None, "arm_why": arm_supported(), "arm_failed": False}
+            if not ctx["arm_why"]:  # the arm starts first: Fleet reads the owner's capability at startup
+                ctx["arm"], ctx["arm_why"] = start_arm(env, work, fleet, logs.with_name(logs.name + "-arm.log"), children,
+                                                 tokens["g1-fence"])
+                ctx["arm_failed"] = ctx["arm"] is None
+            # simulation opens TRIP and ARM jobs; --mission-api gives them their ledger. The goal fallback
             # (robots/{id}/goal) then stays QUEUED: --mission-api turns the task dispatcher off (fleet/cli.py).
+            fleet_env = {**env, "ROSY_VAR_LIB": str(work)}
+            if ctx["arm"]:
+                fleet_env["G1_ARM_READY"] = str(work / "arm-ready.json")
             children.append(subprocess.Popen(
-                [sys.executable, "-m", "fleet.cli", "console", "--robots", str(work / "robots.yaml"),
+                [sys.executable, str(ROOT / "tools/sim/golden_g1_fleet.py"), "console", "--robots", str(work / "robots.yaml"),
                  "--users-file", str(work / "site-users.yaml"), "--host", "127.0.0.1", "--port", str(port),
                  "--tasks-db", str(work / "fleet.sqlite3"), "--mission-api",
                  "--site-config", str(work / "site.yaml"),
                  "--sightings-config", str(work / "sightings.yaml")],
-                cwd=str(work), env={**env, "ROSY_DEPLOYMENT_PROFILE": "device_trial", "ROSY_VAR_LIB": str(work)}, stdout=fout, stderr=subprocess.STDOUT))
-            fleet = f"http://127.0.0.1:{port}"
+                cwd=str(work), env=fleet_env, stdout=fout, stderr=subprocess.STDOUT))
             if not _poll(lambda: children[-1].poll() is None and _healthy(fleet + "/healthz"), 90.0, 0.5):
                 run.record("S1", "FAIL", f"Fleet did not come up (exit {children[-1].poll()}): " + _tail(flog), t)
                 return
@@ -218,7 +99,9 @@ def walk(run: Run, work: Path, logs: Path, budget_s: float) -> None:
             threading.Thread(target=_camera, args=(f"http://127.0.0.1:{base + 1}", fleet, env, seeing),
                              daemon=True).start()
             try:
-                _walk(run, Http(fleet, {"Authorization": "Bearer " + tokens["g1-operator"]}), t, budget_s)
+                header = lambda who: {"Authorization": "Bearer " + tokens[who]}  # noqa: E731
+                ctx.update(approver=Http(fleet, header("g1-approver")), intake=Http(fleet, header("fleet-intake")))
+                _walk(run, Http(fleet, header("g1-operator")), t, budget_s, ctx)
             finally:
                 seeing.set()
     finally:
@@ -232,24 +115,59 @@ def walk(run: Run, work: Path, logs: Path, budget_s: float) -> None:
                 child.wait(timeout=10)
 
 
-def _camera(core: str, fleet: str, env: dict, stop: threading.Event) -> None:
-    """A virtual ceiling camera at 5 Hz: the Pinky's true pose (virtual CORE) as a Rosy Cam sighting."""
-    robot = Http(core, {"Authorization": "Bearer " + env["ROSY_VIRTUAL_CORE_TOKEN"]})
-    cam = Http(fleet, {"Authorization": "Bearer " + env["ROSY_G1_SIGHTING_TOKEN"]})
-    seq = 0
-    while not stop.wait(0.2):
-        try:
-            pose = robot.get("/api/v1/robot/state").json()["pose"]
-            cam.call("POST", "/api/fleet/sightings", {
-                "robot_id": PINKY, "x": pose["x"], "y": pose["y"], "yaw": pose["yaw"], "captured_at": time.time(),
-                "seq": seq, "map_id": MAP_ID, "calibration_revision": CAMERA_CAL, "processor_revision": "g1-virtual",
-                "quality": 1.0, "corner_marker_ids": list(CAMERA_CORNERS)})
-            seq += 1
-        except (OSError, ValueError, KeyError):
-            continue  # a missed frame is a missed frame; Fleet's map pose ages it out
+ARM_JOBS = "/api/fleet/arm-transfers/jobs"
+ARM_BUDGET_S = 120.0
 
 
-def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
+def _arm_job(run: Run, ctx: dict, job: dict | None, get, generation: int, t: float) -> dict | None:
+    """S5: find Fleet's intake proposal for the trip, admit it as the second person, wait for GOAL_CONFIRMED."""
+    if ctx["arm"] is None:
+        run.record("S5", "FAIL" if ctx["arm_failed"] else "GAP", ctx["arm_why"], t)
+        return None
+    if job is None:
+        run.record("S5", "GAP", "no admitted trip job, so no intake proposal to admit", t)
+        return None
+    key, intake = "intake:" + job["mission_id"], ctx["intake"]
+    found = _poll(lambda: (lambda r: r.status_code == 200 and r.json()["job"])(
+        intake.get(ARM_JOBS, params={"request_key": key})), 30.0, 0.5)
+    if not found:
+        run.record("S5", "FAIL", f"no arm job {key} within 30 s: " + _code(intake.get(ARM_JOBS, params={"request_key": key})), t)
+        return None
+    admit = ctx["approver"].call("POST", f"{ARM_JOBS}/{found['mission_id']}/admit", {
+        "expected_proposal_digest": found["proposal_digest"], "expected_generation": generation})
+    if admit.status_code != 200:
+        run.record("S5", "FAIL", "arm admit " + _code(admit), t)
+        return None
+    path = f"{ARM_JOBS}/{found['mission_id']}"
+    row = _poll(lambda: (lambda r: r.status_code == 200 and r.json()["job"]["status"] in ("GOAL_CONFIRMED", "HOLD")
+                         and r.json()["job"])(intake.get(path)), ARM_BUDGET_S, 1.0) or intake.get(path).json().get("job")
+    receipt = intake.get(path + "/physical-receipt")
+    if row and row["status"] == "GOAL_CONFIRMED" and receipt.status_code == 200:
+        run.record("S5", "PASS", "arm job GOAL_CONFIRMED with physical receipt", t, arm_job=row)
+        return row
+    run.record("S5", "FAIL", f"arm job {row and row['status']} ({row and row.get('reason')}); receipt " + _code(receipt), t,
+               arm_job=row, observation=_code(intake.get(path + "/physical-evidence")))
+    return None
+
+
+def _chain_problem(ctx: dict, job: dict, arm_job: dict, get) -> str:
+    """S6: the arm job answers the trip, has evidence, and Fleet released the same Pinky; "" when all hold."""
+    if arm_job["request_key"] != "intake:" + job["mission_id"]:
+        return f"arm job request_key {arm_job['request_key']!r} does not name the trip"
+    evidence = ctx["intake"].get(f"{ARM_JOBS}/{arm_job['mission_id']}/physical-evidence")
+    if evidence.status_code != 200:
+        return "physical-evidence " + _code(evidence)
+    want = "s-done:" + arm_job["mission_id"]
+
+    def released():
+        page = ctx["intake"].get("/api/fleet/port-events", params={"limit": 200})
+        return page.status_code == 200 and any(
+            e["kind"] == "vehicle.release_permitted" and e["observation_ref"] == want and e["vehicle_id"] == PINKY
+            for e in page.json()["events"])
+    return "" if _poll(released, 15.0, 0.5) else f"no vehicle.release_permitted {want} for {PINKY} in port-events"
+
+
+def _walk(run: Run, http: Http, t: float, budget_s: float, ctx: dict) -> None:
     get = http.get
 
     def post(path, body=None, headers=None):
@@ -277,9 +195,10 @@ def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
         if rearm.status_code != 200 or rearm.json().get("dispatch_enabled") is not True:
             run.record("S2", "FAIL", "rearm " + _code(rearm), t)
             return
+    generation = get("/api/fleet/dispatch-control").json()["generation"]  # the fence both admissions state
     run.record("S2", "PASS", "dispatch enabled", t)
 
-    # S3 carry job: POST /api/fleet/trip-jobs to the cell stop, else the robots/{id}/goal fallback.
+    # S3 carry job: a trip proposal (g1-operator) admitted by a second person (g1-approver), else the goal fallback.
     t = time.monotonic()
     job, goal, why = None, None, []
     draft = http.put("/api/fleet/site-map/draft", json={"map": _site_map(start)})
@@ -293,12 +212,17 @@ def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
     pose_ok = _poll(lambda: get(f"/api/fleet/robots/{PINKY}/map-pose").json().get("state") == "LOCALIZED", 10.0, 0.3)
     if not pose_ok:
         why.append("map pose not LOCALIZED: " + json.dumps(get(f"/api/fleet/robots/{PINKY}/map-pose").json())[:200])
-    trip = post("/api/fleet/trip-jobs", {"robot_id": PINKY, "steps": [{"to": "S3"}]})
+    trip = post("/api/fleet/trip-proposals", {"request_key": "g1-carry-1", "candidate_robot_ids": [PINKY],
+                                              "steps": [{"to": "S3"}], "object_ref": CARGO})
     if trip.status_code == 200:
-        job = trip.json()["job"]
-        run.record("S3", "PASS", "trip-job " + job["mission_id"], t, trip_job=job)
+        proposal = trip.json()["proposal"]
+        trip = ctx["approver"].call("POST", f"/api/fleet/trip-proposals/{proposal['proposal_id']}/admit", {
+            "expected_proposal_digest": proposal["proposal_digest"], "expected_generation": generation})
+    if trip.status_code == 200:
+        job = {"mission_id": trip.json()["proposal"]["mission_id"]}
+        run.record("S3", "PASS", "trip proposal admitted by a second person: " + job["mission_id"], t, trip_job=job)
     else:
-        why.append("trip-jobs " + _code(trip))
+        why.append("trip-proposals " + _code(trip))
         target = CELL_STOP
         goal = post(f"/api/fleet/robots/{PINKY}/goal", target, {"Idempotency-Key": "g1-goal-cell"})
         if goal.status_code != 200:
@@ -337,18 +261,11 @@ def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
     else:
         run.record("S4", "GAP", "arrived at the south lane, not the cell stop", t, pose=pose)
 
-    # S5 arm pick and place through Fleet (ARM transfer jobs); never the CORE arm endpoint directly.
+    # S5 the arm job Fleet's intake proposed for the arrived trip: admitted by a second person, then the arm runs.
     t = time.monotonic()
     profile = get("/api/fleet/execution-profile")
     run.facts["execution_profile"] = profile.json() if profile.status_code == 200 else _code(profile)
-    probe = get("/api/fleet/arm-transfers/jobs", params={"request_key": "g1-probe"})
-    if probe.status_code == 503 or probe.status_code == 404 and "NOT_FOUND" == probe.json().get("detail"):
-        run.record("S5", "GAP", "arm-transfers " + _code(probe)
-                   + ": no ARM transfer installation for the virtual arms (Fleet needs arm_transfer_installation"
-                   + " and a capability reader; VirtualCoreFleet has no OMX local action socket)", t)
-    else:
-        run.record("S5", "GAP", "arm-transfers answered " + _code(probe)
-                   + " but G1 has no transfer request for the virtual cell yet", t)
+    arm_job = _arm_job(run, ctx, job, get, generation, t)
 
     # S6 completion and evidence read back from Fleet.
     t = time.monotonic()
@@ -361,7 +278,9 @@ def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
         elif arm != "PASS":  # G1 completes only when the carry and the arm work end in one job
             run.record("S6", "GAP", "carry trip-job GOAL_CONFIRMED; no arm step in the same job (S5 " + arm + ")", t)
         else:
-            run.record("S6", "PASS", "trip-job " + status, t)
+            problem = _chain_problem(ctx, job, arm_job, get)
+            run.record("S6", "FAIL" if problem else "PASS", problem or "Fleet-linked carry->arm chain: trip " + status
+                       + ", arm job " + arm_job["mission_id"] + " (receipt, evidence, vehicle release)", t)
     else:
         task_id = ((goal.json() or {}).get("task") or {}).get("task_id") if goal is not None else None
         if task_id:
@@ -383,8 +302,12 @@ def _walk(run: Run, http: Http, t: float, budget_s: float) -> None:
         return
     all_stopped = _poll(lambda: all(r["state"]["safety"]["estop"] is True
                                     for r in get("/api/fleet/state").json()["robots"]), 5.0, 0.25)
-    run.record("S7", "PASS" if all_stopped else "FAIL",
-               "estop on 6/6" if all_stopped else "estop not seen on every robot within 5 s", t)
+    local = (stop.json().get("omx_local_stop") or {}).get("state")
+    if ctx["arm"] and local != "LOCAL_LATCHED":
+        run.record("S7", "FAIL", f"omx_local_stop {local!r}, not LOCAL_LATCHED", t)
+        return
+    run.record("S7", "PASS" if all_stopped else "FAIL", ("estop on 6/6" if all_stopped else
+               "estop not seen on every robot within 5 s") + (", arm LOCAL_LATCHED" if ctx["arm"] else ""), t)
 
 
 def main(argv: list[str] | None = None) -> int:

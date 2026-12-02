@@ -10,6 +10,7 @@ if str(ROOT / "tools" / "sim") not in sys.path:
     sys.path.insert(0, str(ROOT / "tools" / "sim"))
 
 import golden_g1  # noqa: E402
+import golden_g1_site  # noqa: E402
 
 
 def test_golden_g1_virtual_run_passes_fleet_start_and_writes_its_result(tmp_path: Path, capsys) -> None:
@@ -22,6 +23,10 @@ def test_golden_g1_virtual_run_passes_fleet_start_and_writes_its_result(tmp_path
     assert steps["S1"]["status"] == "PASS", steps["S1"]
     assert steps["S2"]["status"] == "PASS", steps["S2"]
     assert steps["S3"]["status"] == "PASS", steps["S3"]  # #27: a real trip job, not the goal fallback
+    # The cell owner needs AF_UNIX + SO_PEERCRED: Linux (CI) walks the arm chain, elsewhere S5 and S6 are honest GAPs.
+    arm = golden_g1_site.arm_supported() == ""
+    for name in ("S5", "S6"):
+        assert steps[name]["status"] == ("PASS" if arm else "GAP"), steps[name]
     for step in result["steps"]:
         assert step["step"] in golden_g1.STEPS
         assert step["status"] in ("PASS", "FAIL", "GAP")

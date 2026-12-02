@@ -212,6 +212,8 @@ def create_app(console: FleetConsole, *, console_token: Optional[str] = None,
             notification_config=notification_config, identity=identity, log=_LOG,
             auto_locate=getattr(tracking, "auto_locate", None),
             lane_compliance_period_s=LANE_COMPLIANCE_PERIOD_S)
+        if (intake_task := getattr(app.state, "intake_start", lambda: None)()) is not None:
+            background_tasks.append(intake_task)  # D-996 intake: on_event never runs under a lifespan app
         auto_rearm = getattr(app.state, "auto_rearm_after_restart", None)
         if auto_rearm is not None:
             async def _auto_rearm_once():
