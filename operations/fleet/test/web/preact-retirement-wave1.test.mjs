@@ -6,6 +6,11 @@ register("./resolve-console-assets.mjs", import.meta.url);
 if (typeof globalThis.navigator === "undefined") {
   Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node" }, configurable: true });
 }
+if (typeof globalThis.CustomEvent === "undefined") {
+  globalThis.CustomEvent = class CustomEvent extends (globalThis.Event || Object) {
+    constructor(type, init = {}) { super(type, init); this.detail = init?.detail ?? null; }
+  };
+}
 
 const { batteryMeterState, createBatteryMeter, patchBatteryMeter, createCockpitHud } =
   await import("/console/assets/cockpit-telemetry.js");
