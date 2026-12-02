@@ -14,8 +14,8 @@ resolution_type: code_fix
 severity: high
 related_components:
   - testing_framework
-tags: [fakes, test-doubles, surface-parity, event-bus, fleet-agent, d-382, powershell, parameter-sets, sd-writer]
-last_updated: 2026-10-29
+tags: [fakes, test-doubles, surface-parity, event-bus, fleet-agent, d-382, powershell, parameter-sets, sd-writer, fastapi-lifespan, on-event, d-996-intake]
+last_updated: 2026-12-02
 ---
 
 # 가짜 협력 객체가 진짜에 없는 메서드를 가지면, 시험은 가짜를 증명할 뿐이다
@@ -133,3 +133,13 @@ Pinky SD의 full readback 뒤 bundle mount 단계에서 `Add-PartitionAccessPath
 다음 적용 조건: Storage 등 overload/parameter-set API를 fake로 바꿀 때는 native metadata와 허용 조합을 묶고, 실제 parameter binder가 잘못된 조합을 거부하는 RED를 남긴다. 장치가 없어도 같은 함수와 binding을 안전하게 실행할 수 있다. 단순 `param(...)`에 원하는 인자를 모두 나열하는 fake로 되돌리지 않는다.
 
 후속 실물 검증: 2026-10-29에는 수정된 기록 도구 commit `0ab037ed49`로 다른 카드의 신규 자동 배정·전체 기록을 실행했다. robot43의 새 이름·UID를 배정하고 이전 robot40 provision 교체를 명시했으며, 별도 사전 mount나 Resume 없이 종료 코드0과 31,138,512,896 bytes의 GPT/FAT-aware image-prefix 검증을 확인했다. 이미지 자체는 원래 source commit `a6132535`의 서명된 release001이다. 이 결과는 두 AccessPath 수정의 실제 Windows 카드 경로 수용이며, 새 네트워크 기능이나 로봇 부팅·실물 OTA 수용을 뜻하지 않는다. 정본은 Git 밖 `Rosy/artifacts/receipts/2026-10-29-next-pinky-auto/`의 plan·receipt·write-auto-43 progress/exit 기록이며 이름·UID·SSID·factory 서명 결속도 독립 확인했다.
+
+## 같은 꼴: 시험은 일을 직접 불렀고, 그 일을 시작하는 연결은 죽어 있었다 (2026-12-02)
+
+**증상:** D-996 intake 루프(`operations/fleet/fleet/server/work/arm_transfer_job_routes.py`)는 `@app.on_event("startup")`로 시작하게 되어 있었다. Fleet 앱은 `FastAPI(lifespan=lifespan)`(`app.py`)로 만들어진다. FastAPI 0.162·Starlette 1.10은 lifespan이 있으면 on_event 핸들러를 실행하지 않는다. 그래서 운반이 공급 장소에 도착해도 팔 작업 제안이 생기지 않았다. 운영에서도 이 루프는 한 번도 돌지 않았다.
+
+**놓친 이유:** intake 시험(`test_intake_transfer.py`)은 `propose_arrived`·`release_vehicles`를 직접 불러 녹색이었다. 그 함수를 주기적으로 부르는 연결은 어느 시험도 실제 앱 수명주기로 띄우지 않았다. G1 골든 점검(`tools/sim/golden_g1.py`)이 운반에서 팔 작업까지 공개 HTTP로 끝까지 돌리자 처음 드러났다(CI run 46568304286: `no arm job intake:<trip> within 30 s: 404`).
+
+**해결(PR #43):** intake 시작을 `app.state.intake_start`로 내보내고, lifespan이 반환된 task를 background task로 관리한다(종료 때 취소). 회귀 시험은 두 개다. 하나는 `TestClient` 컨텍스트에서 `intake_task`가 살아 있다가 종료 때 취소되는지 본다. 다른 하나는 `fleet/server` 아래에 새 `.on_event(`나 `add_event_handler(`가 생기지 않는지 본다. 같은 이유로 꺼져 있는 정책 승인 루프 두 곳은 켜는 것이 운영 결정이라 허용 목록에 두고 이슈 #50으로 분리했다. 수정 뒤 G1 CI는 S1~S7 모두 PASS다(run 46901582645). 이것은 가상 장치 기준이며 실물 셀 수용이 아니다.
+
+**다음 적용 조건:** 백그라운드 루프를 추가할 때는 함수 단위 시험 말고도, 실제 앱을 수명주기째 띄워 그 루프가 시작·취소되는지 보는 시험을 하나 남긴다. lifespan 앱에서는 `on_event`를 쓰지 않는다. 장식자를 `add_event_handler`로 바꾸는 것도 같은 결함이다.
