@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { register } from "node:module";
 
 register("./resolve-console-assets.mjs", import.meta.url);
+if (typeof globalThis.navigator === "undefined") {
+  Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node" }, configurable: true });
+}
 
 const { batteryMeterState, createBatteryMeter, patchBatteryMeter, createCockpitHud } =
   await import("/console/assets/cockpit-telemetry.js");
