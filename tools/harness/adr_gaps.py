@@ -8,12 +8,17 @@ from __future__ import annotations
 
 import re
 import subprocess
+from datetime import date
 from pathlib import Path
 
 ADR_GAPS = Path("tools") / "harness" / "adr_gaps.txt"  # D-510, merge=union
 ADR_ID = re.compile(r"^D-(\d+)$")
 # Historical gap tracking stops at D-1043 (D-1052): D-1044+ checks uniqueness only so multi-clone work never collides.
 LEGACY_CONTIGUOUS_MAX = 1043
+#: D-1093: a Proposed ADR older than this has lapsed and is not cited as authority.
+PROPOSED_LAPSE_DAYS = 30
+_PROPOSED = re.compile(r"^\*\*Status:\*\*\s*Proposed\b", re.I | re.M)
+_ISO_DATE = re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)\b")
 
 
 def _number(adr_id: str) -> int:
@@ -71,6 +76,28 @@ def reservation_warnings(adr, gaps: dict[str, str], reserved: set[str]) -> list[
             " — land its ADR or add a gap line to tools/harness/adr_gaps.txt before push"
             for adr_id in sorted(reserved - present - set(gaps), key=_number)
             if _number(adr_id) < highest]
+
+
+def lapsed_proposed(adr_dir: Path, today: date) -> list[str]:
+    """IDs of Proposed ADRs whose first date is over PROPOSED_LAPSE_DAYS old, oldest first (D-1093).
+
+    shortcut: the first ISO date in the head stands in for the proposal date; an ADR with no date never lapses.
+    """
+    found = []
+    for path in adr_dir.glob("D-*.md"):
+        head = path.read_text(encoding="utf-8", errors="replace")[:3000]
+        m = _ISO_DATE.search(head) if _PROPOSED.search(head) else None
+        if m and (today - date(*map(int, m.groups()))).days > PROPOSED_LAPSE_DAYS:
+            found.append((m.group(0), "-".join(path.name.split("-")[:2])))
+    return [adr_id for _, adr_id in sorted(found)]
+
+
+def lapse_warning(lapsed: list[str]) -> list[str]:
+    """One summary line, not one per ADR: the list is a backlog to sweep, not a per-push error."""
+    if not lapsed:
+        return []
+    return [f"{len(lapsed)} Proposed ADR(s) over {PROPOSED_LAPSE_DAYS} days have lapsed (D-1093): accept or reject"
+            f" them in a new change, never cite them as authority. Oldest: {', '.join(lapsed[:5])}"]
 
 
 def validate_adr_log(adr, gaps: dict[str, str]) -> list[str]:

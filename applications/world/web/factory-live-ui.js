@@ -43,6 +43,7 @@ export function factoryMetaText(frame, stageName, simName) {
     ? frame.cell_ab.total_slots
     : (stacked > 18 ? 27 : stacked > 9 ? 18 : 9);
   const fields = [frame.world_id, stageName, simName];
+  if (frame.claim_scope === "contract_only") fields.push("계약 전용");
   if (Number.isFinite(frame.sim_time_s)) {
     const duration = Number.isFinite(frame.duration_s) ? ` / ${frame.duration_s.toFixed(1)}` : "";
     fields.push(`${frame.sim_time_s.toFixed(1)}${duration}초`);
@@ -59,6 +60,31 @@ export function factoryMetaText(frame, stageName, simName) {
   fields.push(`ROSY Fleet ${online}대 (rosy_42/45/46 · arm_s/a/b)`, frame.run_id);
   if (frame.safety?.estop === true) fields.push("비상정지(E-STOP)");
   return fields.filter(Boolean).join(" · ");
+}
+
+export function formatRoundtripSummary(verification, report) {
+  if (!verification && !report) return { visible: false, state: "", badge: "", note: "" };
+  const verdict = verification?.verdict;
+  const ov = report?.overall_verdict;
+  let state = verdict === "refused" ? "error" : verdict === "verified" ? "ready" : "warning";
+  let badge = state === "error" ? "검증 거부" : state === "ready" ? "검증 완료" : "검증 미확정";
+  if (ov === "rejected") {
+    state = "error";
+    badge = "왕복 거절";
+  } else if (!verification && report) {
+    state = ov === "simulation_passed" && !report.inconclusive ? "ready" : "warning";
+    badge = report.inconclusive ? "판정 보류" : ov === "simulation_passed" ? "시뮬 통과" : "검증 대기";
+  } else if (report?.inconclusive === true && state === "ready") {
+    state = "warning";
+    badge = "판정 보류";
+  }
+  const hash = (verification?.world_spec_sha256 ?? report?.world_spec_sha256)?.slice(0, 8);
+  const fields = [hash, ov, report?.contact_claim];
+  if (report?.inconclusive === true) fields.push("판정 보류");
+  if (typeof report?.real_accepted === "boolean") {
+    fields.push(report.real_accepted ? "실물 수용" : "실물 미수용");
+  }
+  return { visible: true, state, badge, note: fields.filter(Boolean).join(" · ") };
 }
 
 export function realMapMismatch(world) {

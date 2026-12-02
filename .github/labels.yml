@@ -1,0 +1,18 @@
+# Issue labels beyond GitHub's defaults (bug, enhancement, documentation, ...).
+# GitHub keeps labels outside git; this file is the record, so the set can be rebuilt on any host:
+#   gh label create <name> --color <color> --description <description> --force
+- name: safety
+  color: B60205
+  description: Touches a concern-safety path (D-430); needs Safety-Review and an independent review agent
+- name: blocked
+  color: FBCA04
+  description: Waiting on a user decision, hardware, or another PR
+- name: "area:fleet"
+  color: 1D76DB
+  description: Fleet, site control, console
+- name: "area:pinky"
+  color: 0E8A16
+  description: Pinky Pro robot, driving, perception
+- name: "area:omx"
+  color: 5319E7
+  description: OMX arm cells, imitation learning

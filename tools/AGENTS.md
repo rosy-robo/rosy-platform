@@ -30,7 +30,7 @@ Commands a developer runs from the workspace; not installed on the robot, not a 
 - `land_logs.py`: a `logs.md` conflict where a side edited, dropped or reordered a base entry needs a human.
 - `publish_main.py` (D-868): dry run unless `--apply`. It never syncs, forces, closes or reopens. A secret-scan hit exits 9 (commit, path, rule, never the value). Needs a green FULL land record for the SHA and a Safety-Review check of its range.
 - `publish_main.py --merge-when-green` merges only when mergeable and `ci-result` is green.
-- `worktrees.py` (D-761/D-1070): cap 14 + main (D-886); `prune --apply` archives unlanded idle branches to `refs/archive/`, never deletes teammate branches.
+- `worktrees.py` (D-761/D-1070): cap 14 + main (D-886); `prune --apply` archives unlanded idle branches to `refs/archive/`, never deletes other authors' branches.
 - `release/publish_payload_release.py` (D-412): a canary timeout before start exits 4 and changes nothing (D-985); `--withdraw --reason` retracts.
 - `ssh/rosy_ssh_*.py` (D-418): tokens and login codes are never printed; the share zip never holds the passphrase.
 - Shell scripts compute the repo root from their own path; no machine-specific absolute paths. `graphify_pipeline.py`: [analysis artifact locations](../docs/reference/analysis-artifact-locations.md); never recreate `graphify-out` beside source.

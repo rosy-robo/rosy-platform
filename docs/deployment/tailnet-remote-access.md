@@ -1,23 +1,23 @@
 # 테일넷 원격 접속 안내 (D-477)
 
-팀원 4명이 현장 LAN 밖에서 로봇 SSH와 관제 콘솔을 함께 쓰기 위한 망 구성 안내다.
+운영자가 현장 LAN 밖의 기기에서 로봇 SSH와 관제 콘솔을 쓰기 위한 망 구성 안내다.
 결정과 이유는 [D-477](../adr/D-477-tailscale-tailnet-team-remote-access.md),
 SSH 세 갈은 [로봇 SSH 접속 안내](robot-ssh-access.md)가 정본이다.
 
-- **tailnet은 전송 계층이다.** 도달성만 준다. SSH는 여전히 D-418의 키(화면 코드 등록·팀 키)가,
+- **tailnet은 전송 계층이다.** 도달성만 준다. SSH는 여전히 D-418의 키(화면 코드 등록·공유 키 묶음)가,
   콘솔은 D-276의 site 계정이 각각 필요한 2단계 구조 그대로다. Tailscale SSH(대리 로그인)는 쓰지 않는다.
 - 로봇 임시 비밀번호는 현장 LAN(RFC1918) 전용이다. tailnet 대역(100.64.0.0/10)에서는 켜지 않는다.
 - 이 저장소는 공개다. 실제 tailnet 이름·주소·키는 문서에 적지 않고 `private/`(D-226)에 둔다.
-- 로봇은 `tag:rosy-robot` 태그의 tagged resource로 등록한다(개인 계정 소유가 아니므로 담당자 변동과 무관).
+- 로봇은 `tag:rosy-robot` 태그의 tagged resource로 등록한다(개인 계정 소유가 아니므로 계정이 바뀌어도 유지된다).
 
 ## 1. tailnet 준비 (Tailscale 관리 콘솔, 한 번)
 
-1. 소유자가 기존 tailnet(model·site PC가 이미 붙어 있는 것)을 팀 망으로 쓴다.
+1. 소유자가 기존 tailnet(model·site PC가 이미 붙어 있는 것)을 그대로 쓴다.
    플랜은 Personal(무료, 사용 6명 한계, 비상업 한정)이다. Rosy가 상업으로 전환되면
    Standard로 승격한다 — tailnet은 그대로 유지된다(D-477 R2가 이 전환 트리거다).
-2. 팀원 3명을 각자 계정으로 초대한다. 개인 노트북은 사용자 기기라 인원만 센다.
+2. 다른 사람을 들일 때만 각자 계정으로 초대한다. 운영자 본인의 노트북·폰은 사용자 기기로 붙인다.
 3. 태그를 정의하고 ACL을 최소화한다: `tag:rosy-robot`, `tag:rosy-site-pc`.
-   기본 전체 허용을 그대로 두지 않고, 팀원 → 로봇·site 방향만 열고 기기 → 팀원 기기 방향은 막는다.
+   기본 전체 허용을 그대로 두지 않고, 사용자 기기 → 로봇·site 방향만 열고 로봇·site → 사용자 기기 방향은 막는다.
 4. **auth key**를 발급한다: 태그 `tag:rosy-robot` 사전 승인(auth key)으로. 만료는 짧게(1일 권장).
    키는 아래 2의 경로에만 둔다.
 
@@ -70,23 +70,23 @@ ROSY_SITE_LAN_IFACE=wlan0,tailscale0
 ```
 
 변경 뒤 `sudo systemctl restart rosy-site-firewall.service`(또는 site 스택 재시작)로 적용한다.
-포트 포워딩·공인 노출은 하지 않는다. 팀원은 브라우저로 `https://<site-pc>.<tailnet>.ts.net:8443/console`을
+포트 포워딩·공인 노출은 하지 않는다. 운영자는 브라우저로 `https://<site-pc>.<tailnet>.ts.net:8443/console`을
 열고 자기 site 계정으로 로그인한다(D-276 역할 그대로).
 
-## 5. 팀원 접속 요약
+## 5. 접속 요약
 
 | 하려는 일 | 경로 | 필요한 것 |
 |---|---|---|
 | 관제 콘솔 | 브라우저 → tailnet의 site 주소 | tailnet 계정 + site 계정 |
 | 로봇 SSH (오래 쓸 사람) | `rosy_ssh_enroll.py <로봇의 tailnet 이름>` | tailnet 계정 + LCD administrator 코드 |
-| 로봇 SSH (짧은 기간) | 팀 키 묶음 | tailnet 계정 + 팀 키 passphrase |
+| 로봇 SSH (짧은 기간) | 공유 키 묶음(D-418) | tailnet 계정 + 키 묶음 passphrase |
 
 등록·회수 절차는 [로봇 SSH 접속 안내](robot-ssh-access.md) 그대로다. `<robot-ip>` 자리에
 로봇의 MagicDNS 이름이나 tailnet 주소를 넣으면 된다.
 
 ## 6. 회수
 
-- 팀원 퇴장: tailnet 콘솔에서 사용자 제거 **그리고** 그 사람의 SSH 라벨 회수(D-418 `revoke`)를 함께 한다.
+- 사용자 제거: tailnet 콘솔에서 사용자 제거 **그리고** 그 사람의 SSH 라벨 회수(D-418 `revoke`)를 함께 한다.
 - 로봇 빼기: tailnet 콘솔에서 기기 제거. 로봇 쪽 `sudo tailscale logout`으로 상태를 지운다.
 - 남은 auth key는 발급 화면에서 폐기한다.
 

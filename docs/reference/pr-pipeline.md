@@ -1,32 +1,33 @@
 # PR 게시·검토 파이프라인
 
-에이전트 작업은 작성자와 독립 검토자가 최종 커밋을 확인한다. 게시 담당 한 명이 PR을 올려 CI 확인 후 병합하며, 게시·병합은 사용자가 허용한 범위에서 수행한다. 실험실 세션의 제출(`tools/pr_land.py`)과 Merge Queue 절차는 [공유 체크아웃](shared-checkout.md) 「같이 하는 깃」 6번을 따른다(D-1055).
+작성 에이전트가 커밋을 만들고 스스로 검토한 뒤 `tools/pr_land.py`로 PR을 올린다. 필수 검사 `ci-result`가 녹색이면 Merge Queue가 병합한다(D-1055·D-1092). 제출과 병합은 사용자가 맡긴 범위 안에서 한다. 큐·`DIRTY` 처리는 [같이 하는 깃](shared-checkout.md) 「같이 하는 깃」 6번을 따른다.
 
 ```mermaid
 flowchart TD
-    author["작성 에이전트: 생성 기록 갱신·커밋·시험"] --> review["독립 에이전트: 고정 base/head 읽기 전용 검토"]
+    author["작성 에이전트: 커밋·시험·자기 검토"] --> safety{"안전 경로?"}
+    safety -->|예| review["다른 에이전트: 고정 base/head 읽기 전용 검토"]
     review -->|수정 필요| author
-    review -->|수정 필요 사항 없음| post["게시 담당: pre-push·PR"]
-    post --> ci{"최신 SHA의 CI·개별 잡 확인"}
-    ci -->|새 실패·미확인| author
-    ci -->|병합 조건 충족| merge["같은 SHA로 merge commit 병합"]
-    merge --> check["병합 SHA·반영 내용·후속 상태 확인"]
+    safety -->|아니오| post["pr_land.py: PR 제출"]
+    review -->|수정 필요 사항 없음| post
+    post --> ci{"최신 SHA의 ci-result"}
+    ci -->|실패| author
+    ci -->|녹색| merge["Merge Queue 병합"]
+    merge --> check["병합 SHA·후속 CI 확인"]
 ```
 
 ## 역할과 완료 조건
 
-| 담당 | 행동 | 다음 단계로 가는 조건 |
+| 역할 | 행동 | 다음 단계로 가는 조건 |
 |---|---|---|
-| 작성자 | 이슈·담당 경로·계약 확인, 생성 기록 갱신, 자기 파일 커밋, 해당 SHA 시험 | base/head SHA와 실행 위치·명령·결과·미실행 검사·기존 실패 비교가 준비됨 |
-| 독립 검토자 | 목적·변경 경로·계약·검증 근거를 받아 실제 변경과 실패 경로를 읽기 전용으로 확인 | 발견 사항에 위치·영향·근거를 적고, 수정 후 변경 범위를 재검토하여 `수정 필요 사항 없음` 기록 |
-| 게시 담당 | 검토한 head와 실제 head 비교, pre-push 통과 후 PR 게시 | 최신 SHA의 필수 `ci-result` 성공, 아래 CI·병합 조건 충족 |
-| 게시 담당 | `--match-head-commit`으로 병합하고 실제 병합 SHA·반영 내용을 확인 | 병합 후 CI 상태와 후속 작업 기록. CI 확인까지 요청받았으면 결과 확인 후 종료 |
+| 작성 에이전트 | 계약 확인, 생성 기록 갱신, 자기 파일 커밋, 자기 검토, 해당 SHA 시험 | base/head SHA, 시험 위치·결과, 건너뛴 검사가 PR 본문에 있음 |
+| 독립 검토 에이전트(안전 경로만 필수) | 변경과 실패 경로를 읽기 전용으로 확인 | 발견 사항을 처리하고 같은 head에 `수정 필요 사항 없음`, 커밋에 `Safety-Review:` trailer(D-430) |
+| 사용자 | 작업 범위 승인, 실물 로봇·비밀값·GitHub 설정 결정 | 맡긴 범위가 명확함 |
 
-작성자가 게시 담당을 겸할 수 있다. 독립 검토자는 파일을 수정하거나 GitHub에 별도 승인·댓글을 쓰지 않는다. 검토자를 확보하지 못하면 그 상태를 보고하고 게시 전에 독립 검토를 확보한다. 두 명이 확인했다고 기록하지 않는다. 안전 경로는 D-430의 독립 리뷰와 `Safety-Review:` trailer도 필요하다.
+검토자는 파일을 고치거나 GitHub에 승인·댓글을 쓰지 않는다. 검토하지 않은 것을 검토했다고 적지 않는다.
 
 ## 커밋이 바뀌면 다시 확인
 
-- 실험실은 [공유 체크아웃](shared-checkout.md)에서 시작한다. 실험실 pytest는 커밋한 SHA를 원격 시험 PC에서 검증한다.
+- 작업은 [같이 하는 깃](shared-checkout.md)의 워크트리에서 시작한다.
 - `git log --oneline origin/main..HEAD`와 `git diff --stat origin/main...HEAD`로 공개 범위를 확인한다. 로컬 `main`의 미게시 작업이 섞였으면 자신의 변경만 원격 기준으로 분리한다.
 - 미게시 브랜치는 최신 `origin/main` 위로 rebase할 수 있다. 이미 게시한 브랜치는 merge로 갱신하고 force-push하지 않는다.
 - 코드·문서·생성물·merge 해결로 head가 바뀌면 변경 범위를 독립 재검토하고 새 SHA를 검증한다. 게시 head는 검토 head와 같아야 한다.
@@ -34,7 +35,7 @@ flowchart TD
 PR에는 다음 근거를 남긴다. 입력란은 PR 템플릿을 사용한다.
 
 ```text
-작성자 / 게시 담당 / 독립 검토자:
+작성 에이전트 / 독립 검토(안전 경로):
 검토 base SHA / head SHA:
 발견 사항과 처리 결과:
 시험 SHA / 실행 위치 / 명령 / 결과:
@@ -89,7 +90,7 @@ Fleet와 명시된 계정 SSO 여정 외의 CORE 브라우저 시험은 기본 �
 
 ## GitHub 설정
 
-아래 표는 공개 `rosy-platform`의 설정이다. 2026-10-17 GitHub API로 확인했고 2026-11-02 다시 확인했다. 설정을 바꾸는 담당자는 이 표를 같은 PR에서 갱신한다. 운영 결정과 후속 전환 조건은 [D-762](../adr/D-762-main-gateway-pull-request-merge-queue.md)에 있다.
+아래 표는 공개 `rosy-platform`의 설정이다. 2026-10-17 GitHub API로 확인했고 2026-11-02 다시 확인했다. 설정을 바꾸면 이 표를 같은 PR에서 갱신한다. 운영 결정과 후속 전환 조건은 [D-762](../adr/D-762-main-gateway-pull-request-merge-queue.md)에 있다.
 
 | 항목 | 현재 설정 |
 |---|---|
@@ -108,4 +109,4 @@ gh api repos/rosy-robo/rosy-platform/rulesets/<ruleset-id>
 
 일반 branch protection 조회의 404만으로 보호 규칙이 없다고 판단하지 않는다. ruleset 상세 규칙도 확인한다. 관문 code owner·에이전트 신원 분리, 훅 분리·공유 Log 개선은 D-762의 선행 조건에 따라 별도 적용한다. merge queue·auto-merge와 PR 경로 전환은 D-1055로 적용했다.
 
-비공개 [`rosy-ops`](https://github.com/rosy-robo/rosy-ops)는 해당 저장소의 `AGENTS.md`를 따른다. 게시 담당은 독립 검토한 head와 `config` 잡의 성공을 확인해 같은 SHA를 squash 병합한다. 이 확인은 팀의 수동 절차이며 서버의 승인 강제와 구분한다. 설정 CI는 배포·호스트 격리·기능 수용을 증명하지 않는다.
+비공개 [`rosy-ops`](https://github.com/rosy-robo/rosy-ops)는 해당 저장소의 `AGENTS.md`를 따른다. `config` 잡의 성공을 확인해 같은 SHA를 squash 병합한다. 이 확인은 수동 절차이며 서버의 승인 강제와 구분한다. 설정 CI는 배포·호스트 격리·기능 수용을 증명하지 않는다.
