@@ -93,3 +93,28 @@ def test_load_audit_runtime_modes_and_cli_exit_codes(tmp_path: Path, monkeypatch
     assert full["static_verdict"] == "passed"
     assert full["runtime_verdict"] == "passed"
     assert full["claim_scope"] == "three_engine_load_audit_not_device"
+
+
+def test_run_m2_pipeline_end_to_end_stub_and_bundle(tmp_path: Path) -> None:
+    handoff = fixture._handoff(tmp_path / "handoff")
+    m2_out = tmp_path / "m2-out"
+    assert audit.main(["--handoff", str(handoff), "--out-dir", str(m2_out), "--mujoco-backend", "stub"]) == 0
+
+    summary = json.loads((m2_out / "m2-summary.json").read_text(encoding="utf-8"))
+    assert summary["schema"] == audit.M2_SUMMARY_SCHEMA
+    assert summary["static_audit_verdict"] == "passed"
+    assert summary["runtime_audit_verdict"] == "pending_lab_hosts"
+    assert summary["coupled_verdict"] == "contract_pass_physics_pending"
+    assert summary["roundtrip_verdict"] == "contract_pass_physics_pending"
+    assert summary["real_accepted"] is False
+
+    report = json.loads((m2_out / "r2s-s2r-report.json").read_text(encoding="utf-8"))
+    assert report["runs"][0]["s3_stop"]["in_bounds"] is True
+    assert report["stage_matrix"]["s3_stop"]["coupled"] == "pass"
+
+    bundle = m2_out / "bundle"
+    assert (bundle / "data" / "load-audit.json").is_file()
+    manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["r2s_s2r"]["load_audit"]["bundle_path"] == "data/load-audit.json"
+    sums = (bundle / "SHA256SUMS.txt").read_text(encoding="utf-8")
+    assert manifest["r2s_s2r"]["load_audit"]["sha256"] in sums

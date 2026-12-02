@@ -255,7 +255,8 @@ def build(
     inputs: Path, out: Path, recording: Path | None, site_map: Path | None = None,
     *, with_site_cad: bool = False, field_photo: Path | None = None, field_original: Path | None = None,
     birdview: Path | None = None, recording_map: Path | None = None, factory_timeline: Path | None = None,
-    world_spec: Path | None = None, world_verification: Path | None = None, roundtrip_report: Path | None = None,
+    world_spec: Path | None = None, world_verification: Path | None = None,
+    load_audit: Path | None = None, roundtrip_report: Path | None = None,
 ) -> Path:
     inputs = inputs.expanduser().resolve()
     out = out.expanduser()
@@ -341,6 +342,7 @@ def build(
     for key, path, name, schema in (
         ("world_spec", world_spec, "world-spec.json", "rosy.world.spec.v1"),
         ("world_verification", world_verification, "world-verification.json", "rosy.world.verification.v1"),
+        ("load_audit", load_audit, "load-audit.json", "rosy.world.load-audit.v1"),
         ("roundtrip_report", roundtrip_report, "r2s-s2r-report.json", "rosy.world.roundtrip-report.v1"),
     ):
         if path is None:
@@ -361,7 +363,7 @@ def build(
             "sha256": hashlib.sha256(content).hexdigest(),
         }
     if len(r2s_hashes) > 1:
-        raise ValueError("world_spec, world_verification, and roundtrip_report must share the same world_spec_sha256")
+        raise ValueError("world_spec, world_verification, load_audit, and roundtrip_report must share the same world_spec_sha256")
 
     files = {name: read_within(HERE / "web", name) for name in WEB_FILES}
     files.update({f"common/{name}": read_within(SHARED, name) for name in COMMON_FILES})
@@ -376,7 +378,7 @@ def build(
     for name in ("world_env_adapter.py", "world_swarm.py", "world_training_hooks.py", "world_train_parallel.py", "virtual_core_fleet.py", "virtual_core_contract.py",
                  "world_r2s_calibrate.py"):
         files[name] = (sim_dir / name).read_bytes()
-    for name in ("world_r2s_pipeline.py", "world_sim_roundtrip.py"):
+    for name in ("world_r2s_pipeline.py", "world_r2s_audit.py", "world_sim_roundtrip.py"):
         if (sim_dir / name).is_file():
             files[name] = (sim_dir / name).read_bytes()
     files["manifest.json"] = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
@@ -424,6 +426,7 @@ def main() -> None:
     parser.add_argument("--factory-timeline", type=Path, help="verified 7-stage factory replay timeline JSON")
     parser.add_argument("--world-spec", type=Path, help="Real2Sim world spec JSON")
     parser.add_argument("--world-verification", type=Path, help="world spec verification JSON")
+    parser.add_argument("--load-audit", type=Path, help="three-engine load audit JSON")
     parser.add_argument("--roundtrip-report", type=Path, help="Real2Sim and Sim2Real roundtrip report JSON")
     args = parser.parse_args()
     try:
@@ -431,7 +434,7 @@ def main() -> None:
                     field_photo=args.field_photo, field_original=args.field_original, birdview=args.birdview,
                     recording_map=args.recording_map, factory_timeline=args.factory_timeline,
                     world_spec=args.world_spec, world_verification=args.world_verification,
-                    roundtrip_report=args.roundtrip_report)
+                    load_audit=args.load_audit, roundtrip_report=args.roundtrip_report)
     except (OSError, ValueError, KeyError, TypeError) as error:
         parser.exit(1, f"error: {error}\n")
     print(f"bundle: {out}")

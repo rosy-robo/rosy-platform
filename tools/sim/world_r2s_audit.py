@@ -28,6 +28,7 @@ if str(HERE) not in sys.path:
 import omx_physics  # noqa: E402
 
 LOAD_AUDIT_SCHEMA = "rosy.world.load-audit.v1"
+M2_SUMMARY_SCHEMA = "rosy.world.m2-summary.v1"
 EXPORT_BUNDLE_SCHEMA = "rosy.world.export-bundle.v1"
 _PASS_STATUSES = frozenset({"pass", "passed", "ok"})
 
@@ -45,6 +46,12 @@ def _read_json(path: Path) -> dict[str, Any]:
     if not isinstance(doc, dict):
         raise ValueError(f"{path}: expected JSON object")
     return doc
+
+
+def _write_json(path: Path, payload: dict[str, Any]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+    return path
 
 
 def _audit_manifest(export_dir: Path, spec: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any] | None]:
@@ -286,17 +293,142 @@ def audit_export_bundle(
     }
 
 
+def run_m2_pipeline(
+    handoff_dir: Path,
+    out_dir: Path,
+    *,
+    world_id: str = "world_261026",
+    run_engines: bool = False,
+    mujoco_backend: str = "auto",
+    s3_physics_scene: bool = False,
+    mujoco_xml: Path | None = None,
+    isaac_receipt: Path | None = None,
+    factory_receipts: Path | None = None,
+    factory_rtf: float | None = None,
+    real_snapshot: Path | None = None,
+    require_verified: bool = False,
+) -> dict[str, Any]:
+    """Run spec -> verify -> export -> 3-engine audit -> live loop -> roundtrip -> bundle in one call."""
+    world_app = str((REPO_ROOT / "applications" / "world").resolve())
+    if world_app not in sys.path:
+        sys.path.insert(0, world_app)
+    import build_bundle  # noqa: PLC0415
+    import coupled_sim_live_loop as live_loop  # noqa: PLC0415
+    import world_r2s_pipeline as pipeline  # noqa: PLC0415
+    import world_sim_roundtrip as roundtrip  # noqa: PLC0415
+
+    handoff = handoff_dir.expanduser().resolve()
+    out = out_dir.expanduser().resolve()
+    out.mkdir(parents=True, exist_ok=True)
+
+    spec = pipeline.create_world_spec(world_id=world_id, handoff_dir=handoff)
+    spec_path = _write_json(out / "spec.json", spec)
+    verification = pipeline.verify_world_spec(spec)
+    verify_path = _write_json(out / "verify.json", verification)
+    if verification["verdict"] == "refused" or (require_verified and verification["verdict"] != "verified"):
+        raise ValueError(f"world spec verification rejected ({verification['verdict']}): {verification.get('reasons')}")
+
+    export_dir = out / "export"
+    export_manifest = pipeline.export_sim_bundle(
+        spec, verification, export_dir, handoff_dir=handoff, allow_unconfirmed=not require_verified,
+    )
+    audit_report = audit_export_bundle(
+        export_dir, spec=spec, run_engines=run_engines, mujoco_xml=mujoco_xml, isaac_receipt=isaac_receipt,
+    )
+    audit_path = _write_json(out / "load-audit.json", audit_report)
+
+    live_receipt = live_loop.run_live_loop_rehearsal(
+        work_dir=out / "live-loop",
+        site_map_sha256=spec["site_map"]["sha256"],
+        world_spec_sha256=spec["world_spec_sha256"],
+        physics_sha256=spec["physics"]["physics_sha256"],
+        s3_limits=spec["cell"]["s3_limits"],
+        mujoco_backend=mujoco_backend,
+        s3_physics_scene=s3_physics_scene,
+    )
+    live_path = _write_json(out / "live-loop-receipt.json", live_receipt)
+
+    evidences: list[dict[str, Any]] = [live_receipt]
+    if factory_receipts is not None:
+        evidences.append(roundtrip.evidence_from_factory_receipts(factory_receipts, spec, rtf=factory_rtf))
+    real_ev = roundtrip.evidence_from_real_site_snapshot(real_snapshot, spec) if real_snapshot is not None else None
+    report = roundtrip.compare_roundtrip(
+        spec, evidences, real_evidence=real_ev, verification=verification, export_manifest=export_manifest,
+    )
+    report_path = _write_json(out / "r2s-s2r-report.json", report)
+
+    bundle_dir = build_bundle.build(
+        handoff, out / "bundle", None,
+        world_spec=spec_path, world_verification=verify_path, load_audit=audit_path, roundtrip_report=report_path,
+    )
+    summary = {
+        "schema": M2_SUMMARY_SCHEMA,
+        "generated_utc": datetime.now(timezone.utc).isoformat(),
+        "world_spec_sha256": spec["world_spec_sha256"],
+        "physics_sha256": spec["physics"]["physics_sha256"],
+        "spec_verdict": verification["verdict"],
+        "static_audit_verdict": audit_report["static_verdict"],
+        "runtime_audit_verdict": audit_report["runtime_verdict"],
+        "coupled_verdict": live_receipt["overall_verdict"],
+        "roundtrip_verdict": report["overall_verdict"],
+        "contact_claim": report["contact_claim"],
+        "real_accepted": report["real_accepted"],
+        "claim_scope": report["claim_scope"],
+        "artifacts": {
+            "spec": spec_path.name,
+            "verify": verify_path.name,
+            "export": export_dir.name,
+            "load_audit": audit_path.name,
+            "live_loop_receipt": live_path.name,
+            "roundtrip_report": report_path.name,
+            "bundle": bundle_dir.name,
+        },
+    }
+    _write_json(out / "m2-summary.json", summary)
+    return summary
+
+
 def main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint for ROSY World three-engine load audit."""
+    """CLI entrypoint for ROSY World three-engine load audit and M2 orchestration."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--export-dir", type=Path, required=True)
+    parser.add_argument("--export-dir", type=Path, default=None)
+    parser.add_argument("--handoff", type=Path, default=None)
+    parser.add_argument("--out-dir", type=Path, default=None)
+    parser.add_argument("--world-id", default="world_261026")
     parser.add_argument("--spec", type=Path, default=None)
     parser.add_argument("--run-engines", action="store_true")
+    parser.add_argument("--mujoco-backend", default="auto", choices=("auto", "mujoco", "stub"))
+    parser.add_argument("--s3-physics-scene", action="store_true")
     parser.add_argument("--mujoco-xml", type=Path, default=None)
     parser.add_argument("--isaac-receipt", type=Path, default=None)
+    parser.add_argument("--factory-receipts", type=Path, default=None)
+    parser.add_argument("--factory-rtf", type=float, default=None)
+    parser.add_argument("--real-snapshot", type=Path, default=None)
+    parser.add_argument("--require-verified", action="store_true")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
     try:
+        if args.handoff is not None:
+            if args.out_dir is None:
+                raise ValueError("--handoff requires --out-dir")
+            summary = run_m2_pipeline(
+                args.handoff, args.out_dir, world_id=args.world_id, run_engines=args.run_engines,
+                mujoco_backend=args.mujoco_backend, s3_physics_scene=args.s3_physics_scene,
+                mujoco_xml=args.mujoco_xml, isaac_receipt=args.isaac_receipt,
+                factory_receipts=args.factory_receipts, factory_rtf=args.factory_rtf,
+                real_snapshot=args.real_snapshot, require_verified=args.require_verified,
+            )
+            print(json.dumps({k: summary[k] for k in (
+                "spec_verdict", "static_audit_verdict", "runtime_audit_verdict",
+                "coupled_verdict", "roundtrip_verdict", "real_accepted", "world_spec_sha256",
+            )}, ensure_ascii=False))
+            bad = (summary["static_audit_verdict"] == "failed"
+                   or summary["runtime_audit_verdict"] == "failed"
+                   or summary["roundtrip_verdict"] == "rejected")
+            return 1 if bad else 0
+
+        if args.export_dir is None:
+            raise ValueError("either --export-dir or --handoff is required")
         spec = _read_json(args.spec) if args.spec else None
         report = audit_export_bundle(
             args.export_dir.resolve(),
@@ -309,10 +441,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"schema": LOAD_AUDIT_SCHEMA, "static_verdict": "failed", "error": str(exc)}, ensure_ascii=False))
         return 1
 
-    rendered = json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     if args.out is not None:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(rendered, encoding="utf-8")
+        _write_json(args.out, report)
     print(json.dumps({
         "static_verdict": report["static_verdict"],
         "runtime_verdict": report["runtime_verdict"],
