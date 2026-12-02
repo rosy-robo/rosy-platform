@@ -27,6 +27,7 @@ Body sections are Status, Context, Decision, Consequences (some add Alternatives
 - Reserve the number right before writing with `python tools/harness/adr_reserve.py next "<topic>"` (D-510; it creates `refs/adr/D-nnn`, one winner per number). Intentional gaps are one `D-nnn reason` line each in `tools/harness/adr_gaps.txt`.
 - Every ADR needs a row in `docs/reference/ROSY ADR Log.md` with the same title and Status, and the log must be updated in the same change.
 - Accepted does not mean implemented or device-accepted; say so in the body when it matters.
+- D-1093: a `Proposed` ADR older than 30 days has lapsed; do not cite it as authority (lint prints the count). Revive it by accepting it in a new change. A new ADR names in its relation table the ADR it supersedes or amends, or says it opens a new area.
 - Internal or strategy material goes in the gitignored `private/`, not in an ADR (public repo).
 - After edits, follow the harness steps in `docs/AGENTS.md`.
 

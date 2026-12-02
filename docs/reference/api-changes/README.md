@@ -42,7 +42,7 @@ ADR: a PR adds `docs/adr/D-N-*.md` but no `ROSY ADR Log.md` row. `test_adr_index
 ## When the records bot cannot open PRs (no `RECORDS_BOT_TOKEN`)
 
 The workflow opens PRs only with the repository secret `RECORDS_BOT_TOKEN` (GitHub App installation token or
-fine-grained token). A PR opened with `GITHUB_TOKEN` would start no `ci-result`/`review-gate` runs. Without the
+fine-grained token). A PR opened with `GITHUB_TOKEN` would start no `ci-result` runs. Without the
 secret each run only consolidates in its runner and lists the pending changes in the job summary; it pushes nothing.
 Then any session folds the records by hand:
 

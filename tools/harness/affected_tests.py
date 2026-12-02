@@ -68,7 +68,7 @@ FULL_TRIGGERS = (
     # What land.py and remote_pytest import or read (2026-10-26: browser_scope, xdist_plan's serial_suites.txt);
     # a new gate import belongs here.
     *((gate, "harness configuration or the selector itself") for gate in (
-        "tools/land*.py", "tools/worktrees.py", "tools/worktree_rules.py", "tools/hooks/**",
+        "tools/land*.py", "tools/worktrees.py", "tools/worktree_rules.py", "tools/worktree_overlap.py", "tools/hooks/**",
         "test/known_failures.py", "test/browser_scope.py", "tools/remote/serial_suites.txt",
         *(f"tools/remote/{name}.py" for name in (
             "remote_pytest", "remote_job", "host_probe", "lab_hosts", "memory_history",

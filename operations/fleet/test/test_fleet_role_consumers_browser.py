@@ -152,10 +152,7 @@ def test_fleet_role_styles_reach_fields_disclosures_and_headings(tmp_path, theme
                         page.locator("#topbar-more").click()
                     clear_robot_selection(page)
                     page.locator("#context-evidence-tab").click()
-                    summary = page.locator("#log-panel > summary")
-                    for opened in [False, True]:
-                        page.locator("#log-panel").evaluate("(node, open) => node.open = open", opened)
-                        _assert_control(summary)
+                    _assert_control(page.locator("#log-panel > #log-panel-heading"))
                     page.locator("#context-status-tab").click()
                 elif path == "/console/install":
                     page.get_by_role("tab", name="로봇 등록", exact=True).click()
@@ -181,11 +178,12 @@ def test_fleet_role_styles_reach_fields_disclosures_and_headings(tmp_path, theme
                         "nodes => nodes.length > 0 && nodes.every(node => getComputedStyle(node).fontSize === '16px')")
                     if path == "/console/cell":
                         page.evaluate("location.hash = '#recipe-heading'")  # D-926 3: one Cell step at a time
-                    if path == "/console/site-map":
+                        summary = page.locator("ui-section:has(#recipe-heading) summary.ui-disclosure-row").first
+                    else:
                         page.evaluate("location.hash = '#profile-heading'")  # D-926 3: one sub-nav screen at a time
                         expect(page.get_by_role("heading", name="지도 설정", exact=True)).to_have_count(1)
-                        _assert_control(page.locator("#profile-file").locator("xpath=ancestor::details/summary"))
-                    summary = page.locator("main summary.ui-disclosure-row").first
+                        summary = page.locator("#profile-file").locator("xpath=ancestor::details/summary")
+                    expect(summary).to_be_visible()
                     for opened in [False, True]:
                         summary.evaluate("(node, open) => node.parentElement.open = open", opened)
                         _assert_control(summary)

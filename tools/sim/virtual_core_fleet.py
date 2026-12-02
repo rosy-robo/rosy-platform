@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import hmac
 import json
 import math
@@ -16,6 +17,8 @@ import time
 from typing import Any
 from urllib.parse import urlsplit
 import uuid
+
+from virtual_core_contract import BASE_CONTROLS, CoreContractMixin
 
 SIM_DIR = Path(__file__).resolve().parent
 REPO = SIM_DIR.parents[1] if len(SIM_DIR.parents) > 1 and (SIM_DIR.parents[1] / "middleware").is_dir() else SIM_DIR
@@ -55,7 +58,7 @@ def _wrap_angle(angle: float) -> float:
     return math.remainder(angle, math.tau)
 
 
-class VirtualRobotState:
+class VirtualRobotState(CoreContractMixin):
     """Thread-safe CORE runtime state + kinematic stepper for one Pinky or OMX arm."""
 
     def __init__(self, robot_id: str) -> None:
@@ -80,9 +83,13 @@ class VirtualRobotState:
         self.estop = False
         self.mode = "IDLE"
         self.nav_state = "IDLE"
+        # D-541 trip lease and D-550 10 goal lease: {..., "expires_at": monotonic}; CORE halts when one lapses.
+        self.trip_lease: dict[str, Any] | None = None
+        self.goal_lease: dict[str, Any] | None = None
 
     def step(self, dt: float) -> None:
         with self.lock:
+            self._lapse_leases()
             if self.estop:
                 self.velocity = {"linear": 0.0, "angular": 0.0}
                 self.waypoints.clear()
@@ -162,7 +169,7 @@ class VirtualRobotState:
                 "map_id": "site_map_v2",
                 "localization": {"state": "LOCALIZED", "pose_frame": "map", "confidence": 0.99},
                 "pose": {"x": self.pose[0], "y": self.pose[1], "yaw": self.pose[2]},
-                "odom_pose": {"x": self.pose[0], "y": self.pose[1], "yaw": self.pose[2]},
+                "odom_pose": {"x": self.pose[0], "y": self.pose[1], "yaw": self.pose[2], "stamp": time.time()},
                 "velocity": dict(self.velocity),
                 "battery": {"percent": 92.0, "charging": False},
                 "safety": {"estop": self.estop, "source": "fleet" if self.estop else ""},
@@ -175,12 +182,15 @@ class VirtualRobotState:
             return payload
 
     def capabilities(self) -> dict[str, Any]:
-        return {
+        caps: dict[str, Any] = {
             "robot_id": self.robot_id,
             "navigation": {"goal_navigation": not self.is_arm, "route": not self.is_arm},
             "estop": True,
             "arm": self.is_arm,
         }
+        if not self.is_arm:
+            caps["controls"] = BASE_CONTROLS
+        return caps
 
     def nav_path(self) -> dict[str, Any]:
         with self.lock:
@@ -188,13 +198,16 @@ class VirtualRobotState:
             poses.extend(dict(wp) for wp in self.waypoints)
             return {"map_id": "site_map_v2", "frame_id": "map", "poses": poses}
 
-    def set_goal(self, points: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
+    def set_goal(self, points: list[dict[str, Any]], lease_id: str | None = None,
+                 lease_ttl_s: float | None = None) -> tuple[int, dict[str, Any]]:
         with self.lock:
             if self.estop:
                 return 409, {"error": "ESTOP_ACTIVE", "mode": self.mode}
             if self.is_arm:
                 return 409, {"error": "ARM_ROBOT_NO_BASE_NAV"}
             self.waypoints = [{"x": float(p["x"]), "y": float(p["y"]), "yaw": float(p.get("yaw", 0.0))} for p in points]
+            self.goal_lease = ({"correlation_id": lease_id, "expires_at": time.monotonic() + float(lease_ttl_s)}
+                               if lease_ttl_s is not None else None)
             self.active_run_id = str(uuid.uuid4())
             self.mode = "NAVIGATING"
             self.nav_state = "NAVIGATING"
@@ -296,6 +309,8 @@ def _make_handler(robot: VirtualRobotState, token: str):
                 return self._send_json(200, robot.nav_path())
             if path == "/api/v1/docking/status":
                 return self._send_json(200, {"state": "IDLE", "docked": False})
+            if path == "/api/v1/power/health" and not robot.is_arm:
+                return self._send_json(200, robot.power_health())
             return self._send_json(404, {"error": "NOT_FOUND"})
 
         def do_POST(self) -> None:
@@ -303,15 +318,18 @@ def _make_handler(robot: VirtualRobotState, token: str):
             if not self._authorized():
                 return self._send_json(401, {"error": "UNAUTHORIZED"})
             body = self._read_json()
+            lease = (body.get("correlation_id"), body.get("lease_ttl_s"))
             if path in ("/api/v1/navigation/goal", "/api/v1/navigation/bound-goal"):
-                status, payload = robot.set_goal([body])
+                status, payload = robot.set_goal([body], *lease)
                 return self._send_json(status, payload)
             if path == "/api/v1/navigation/route":
                 pts = body.get("points") or []
                 if not pts:
                     return self._send_json(400, {"error": "ROUTE_POINTS_REQUIRED"})
-                status, payload = robot.set_goal(pts)
+                status, payload = robot.set_goal(pts, *lease)
                 return self._send_json(status, payload)
+            if path == "/api/v1/navigation/goal/lease":
+                return self._send_json(*robot.renew_goal_lease(body))
             if path == "/api/v1/navigation/cancel":
                 return self._send_json(200, robot.cancel_nav())
             if path == "/api/v1/safety/stop":
@@ -323,6 +341,24 @@ def _make_handler(robot: VirtualRobotState, token: str):
                 return self._send_json(status, payload)
             if path == "/api/v1/docking/dock":
                 return self._send_json(200, {"accepted": True, "state": "DOCKING"})
+            return self._send_json(404, {"error": "NOT_FOUND"})
+
+        def _owner(self) -> str:  # one shared token here, so the caller's token is the lease owner
+            return hashlib.sha256((self.headers.get("Authorization") or "").encode()).hexdigest()
+
+        def do_PUT(self) -> None:
+            if not self._authorized():
+                return self._send_json(401, {"error": "UNAUTHORIZED"})
+            if urlsplit(self.path).path == "/api/v1/trip-lease":
+                return self._send_json(*robot.open_trip_lease(self._read_json(), self._owner()))
+            return self._send_json(404, {"error": "NOT_FOUND"})
+
+        def do_DELETE(self) -> None:
+            if not self._authorized():
+                return self._send_json(401, {"error": "UNAUTHORIZED"})
+            path = urlsplit(self.path).path
+            if path.startswith("/api/v1/trip-lease/"):
+                return self._send_json(*robot.release_trip_lease(path.rsplit("/", 1)[1], self._owner()))
             return self._send_json(404, {"error": "NOT_FOUND"})
 
         def log_message(self, fmt: str, *args: object) -> None:
