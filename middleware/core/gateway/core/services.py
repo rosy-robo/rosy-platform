@@ -256,7 +256,7 @@ class CoreServices:
         waypoints = WaypointManager(waypoints_path, events=events)
         nav = NavigationManager(events, state, waypoints, safety,
                                 stuck_timeout_s=float(safety_cfg.get("stuck_timeout_s", 30.0)),
-                                readiness=readiness)
+                                readiness=readiness, modes=modes)
         line_follow = build_line_follow(config, events=events, safety=safety)
         traffic_policy, signal_observer = build_traffic(config, events=events)
         state.set_traffic_policy(traffic_policy.status())

@@ -43,11 +43,9 @@ class GoalTracker:
 
     def transport_snapshot(self) -> tuple[int, bool, bool]:
         with self._lock:
-            return (self._transport_generation, bool(self._pending_generations) or self._unresolved_overflow,
-                    bool(self._live))
+            return (self._transport_generation, bool(self._pending_generations) or self._unresolved_overflow, bool(self._live))
 
-    def opening(self, correlation_id: str | None = None,
-                native_run_id: UUID | None = None) -> int:
+    def opening(self, correlation_id: str | None = None, native_run_id: UUID | None = None) -> int:
         """목표를 보내기 직전. 이 세대 번호를 콜백까지 들고 간다."""
         with self._lock:
             self._correlation_ids.clear()
@@ -68,18 +66,12 @@ class GoalTracker:
 
     def correlation_id(self, generation: int) -> str | None:
         with self._lock:
-            correlation_id = self._correlation_ids.get(generation)
-            if correlation_id is not None:
-                return correlation_id
-            canceled_id = self._cancelled_correlation_ids.get(
-                generation)
-            return canceled_id
+            cid = self._correlation_ids.get(generation)
+            return cid if cid is not None else self._cancelled_correlation_ids.get(generation)
 
     def was_cancelled(self, generation: int) -> bool:
         with self._lock:
-            correlation_id = self._cancelled_correlation_ids.pop(
-                generation, None)
-            return correlation_id is not None
+            return self._cancelled_correlation_ids.pop(generation, None) is not None
 
     def is_cancelled(self, generation: int) -> bool:
         with self._lock:
@@ -102,14 +94,31 @@ class GoalTracker:
             self._transport_generation += 1
             return True
 
+    def _drop_generation(self, generation: int) -> None:
+        self._live.pop(generation, None)
+        self._pending_generations.discard(generation)
+        self._correlation_ids.pop(generation, None)
+        self._native_ids.pop(generation, None)
+        self._transport_generation += 1
+
     def rejected(self, generation: int) -> bool:
         with self._lock:
-            self._live.pop(generation, None)
-            self._pending_generations.discard(generation)
-            self._correlation_ids.pop(generation, None)
-            self._native_ids.pop(generation, None)
-            self._transport_generation += 1
+            self._drop_generation(generation)
             return generation == self._generation
+
+    def rejected_cancel_live(self, generation: int) -> tuple[bool, list[tuple[int, Any]]]:
+        """Reject ``generation`` and return any orphaned live handles from prior generations to cancel."""
+        with self._lock:
+            if not self.rejected(generation):
+                return False, []
+            orphans = list(self._live.items())
+            self._live.clear()
+            for old_gen, _ in orphans:
+                self._pending_generations.add(old_gen)
+                self._native_ids.pop(old_gen, None)
+            if orphans:
+                self._transport_generation += 1
+            return True, orphans
 
     def abandon(self, generation: int) -> bool:
         """No answer from Nav2 in time. True when this was still the current, unanswered goal.
@@ -120,21 +129,14 @@ class GoalTracker:
         with self._lock:
             if generation != self._generation or generation in self._live:
                 return False
-            self._pending_generations.discard(generation)
-            self._correlation_ids.pop(generation, None)
-            self._native_ids.pop(generation, None)
+            self._drop_generation(generation)
             self._generation += 1
-            self._transport_generation += 1
             return True
 
     def finished(self, generation: int) -> bool:
         """결과 도착. 현재 세대면 True, 선점된 목표의 뒤늦은 결과면 False."""
         with self._lock:
-            self._live.pop(generation, None)
-            self._pending_generations.discard(generation)
-            self._correlation_ids.pop(generation, None)
-            self._native_ids.pop(generation, None)
-            self._transport_generation += 1
+            self._drop_generation(generation)
             return generation == self._generation
 
     def cancel_all(self) -> list[Any]:
@@ -148,14 +150,11 @@ class GoalTracker:
             self._pending_generations.update(self._live)
             if len(self._pending_generations) > self.MAX_CANCELLED_CORRELATIONS:
                 self._unresolved_overflow = True
-            active_correlations = self._correlation_ids.items()
-            for gen, corr_id in active_correlations:
+            for gen, corr_id in self._correlation_ids.items():
                 if corr_id is not None:
                     self._cancelled_correlation_ids[gen] = corr_id
-            while (len(self._cancelled_correlation_ids)
-                   > self.MAX_CANCELLED_CORRELATIONS):
-                oldest = next(iter(self._cancelled_correlation_ids))
-                self._cancelled_correlation_ids.pop(oldest)
+            while len(self._cancelled_correlation_ids) > self.MAX_CANCELLED_CORRELATIONS:
+                self._cancelled_correlation_ids.pop(next(iter(self._cancelled_correlation_ids)))
             self._live.clear()
             self._correlation_ids.clear()
             # Late callback identity remains tied to its original generation.
@@ -166,8 +165,7 @@ class GoalTracker:
             return handles
 
 
-def on_response(goals: GoalTracker, nav, future, generation: int, *,
-                attach_result) -> None:
+def on_response(goals: GoalTracker, nav, future, generation: int, *, attach_result) -> None:
     """Send-goal future → 수락·거절, 그리고 지나간 세대의 수락 차단.
 
     rclpy 없이 전부 확인할 수 있도록 핸들은 불투명 객체다. `attach_result`
@@ -184,18 +182,20 @@ def on_response(goals: GoalTracker, nav, future, generation: int, *,
     if goal_handle is None or not goal_handle.accepted:
         correlation_id = goals.correlation_id(generation)
         was_cancelled = goals.is_cancelled(generation)
-        if goals.rejected(generation):
+        is_current, orphans = goals.rejected_cancel_live(generation)
+        for old_gen, old_handle in orphans:
+            old_handle.cancel_goal_async()
+            attach_result(old_handle.get_result_async(), old_gen)
+        if is_current:
             if native_run_id is not None:
-                nav.on_result(False, "REJECTED", correlation_id=correlation_id,
-                              native_run_id=native_run_id)
+                nav.on_result(False, "REJECTED", correlation_id=correlation_id, native_run_id=native_run_id)
             elif correlation_id is None:
                 nav.on_result(False, "REJECTED")
             else:
                 nav.on_result(False, "REJECTED", correlation_id=correlation_id)
         elif correlation_id is not None and was_cancelled:
             goals.was_cancelled(generation)
-            nav.on_correlated_result(False, error="REJECTED",
-                                     correlation_id=correlation_id)
+            nav.on_correlated_result(False, error="REJECTED", correlation_id=correlation_id)
         return
     if not goals.accepted(generation, goal_handle):
         # 이미 지나간 목표의 수락이다(선점됐거나, 보내는 사이 취소됐다).
@@ -204,10 +204,7 @@ def on_response(goals: GoalTracker, nav, future, generation: int, *,
         goal_handle.cancel_goal_async()
         attach_result(goal_handle.get_result_async(), generation)
         return
-    if native_run_id is None:
-        nav.on_goal_accepted()
-    else:
-        nav.on_goal_accepted(native_run_id=native_run_id)
+    nav.on_goal_accepted() if native_run_id is None else nav.on_goal_accepted(native_run_id=native_run_id)
     attach_result(goal_handle.get_result_async(), generation)
 
 
@@ -263,14 +260,9 @@ def on_result(goals: GoalTracker, nav, future, generation: int) -> None:
         result_error = exc
         result = None
     if not goals.finished(generation):
-        if correlation_id is not None and goals.was_cancelled(generation):
-            if result is None:
-                return
-            error = {5: "CANCELED", 6: "ABORTED"}.get(
-                result.status, "UNKNOWN")
-            nav.on_correlated_result(result.status == 4,
-                                     error=error,
-                                     correlation_id=correlation_id)
+        if correlation_id is not None and goals.was_cancelled(generation) and result is not None:
+            error = {5: "CANCELED", 6: "ABORTED"}.get(result.status, "UNKNOWN")
+            nav.on_correlated_result(result.status == 4, error=error, correlation_id=correlation_id)
         # 선점된 목표의 뒤늦은 결과. moving goal 에서는 abort 로 끝나며,
         # 이것을 현재 목표의 실패로 읽으면 nav_state 가 FAILED 로 떨어져
         # 이어지는 HOLD 의 취소가 통째로 무시된다.
@@ -279,8 +271,7 @@ def on_result(goals: GoalTracker, nav, future, generation: int) -> None:
         if result is None:
             raise result_error or RuntimeError("backend result unavailable")
         if native_run_id is not None:
-            nav.on_result(result.status == 4, correlation_id=correlation_id,
-                          native_run_id=native_run_id)
+            nav.on_result(result.status == 4, correlation_id=correlation_id, native_run_id=native_run_id)
         elif correlation_id is None:
             nav.on_result(result.status == 4)
         else:

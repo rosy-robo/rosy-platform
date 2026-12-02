@@ -84,6 +84,7 @@ class NavigationTransport:
                                  **({"speed_grant": speed_grant} if speed_grant is not None else {})})
 
     async def navigation_route(self, points: list[dict], *, road_speed_controlled=False,
+                               extend: bool = False,
                                expected_map_grid_id: str | None = None,
                                correlation_id: str | None = None,
                                lease_ttl_s: float | None = None,
@@ -95,6 +96,8 @@ class NavigationTransport:
         body: dict = {"points": points}
         if road_speed_controlled:
             body["road_speed_controlled"] = True
+        if extend:
+            body["extend"] = True
         if correlation_id is not None:
             body["correlation_id"] = correlation_id
         if lease_ttl_s is not None:

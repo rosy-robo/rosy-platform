@@ -286,6 +286,7 @@ class RoutePointRequest(BaseModel):
 
 class RouteRequest(BaseModel):
     road_speed_controlled: bool = Field(default=False, strict=True)
+    extend: bool = Field(default=False, strict=True)
     points: list[RoutePointRequest] = Field(min_length=1, max_length=MAX_POINTS)
     correlation_id: str | None = Field(default=None, min_length=1, max_length=128)
     lease_ttl_s: float | None = Field(default=None, gt=0, le=GOAL_LEASE_MAX_S, allow_inf_nan=False)
@@ -314,22 +315,34 @@ def bound_navigation_route(body: BoundRouteRequest, auth: AuthContext = Depends(
 def _navigation_route(body, auth, svc, *, expected_grid=None):
     if body.road_speed_controlled and not (body.correlation_id and body.lease_ttl_s and auth.token_id):
         raise ApiError("VALIDATION_ERROR", 400, "road speed control requires an owned goal lease")
+    if body.extend and not body.correlation_id:
+        raise ApiError("VALIDATION_ERROR", 400, "route extend requires a correlation_id")
     _goal_gates(body, auth, svc)
     points = [RoutePoint(p.x, p.y, p.kind, p.yaw) for p in body.points]
     gate = svc.state.map_grid_gate if expected_grid is not None else nullcontext()
     with gate, localized_start(svc):
         if expected_grid is not None and svc.state.map_grid_id != expected_grid:
             raise ApiError("NAVIGATION_MAP_GRID_CHANGED", 409, "the loaded grid differs from the approved route grid")
-        token = svc.nav.reserve_goal(expected_boot_id=body.expected_boot_id,
-                                     expected_owner_generation=body.expected_owner_generation)
         receipt = []
-        try:
-            enter_navigation_mode(svc, auth)
-            svc.nav.route(points, road_speed_controlled=body.road_speed_controlled, source=f"api:{auth.role}", correlation_id=body.correlation_id,
-                          lease_ttl_s=body.lease_ttl_s, lease_owner=auth.token_id, reservation=token,
-                          receipt_sink=receipt.append)
-        finally:
-            svc.nav.release_goal_reservation(token)
+        if body.extend:
+            if svc.modes.mode is not Mode.NAVIGATION:
+                raise ApiError("MODE_CONFLICT", 409, "route extend requires NAVIGATION mode")
+            svc.nav.route_extend(
+                points, correlation_id=body.correlation_id, lease_ttl_s=body.lease_ttl_s,
+                lease_owner=auth.token_id, expected_boot_id=body.expected_boot_id,
+                expected_owner_generation=body.expected_owner_generation,
+                road_speed_controlled=body.road_speed_controlled, receipt_sink=receipt.append,
+            )
+        else:
+            token = svc.nav.reserve_goal(expected_boot_id=body.expected_boot_id,
+                                         expected_owner_generation=body.expected_owner_generation)
+            try:
+                enter_navigation_mode(svc, auth)
+                svc.nav.route(points, road_speed_controlled=body.road_speed_controlled, source=f"api:{auth.role}",
+                              correlation_id=body.correlation_id, lease_ttl_s=body.lease_ttl_s,
+                              lease_owner=auth.token_id, reservation=token, receipt_sink=receipt.append)
+            finally:
+                svc.nav.release_goal_reservation(token)
     return {
         "accepted": True,
         "mode": svc.modes.mode.value,
