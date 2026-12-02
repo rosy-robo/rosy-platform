@@ -176,7 +176,7 @@ WRIST_PARTS = ('link5_gripper', 'gripper_plate_F6', 'b16-u16-span-D-holder-assem
 
 
 def team_wrist_visual(stage, link5):
-    """Draw link5 as the team's wrist (gripper body, plate F6, B camera holder) instead of the stock mesh, whose ROBOTIS
+    """Draw link5 as ROSY's printed wrist (gripper body, plate F6, B camera holder) instead of the stock mesh, whose ROBOTIS
     camera frame F9 sits 2.6 mm from the B lens and filled a third of the wrist image (run f3c208d1). Visual only:
     the colliders, link6 and link7 stay as imported."""
     from pathlib import Path

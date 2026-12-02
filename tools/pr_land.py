@@ -375,6 +375,8 @@ def main(argv: list[str] | None = None, repo: Path | None = None) -> int:
 
     title = args.title or _run(["git", "log", "-1", "--format=%s", "HEAD"], cwd)
     body = build_body(args.body, args.self_review, safety)
+    if not re.search(r"(?im)^\s*(close[sd]?|fix(e[sd])?|resolve[sd]?) #\d+", body):
+        print("[pr-land] note: no 'Closes #n' line; add one with --body when this PR finishes an issue (never blocks)")
     if args.dry_run:
         if refused:
             print(f"{refused} (a real run would stop here)")

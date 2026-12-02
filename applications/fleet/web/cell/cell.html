@@ -248,7 +248,7 @@
           <tbody id="cell-tasks-rows"></tbody>
         </table>
       </div>
-      <details class="cell-ops-fold"><summary class="ui-disclosure-row">맞춤 태스크 세부 설정 · 보호 토글</summary>
+      <section class="cell-ops-fold" aria-labelledby="cell-custom-task-heading"><h3 class="ui-disclosure-row" id="cell-custom-task-heading">맞춤 태스크 세부 설정 · 보호 토글</h3>
         <div class="scope" aria-label="OMX 셀 실시간 태스크 할당 및 제어">
           <label for="cell-task-cell">작업 셀<select class="ui-field" id="cell-task-cell" aria-label="작업 셀"><option value="cell_s">cell_s (S3 · arm_s)</option><option value="cell_ab">cell_ab (S5 · arm_a / arm_b)</option></select></label>
           <label for="cell-task-arm">실행 팔<select class="ui-field" id="cell-task-arm" aria-label="실행 팔"><option value="arm_s">arm_s</option><option value="arm_a">arm_a</option><option value="arm_b">arm_b</option></select></label>
@@ -260,7 +260,7 @@
           <ui-button id="cell-task-create" kind="quiet" type="button">맞춤 태스크 큐 등록</ui-button>
           <ui-button id="cell-cable-guard-toggle" kind="quiet" type="button">선 꼬임 보호 토글</ui-button>
         </div>
-      </details>
+      </section>
       <details><summary class="ui-disclosure-row">임시칸·반출대 맵 구역 설정 편집 · YAML (rosy.station-zones.v1)</summary>
         <label for="station-zones-yaml">임시칸(staging_bays) · 반출대(export_stations) YAML</label>
         <textarea class="ui-field" id="station-zones-yaml" rows="12" spellcheck="false"></textarea>
@@ -269,7 +269,7 @@
           <ui-button id="station-zones-save" kind="primary" type="button">YAML 저장 및 카드 즉시 반영</ui-button>
         </div>
       </details>
-      <details class="cell-ops-fold"><summary class="ui-disclosure-row">실물↔시뮬 · 물리 상수(SysID) 검증 및 큐 등록</summary>
+      <section class="cell-ops-fold" aria-labelledby="cell-real2sim-sysid-heading"><h3 class="ui-disclosure-row" id="cell-real2sim-sysid-heading">실물↔시뮬 · 물리 상수(SysID) 검증 및 큐 등록</h3>
         <ui-text>실물 탑뷰 스냅샷, Confluence CAD(r08 선체 · v16 선박 고정 키트 · 2 cm 하향 오목 벨트 스토퍼 · PR33_C02_BASE · v7 다리 · v11 판), 쌍둥이(Twin)·SysID 물리 상수 맞춤, 그리고 Stage 1(MuJoCo) → Stage 2(Isaac Sim) 직렬 검증 파이프라인 상태를 확인하고 실행 큐에 등록합니다.</ui-text>
         <div class="scope">
           <label for="real2sim-snapshot">활성 스냅샷<select class="ui-field" id="real2sim-snapshot" aria-label="활성 스냅샷"></select></label>
@@ -319,7 +319,7 @@
             <tbody id="real2sim-runs-rows"></tbody>
           </table>
         </div>
-      </details>
+      </section>
       <details><summary class="ui-disclosure-row">Stage 2 Isaac Sim 핸드오프 명세 (rosy.omx-isaac-handoff.v1)</summary><pre id="real2sim-handoff" aria-label="Isaac Sim 핸드오프 JSON"></pre></details>
     </ui-section>
   </main>

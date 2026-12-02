@@ -409,6 +409,22 @@ def test_new_creates_below_the_cap_and_refuses_at_it(main, monkeypatch, capsys):
     assert "[t <t@t>; session sess-7]" in capsys.readouterr().out
 
 
+def test_new_shows_matching_issues_and_prs_but_never_refuses(main, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(worktrees.overlap.shutil, "which", lambda name: "gh")
+    monkeypatch.setattr(worktrees.overlap, "_gh", lambda root, args: calls.append(args) or subprocess.CompletedProcess(args, 0, "#7 lane drive\n", ""))
+    assert worktrees.main(["new", "one", "fix/lane-drive"]) == 0
+    err = capsys.readouterr().err
+    assert "open issues matching 'lane drive'" in err and "#7 lane drive" in err and "open prs" in err
+    assert [c[:4] for c in calls] == [["issue", "list", "--search", "lane drive"], ["pr", "list", "--search", "lane drive"]]
+
+    def timeout(root, args):
+        raise subprocess.TimeoutExpired(args, 5)
+    monkeypatch.setattr(worktrees.overlap, "_gh", timeout)  # offline or slow gh: silent, the worktree is still made
+    assert worktrees.main(["new", "two", "docs/two"]) == 0
+    assert "matching" not in capsys.readouterr().err and (main / ".worktrees" / "two").is_dir()
+
+
 def test_default_cap_is_the_fifteen_slot_budget_counts_orphans_and_preserves_explicit_exception(main, capsys):
     assert worktrees.CAP == 14  # D-886: 14 under .worktrees/ plus main
     for index in range(13):
