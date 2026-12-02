@@ -17,7 +17,7 @@
 
 판단은 읽기 shadow이고 `action_admissible=false`다. CORE/OMX 최종 실행 writer, 기존 Mission transaction/claim/generation fence를 유지한다. 알림 수락·수신·담당 인수·목표 관측·사건 종료를 별도 기록한다. 자연 해소와 관측 종료는 조치 성공이 아니다. 최종 HTTP 진입 뒤 이미 전송 중인 알림을 회수할 수는 없다.
 
-팀은 새 Discord 서버/채널과 비공개 설정을 준비하고 Pinky 차선 정지·재관측 정답을 독립 검수한다. [채널 인수 절차](../../reference/team-discord-incidents.md), [평가 검수 절차](../pinky-judgment-acceptance-2026-10-11/review.md), [단계별 계획](../../plans/2026-10-11-responsibility-authority-orchestration.md)을 따른다. 인명/계정/웹훅 값을 문서나 채팅에 요청하지 않는다.
+팀은 새 Discord 서버/채널과 비공개 설정을 준비하고 Pinky 차선 정지·재관측 정답을 독립 검수한다. [채널 인수 절차](../../reference/discord-incidents.md), [평가 검수 절차](../pinky-judgment-acceptance-2026-10-11/review.md), [단계별 계획](../../plans/2026-10-11-responsibility-authority-orchestration.md)을 따른다. 인명/계정/웹훅 값을 문서나 채팅에 요청하지 않는다.
 
 독립 검토에서 필수 ABSTAIN 오판과 동일 물리 구간 복제의 통과 가능성을 발견했다. 각각 RED6/RED1 NEW를 기록한 뒤 `0b14fa02b0`에서 사전 검수 한계와 물리 중복 거절을 추가했다. acceptance-review-green에서 checker 8건과 wheel/sdist/source 설치 3건, 총 11 passed/NEW0를 확인했다. 별도 검토자는 두 결함 및 알림 OPEN/CLOSED 만료 수정의 해소를 확인했다.
 

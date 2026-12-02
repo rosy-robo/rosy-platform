@@ -5,7 +5,7 @@
 
 CI job definitions. `ci.yml` is the test pipeline (D-436 `scope` + parallel `test` matrix).
 The one required check is `ci-result` (D-1092 retired `review-gate`).
-`structure-report.yml` (D-773) is weekly, never gating, `issues: write` only. `build-*.yml` are manual native or image builds.
+`structure-report.yml` (D-773) is monthly (1st, 09:00 KST), never gating, `issues: write` only. `build-*.yml` are manual native or image builds.
 
 ## For AI Agents
 
@@ -13,7 +13,7 @@ The one required check is `ci-result` (D-1092 retired `review-gate`).
 
 - Triggers: push to `main`, all pull requests, `merge_group` (Safety-Review and `HARNESS_BASE_REF` use `merge_group.base_sha`), weekly `schedule`, `workflow_dispatch`. No `concurrency:` group: it could cancel a merge-group or `main` push run and hide its failure.
 - Job `scope` (full-history checkout, D-430 Safety-Review, `rosy_harness.py affected --ci-matrix`) emits `mode` and `matrix`; job `test` runs one runner per entry (`fail-fast: false`, `continue-on-error` for `gating: false`).
-- PRs get one entry per affected invocation unless the selector escalates; other events get `CI_FULL_MATRIX` (`tools/harness/affected_ci.py`). Add suites there, not as new steps.
+- PRs and `merge_group` (against `merge_group.base_sha`) and `main` pushes get one entry per affected invocation unless the selector escalates; `schedule` and `workflow_dispatch` get `CI_FULL_MATRIX` (`tools/harness/affected_ci.py`). Add suites there, not as new steps.
 - `ci-result` (`if: always()`) is the one stable branch-protection check: it fails unless `scope` and every gating entry succeeded (cancelled or skipped counts as failure). Never protect a `test (<entry>)` name.
 - Every pytest call passes `-pno:launch_testing -pno:launch_ros` (`NO_ROS_LAUNCH_PLUGINS` in `test/known_failures.py`): one module-level `importorskip` once skipped the whole root session for five days (exit 0). An invocation of several paths that collects 0 items is red.
 - The container's pytest is apt 7.4 and still runs a module-level plain `setup()` as nose setup; `test/test_ci_dependencies.py` refuses one.

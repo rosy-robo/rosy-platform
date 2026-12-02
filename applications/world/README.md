@@ -128,3 +128,7 @@ S3 정차와 Cell 인수 기록을 확보하면 `python tools/sim/factory_isaac_
 - 기본 벡터 지도와 이미지는 2026-10-31 활성 이력이 담긴 `world_261026` v7 보관본이다. 현재 Fleet 활성 지도와 지도 이미지·벡터 정합은 확인이 필요하다.
 - 형상 검사는 시뮬레이션 프리셋 `v24-20261114-cad194`와 보관 USD의 시각 배치에 해당한다. 보정 판정은 `unverified`다. 번들은 Isaac 보관 렌더와 당시 실물 사진을 함께 제공한다.
 - RTX 4080 장비에서 오프라인 지도·셀·실제 기록을 확인하고, Fleet 활성 지도와 실측 기준점 및 현장 상태 기록을 확보하는 작업이 남아 있다. 보관 USD는 정적 배치다. RTX 4080의 실제 A/B 시뮬레이션과 현장 장치 연결은 별도로 검증한다.
+
+## R2S·S2R 왕복 파이프라인
+
+단일 정본 물리 스펙 생성·검증·내보내기(Isaac/MuJoCo/Gazebo/Coupled)와 시뮬레이션·현장 왕복 비교는 `tools/sim/world_r2s_pipeline.py`(`spec`, `verify`, `export`) 및 `tools/sim/world_sim_roundtrip.py`(`compare`, `verify --attach-bundle --update-sums`)로 실행한다(D-1094). `applications/world/build_bundle.py`는 `--world-spec`, `--world-verification`, `--roundtrip-report` 인자로 스펙·검증·왕복 리포트의 `world_spec_sha256`를 교차 검증해 번들 `data/`에 묶는다. `stub` 결합 실행은 `claim_scope="contract_only"`(`contract_pass_physics_pending`)만 주장하며, 접촉·슬립 물리 및 실물 수용 판정은 연구실 MuJoCo/Isaac/Gazebo 실행 근거가 필요하다.

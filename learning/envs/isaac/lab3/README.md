@@ -13,9 +13,9 @@ AI PC·모델 PC의 수동 Lab v3.0.0 환경은 기존 SDK 설치와 별도 경�
 
 설치·GPU 작업은 별도 운영 저장소 `rosy-ops/docs/lab-host-storage.md`의 디스크 게이트, 기존 자원 예약, work/GPU lease, 새 run과 소유 프로세스 확인을 적용한다. 실제 호스트 선택은 기존 `tools/remote/remote_isaac.py`에서 model·ai 역할을 명시한다. AI의 추론 서비스는 첫 검증에서 사용자가 승인한 범위로만 중지·복원했다. 미래 학습에서 같은 GPU와 경합하면 별도 배치·중지 승인을 확인한다. 실행·중지·제품 결과 회수는 [기존 운영 안내](../../../../docs/deployment/isaac-experiment-runs.md)를 유지한다.
 
-초기 실행 증거와 남은 범위는 [검증 기록](../../../../docs/validation/isaaclab3-setup-2026-10-27/result.md)을 따른다. 원본 정제 로그·lock·설정 증거 ZIP은 [Confluence 구성 기록](https://winna1492.atlassian.net/wiki/spaces/SP/pages/9764866)에 첨부했다. 원시 로그·wheel·checkpoint·계정·호스트 정보는 공개 Git에 넣지 않는다.
+초기 실행 증거와 남은 범위는 [검증 기록](../../../../docs/validation/isaaclab3-setup-2026-10-27/result.md)을 따른다. 원시 로그·wheel·checkpoint·계정·호스트 정보는 공개 Git에 넣지 않는다.
 
-복구와 두 PC의 실제 learn 구간·서비스 복원은 [후속 검증 기록](../../../../docs/validation/isaaclab3-repair-2026-10-27/result.md), 상세 정제 증거는 [Confluence 후속 보고서](https://winna1492.atlassian.net/wiki/spaces/SP/pages/10190849)를 따른다. `SETUP.json`은 Newton 설치, `COMPATIBILITY.json`은 SDK 의존성 복구, `ACCEPTANCE.json`은 SDK 기본 실행 결과를 구분한다.
+복구와 두 PC의 실제 learn 구간·서비스 복원은 [후속 검증 기록](../../../../docs/validation/isaaclab3-repair-2026-10-27/result.md)를 따른다. `SETUP.json`은 Newton 설치, `COMPATIBILITY.json`은 SDK 의존성 복구, `ACCEPTANCE.json`은 SDK 기본 실행 결과를 구분한다.
 
 기본 학습 성공은 설치 연결 검증이며 OMX task, 모방학습 데이터, 물체 위치·크기·높이 일반화, ROS·카메라·실물 수용은 별도다. 전체 preset 열거는 최초 audit에서 120초 제한에 걸려 빠른 조회로 권장하지 않는다.
 

@@ -26,6 +26,19 @@ def sources():
     return out
 
 
+def deploy_sources():
+    deploy = registry.REPO / "deploy"
+    out = {}
+    if not deploy.exists():
+        return out
+    for suffix in (".html", ".js"):
+        for page in sorted(deploy.rglob(f"*{suffix}")):
+            rel = page.relative_to(registry.REPO).as_posix()
+            if "/test" not in rel and "node_modules" not in page.parts:
+                out[rel] = page.read_text(encoding="utf-8", errors="ignore")
+    return out
+
+
 TAG = re.compile(r"<([a-z][\w-]*)\b([^<>]*?\bdata-icon-only\b[^<>]*)>(.*?)(?=</\1>|<[a-z])", re.S)
 DESTRUCTIVE = re.compile(r"정지|삭제|해제|지우기|제거|stop|delete|trash|release", re.I)
 JS_ICON_ONLY = re.compile(r'"data-icon-only"\s*:\s*""[^;]*?"aria-label"\s*:\s*"([^"]*)"', re.S)
@@ -43,9 +56,9 @@ def attr(attrs, name):
     return found.group(1) if found else None
 
 
-def violations():
+def violations(files=None):
     found = {"title": [], "name": [], "verb": [], "details": [], "tooltip": [], "status": []}
-    for rel, text in sources().items():
+    for rel, text in (sources() if files is None else files).items():
         for line, tag, attrs, body in icon_only_tags(text):
             where = f"{rel}:{line}"
             if attr(attrs, "title") is not None:
@@ -139,6 +152,15 @@ def test_tooltips_stay_short_names_or_two_sentence_definitions():
 
 def test_status_glyphs_are_not_reused_for_other_meanings_in_product_surfaces():
     check("status")
+
+
+DEPLOY_ICON_GATES = ("title", "name", "verb", "tooltip", "status")
+
+
+def test_deploy_html_js_icon_gates():
+    found = violations(deploy_sources())
+    bad = {gate: found[gate] for gate in DEPLOY_ICON_GATES if found[gate]}
+    assert not bad, f"deploy icon gate violations: {bad}"
 
 
 # Fleet chrome actionIcon & header glyph contracts (merged from retired test_action_icon_contract.py)
