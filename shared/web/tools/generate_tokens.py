@@ -14,7 +14,7 @@ HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def load_spec(path: Path = SPEC_PATH) -> tuple[dict, str]:
-    raw = path.read_bytes()
+    raw = path.read_bytes().replace(b"\r\n", b"\n")
     spec = json.loads(raw.decode("utf-8"))
     if spec.get("schemaVersion") != 2:
         raise ValueError(f"Unsupported tokens.spec.json schemaVersion: {spec.get('schemaVersion')}")

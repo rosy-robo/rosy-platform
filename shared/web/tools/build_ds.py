@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     DS_DIR.mkdir(parents=True, exist_ok=True)
     for target, content in outputs.items():
-        target.write_text(content, encoding="utf-8")
+        target.write_text(content, encoding="utf-8", newline="\n")
     print(f"Wrote rosy-ds tokens & UI CSS ({len(outputs[DS_DIR / 'rosy-ui.css'].splitlines())} UI CSS lines)")
     return 0
 
