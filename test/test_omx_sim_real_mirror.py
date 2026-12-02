@@ -80,3 +80,86 @@ def test_the_mirror_cannot_command_an_arm():
     source = Path(mirror_mod.__file__).read_text(encoding="utf-8")
     for word in ("act(", "torque", "send(", "requests", "socket"):
         assert word not in source
+
+
+def test_normalize_ad_hoc_accepts_meter_and_mm_forms_and_rejects_invalid():
+    m = mirror_mod._normalize_ad_hoc(
+        {"id": "my obj!", "pos_m": [0.1, -0.1, 0.04], "size_m": [0.04, 0.03, 0.03], "yaw_rad": 0.5},
+        0,
+        0.02,
+    )
+    assert m["id"] == "my_obj" and np.allclose(m["pos_m"], [0.1, -0.1, 0.04]) and m["mass_kg"] == 0.03
+
+    mm = mirror_mod._normalize_ad_hoc(
+        {"centre_mm": [100.0, -50.0], "size_mm": [40.0, 30.0], "height_mm": 30.0, "top_z_m": 0.05, "yaw_deg": 90.0},
+        2,
+        0.02,
+    )
+    assert mm["id"] == "obj2"
+    assert np.allclose(mm["pos_m"], [0.1, -0.05, 0.035])
+    assert np.allclose(mm["size_m"], [0.04, 0.03, 0.03])
+    assert np.isclose(mm["yaw_rad"], np.pi / 2)
+
+    for bad in (
+        {"pos_m": [0.1, 0.0, 0.03], "size_m": [0.001, 0.03, 0.03]},
+        {"pos_m": [0.1, 0.0, 0.03], "size_m": [0.03, 0.03, 0.03], "mass_kg": 5.0},
+        {"centre_mm": [0.0, 0.0]},
+    ):
+        with pytest.raises(ValueError):
+            mirror_mod._normalize_ad_hoc(bad, 0, 0.02)
+
+
+def test_preflight_ad_hoc_grasp_rejects_unreachable_object():
+    res = mirror_mod.preflight_ad_hoc_grasp(
+        {"id": "far", "pos_m": [0.9, -0.9, 0.05], "size_m": [0.03, 0.03, 0.03]},
+        arm="arm_a",
+    )
+    assert res["ok"] is False and res["ik_ok"] is False and res["sim_checked"] is False and res["backend"] == "kin"
+
+
+def test_preflight_ad_hoc_grasp_writes_preview_and_fails_honest_without_mujoco(tmp_path, monkeypatch):
+    layout = sites.Layout(preset=mirror_mod.PRESET)
+    belt = layout.sites["belt"]
+    obj = {"id": "cube", "pos_m": [belt["xy"][0], belt["xy"][1], layout.belt_top + 0.015], "size_m": [0.03, 0.03, 0.03]}
+    monkeypatch.setitem(sys.modules, "mujoco", None)
+    res = mirror_mod.preflight_ad_hoc_grasp(
+        obj,
+        arm="arm_a",
+        top_frame=np.zeros((480, 640, 3), np.uint8),
+        out_dir=tmp_path,
+    )
+    assert res["ik_ok"] is True
+    assert res["ok"] is False and res["sim_checked"] is False and res["backend"] == "kin_only"
+    assert (tmp_path / "preview_top.png").exists() and res["preview_png"] == str(tmp_path / "preview_top.png")
+
+
+def test_preflight_ad_hoc_grasp_mujoco_spawns_resets_and_lifts(tmp_path):
+    pytest.importorskip("mujoco")
+    import omx_two_arm_world
+
+    layout = sites.Layout(preset=mirror_mod.PRESET)
+    belt = layout.sites["belt"]
+    obj = {
+        "id": "test_box",
+        "pos_m": [belt["xy"][0], belt["xy"][1], layout.belt_top + 0.015],
+        "size_m": [0.03, 0.03, 0.03],
+        "yaw_rad": 0.25,
+    }
+    world = omx_two_arm_world.World(layout=layout, ad_hoc_objects=[obj])
+    try:
+        data = world.reset()
+        pos, yaw, _ = world.pose(data, "adhoc-test_box")
+        assert np.allclose(pos, obj["pos_m"], atol=1e-5)
+        assert np.isclose(yaw, 0.25, atol=1e-4)
+    finally:
+        world.meshes.cleanup()
+
+    res = mirror_mod.preflight_ad_hoc_grasp(
+        obj,
+        arm="arm_a",
+        top_frame=np.zeros((480, 640, 3), np.uint8),
+        out_dir=tmp_path,
+    )
+    assert res["backend"] == "mujoco" and res["sim_checked"] is True and res["ik_ok"] is True
+    assert "collision_free" in res and "lifted_mm" in res
+    assert res["ok"] is True and res["collision_free"] is True and res["lifted_mm"] >= 10.0
