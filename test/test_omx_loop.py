@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools/sim"), str(ROOT / "deploy/robot/omx"), str(ROOT / "test")]
 import omx_loop as loop  # noqa: E402
 
-SCRIPTS = [loop.R2S, loop.SWEEP, loop.TWIN, loop.FEEDBACK, loop.JOIN]
+SCRIPTS = [loop.R2S, loop.SWEEP, loop.TWIN, loop.FEEDBACK, loop.PROMOTE, loop.JOIN]
 REAL_JOIN = (ROOT / loop.JOIN).exists()  # read before the fixture swaps loop.ROOT
 
 
@@ -297,3 +297,27 @@ def test_feedback_stage_plans_and_runs_real_feedback_cli(fake, capsys):
     loop.main(args(fake, "feedback", "--run", "--attempts", str(fake["att"]), "--twin", str(twin)), runner=fake["runner"])
     c2 = fake["calls"][1]
     assert c2[c2.index("--twin-dir") + 1] == str(twin) and c2[c2.index("--out-dir") + 1] == str(fake["tmp"] / "run/01-feedback")
+
+
+def test_promote_stage_requires_round_json_and_plans_cleanly(fake, capsys):
+    with pytest.raises(SystemExit):
+        loop.main(["promote", "--run-dir", str(fake["tmp"] / "run")], runner=fake["runner"])
+
+    loop.main(["promote", "--run-dir", str(fake["tmp"] / "run"), "--round-json", "r.json", "--shadow-jsonl", "s.jsonl",
+               "--mix-manifest", "m.json", "--plan"], runner=fake["runner"])
+    assert fake["calls"] == [] and not (fake["tmp"] / "run").exists()
+    out = capsys.readouterr().out
+    assert "01-promote" in out and "omx_policy_promotion.py" in out and "--round-json r.json" in out and "--shadow-jsonl s.jsonl" in out and "--mix-manifest m.json" in out
+
+
+def test_promote_stage_runs_cli_with_promotion_receipt_output(fake):
+    rj = fake["tmp"] / "r.json"
+    rj.write_text("{}")
+    loop.main(["promote", "--run-dir", str(fake["tmp"] / "run"), "--round-json", str(rj), "--shadow-jsonl", "s.jsonl",
+               "--mix-manifest", "m.json", "--run"], runner=fake["runner"])
+    c = fake["calls"][0]
+    assert Path(c[1]).name == "omx_policy_promotion.py"
+    assert c[c.index("--round-json") + 1] == str(rj) and c[c.index("--out-dir") + 1] == str(fake["tmp"] / "run/01-promote")
+    assert "--feedback-report" not in c and "--l3-verdicts" not in c and "--l3-attempts" not in c
+    m = json.loads((fake["tmp"] / "run/01-promote/manifest.json").read_text())
+    assert m["stage"] == "promote" and m["outputs"][0]["path"].endswith("promotion_receipt.json")

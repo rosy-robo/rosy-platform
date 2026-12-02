@@ -36,9 +36,10 @@ PRESET = "v24-20261114-cad194"  # physical cell: switch to cad190 only after the
 R2S, SWEEP, TWIN = "tools/sim/omx_real2sim.py", "tools/sim/omx_carry_sweep.py", "tools/sim/omx_twin.py"
 SYSID = "tools/sim/omx_sysid.py"
 FEEDBACK = "tools/sim/omx_real_feedback.py"
+PROMOTE = "tools/sim/omx_policy_promotion.py"
 JOIN = "deploy/robot/omx/cell_attempt_episodes.py"
 REMOTE_SIM, TWIN_HOSTS, EP_PREFIX = "tools/remote/remote_sim.py", ("ai", "model"), "deploy/robot/omx/sim/twin_episodes/"
-ALLOWED = {REMOTE_SIM: {"--host"}, R2S: {"measure", "diff", "sim"}, SWEEP: {"run", "rank", "offers", "ingest"}, TWIN: {"replay", "report"}, SYSID: {"task"}, FEEDBACK: None, JOIN: None}
+ALLOWED = {REMOTE_SIM: {"--host"}, R2S: {"measure", "diff", "sim"}, SWEEP: {"run", "rank", "offers", "ingest"}, TWIN: {"replay", "report"}, SYSID: {"task"}, FEEDBACK: None, PROMOTE: None, JOIN: None}
 
 
 class Refused(SystemExit):
@@ -265,10 +266,22 @@ class Loop:
         return self.stage("feedback", [x for x in (a.attempts, twin) if x], [(step, d0 / "feedback.stdout")],
                           [d0 / "feedback_report.json", d0 / "dr_next.json"]), d0 / "dr_next.json"
 
+    def promote(self, feedback_report=None):
+        """Aggregate mix/round/shadow/feedback/L3 evidence into promotion_receipt.json."""
+        a = self.a
+        d0 = self.run_dir / f"{self.n + 1:02d}-promote"
+        fb = feedback_report or a.feedback_report
+        pairs = (("--mix-manifest", a.mix_manifest), ("--round-json", a.round_json), ("--shadow-jsonl", a.shadow_jsonl),
+                 ("--feedback-report", fb), ("--l3-verdicts", a.l3_verdicts), ("--l3-attempts", a.l3_attempts))
+        args = [item for flag, val in pairs if val for item in (flag, val)] + ["--out-dir", d0]
+        inputs = [x for x in (a.mix_manifest, a.round_json, a.shadow_jsonl, fb, a.l3_verdicts, a.l3_attempts) if x]
+        step = self.tool(PROMOTE, *args)
+        return self.stage("promote", inputs, [(step, d0 / "promote.stdout")], [d0 / "promotion_receipt.json"]), d0 / "promotion_receipt.json"
+
 
 def build(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("stage", choices=["r2s", "rank", "offer", "ingest", "gate", "twin", "feedback", "all"])
+    p.add_argument("stage", choices=["r2s", "rank", "offer", "ingest", "gate", "twin", "feedback", "promote", "all"])
     p.add_argument("--run-dir", required=True)
     p.add_argument("--preset", default=PRESET, help="same preset (and so map frame) in every stage")
     p.add_argument("--choice", action="append", default=[], help="extra key=value Layout choice for sim/run")
@@ -279,7 +292,8 @@ def build(argv=None):
     g = p.add_mutually_exclusive_group()
     g.add_argument("--plan", "--dry-run", dest="run", action="store_false", help="print the commands only (default)")
     g.add_argument("--run", dest="run", action="store_true", help="execute them")
-    for f in ("capture", "prev", "twin", "dr-next", "sweep", "snapshot", "store", "attempts", "stack-check", "episodes", "cell", "fit", "candidate", "base-stack", "stack", "grasp", "base-physics"):
+    for f in ("capture", "prev", "twin", "dr-next", "sweep", "snapshot", "store", "attempts", "stack-check", "episodes", "cell", "fit", "candidate", "base-stack", "stack", "grasp", "base-physics",
+              "mix-manifest", "round-json", "shadow-jsonl", "feedback-report", "l3-verdicts", "l3-attempts"):
         p.add_argument("--" + f)
     p.add_argument("--camera-moved-ok", action="store_true")
     p.add_argument("--fresh", action="store_true", help="r2s: measure without --prev (the diff still uses it); for a --prev read in another map frame, which the map gate refuses to refit from")
@@ -287,7 +301,7 @@ def build(argv=None):
     p.add_argument("--site-store", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args(argv)
     need = dict(r2s=["capture"], rank=["sweep"], offer=["sweep", "store"], ingest=["sweep", "attempts"], gate=["sweep", "fit", "candidate", "base_stack", "stack", "grasp"], twin=["cell"], feedback=["attempts"],
-                all=["capture", "sweep", "store"])[a.stage]
+                promote=["round_json"], all=["capture", "sweep", "store"])[a.stage]
     miss = [f for f in need if not getattr(a, f)]
     if miss:
         p.error(f"{a.stage} needs --{', --'.join(miss)}")
@@ -314,6 +328,8 @@ def main(argv=None, runner=None):
         loop.twin(loop.ingest(join_only=True)[1])
     elif s == "feedback":
         loop.feedback()
+    elif s == "promote":
+        loop.promote()
     else:
         if a.camera_moved_ok:
             raise Refused("all requires an accepted calibration; use r2s for camera diagnostics")
