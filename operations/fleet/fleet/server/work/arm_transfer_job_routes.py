@@ -142,8 +142,9 @@ def install_arm_transfer_job_routes(app, *, installation, deployment_profile, ta
             if trips is None:
                 _log.warning("intake proposals are off: trip proposals are not installed")
                 return None
-            return asyncio.create_task(intake_loop(
+            app.state.intake_task = asyncio.create_task(intake_loop(
                 trips, store, intake, _log, port_store=getattr(app.state, "port_event_store", None)))
+            return app.state.intake_task
 
         app.state.intake_start = intake_start
     control = getattr(app.state, "control_unit", None)
