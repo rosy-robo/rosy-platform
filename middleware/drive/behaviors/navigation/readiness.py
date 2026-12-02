@@ -164,3 +164,13 @@ class NavigationReadinessGate:
 
     def is_ready(self, now: Optional[float] = None) -> bool:
         return self.snapshot(now).ready
+
+    def is_manual_ready(self, now: Optional[float] = None) -> bool:
+        """MANUAL teleop needs only the motor adapter when the gate requires it."""
+        if not self.required:
+            return True
+        with self._lock:
+            components = self._required_components
+        if "motor_adapter" in components:
+            return self.component_state("motor_adapter", now=now) == "ready"
+        return self.is_ready(now=now)

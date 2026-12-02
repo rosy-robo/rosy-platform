@@ -294,7 +294,6 @@ def test_member_label_sits_beside_the_first_checkbox_row(console_url, width, hei
         page.set_viewport_size({"width": width, "height": height})
         page.goto(console_url, wait_until="networkidle")
         page.locator('[data-context-tab="tools"]').click()
-        page.locator(".formation-form-wrap > summary").click()
         page.locator("#formation-members").wait_for(state="visible")
         # Follower boxes leave the leader out: three robots, two boxes.
         page.wait_for_function("() => document.querySelectorAll('#formation-members label').length === 2")
@@ -361,7 +360,6 @@ def test_single_column_tier_puts_exceptions_and_robot_context_before_the_map(con
         assert page.locator('#queues-panel').is_visible() and page.locator('#map-stage').is_visible()
         page.locator('#queues-close').click()
         page.locator('[data-context-tab="tools"]').click()
-        page.locator('.formation-form-wrap > summary').click()
         page.locator('#formation-spacing').fill('1.7')
         page.locator('#formation-spacing').focus()
         page.set_viewport_size({"width": 1366, "height": 768})

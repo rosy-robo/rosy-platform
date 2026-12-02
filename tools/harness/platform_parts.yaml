@@ -98,6 +98,7 @@ app_subtrees:
   tools/capture_surface_round.py: pinky  # same CORE-only boot; imports web_visible_roles
   tools/drivable_branch_replay.py: vision  # only middleware/perception + integrations/perception (and core foundation)
   tools/development_link.py: site-fleet  # sys.path = operations/fleet + core foundation; issues Fleet pairing and TLS material
+  tools/speed_tuning_pipeline.py: repo  # operator-only cross-stack speed audit/bench/gate/export CLI; never ships
   tools/sim/omx_*: omx-cell
   tools/sim/world_*: site-fleet
   tools/sim/coupled_sim_sandbox.py: site-fleet

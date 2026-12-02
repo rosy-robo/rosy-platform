@@ -208,7 +208,6 @@ def test_formation_appoints_a_leader_and_its_followers(fleet_site):
     with sync_playwright() as playwright:
         browser, page, errors, posts = _login(playwright, origin)
         page.get_by_role("tab", name="운영 도구").click()
-        page.locator(".formation-form-wrap > summary").click()
         page.locator("#formation-leader").select_option("rosy_02")
         boxes = page.locator("#formation-members input")
         expect(boxes).to_have_count(2)
@@ -263,7 +262,6 @@ def test_convoy_picks_the_leader_first_and_both_cards_name_their_role(fleet_site
     with sync_playwright() as playwright:
         browser, page, errors, posts = _login(playwright, origin)
         page.get_by_role("tab", name="운영 도구").click()
-        page.locator(".convoy-form-wrap > summary").click()
         expect(page.locator("#convoy-go")).to_have_attribute("reason", re.compile("^반복 운행 중인 리더가 없습니다"))
         page.get_by_role("tab", name="로봇·작업").click()
         lead = _card(page, "rosy_01")
@@ -397,7 +395,6 @@ def test_a_hundred_robots_stay_usable(tmp_path):
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
                 assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1"), width
             page.get_by_role("tab", name="운영 도구").click()
-            page.locator(".formation-form-wrap > summary").click()
             members = page.locator("#formation-members")
             assert members.bounding_box()["height"] <= 12 * 16 + 1  # a bounded list, not 99 rows of boxes
             page.locator("#formation-filter").fill("05")

@@ -21,7 +21,6 @@
 .install-task { min-width: 0; }
 /* D-926 7(2026-11-02) — 긴 안내의 접힘(대형 조작·배경 학습·범례): 첫 문장은 보이고 세부 규칙은 접힌다. */
 .hint-more { display: block; margin-block: var(--space-2); }
-.hint-more summary { min-height: var(--target-secondary); }
 #install-main .panel, #maintenance-main .panel { background: var(--surface-chrome); border-color: var(--border-subtle); }
 .install-task > h2 { margin-top: 0; }
 .peer-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-button); background: var(--surface-recessed); }
@@ -286,7 +285,7 @@ main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-it
 .robot-head h3 { margin: 0; }
 .robot-head .spacer { flex: 1; }
 .robot-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.convoy-form-wrap > summary { display: list-item; }
+:is(.formation-form-wrap, .hint-more, .convoy-form-wrap) > h4 { margin: 0 0 var(--space-2); cursor: default; }
 /* 버튼 글자는 낱자로 끊지 않는다. 좁으면 버튼째 다음 줄로 내린다. */
 .robot-actions ui-button { flex: 1 1 8rem; white-space: nowrap; word-break: keep-all; }
 
@@ -322,13 +321,11 @@ main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-it
 
 .signal-body { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-2); }
 .signal-meta { font-family: var(--mono); font-size: var(--text-micro); color: var(--text-secondary); }
-/* D-415 — 로그 뷰어: 펼침 패널, 기본 8줄, 지우기 버튼. */
+/* D-415 — 로그 뷰어: 고정 펼침 패널, 최소 8줄/최대 24줄, 지우기 버튼. */
 .log-panel { margin-top: var(--space-3); }
-.log-panel > summary { margin-bottom: var(--space-2); }
 /* D-493 — 지우기는 기록 머리 줄 오른쪽에 선다(따로 한 줄을 쓰지 않는다). */
 .log-panel { position: relative; }
 .log-toolbar { position: absolute; top: 0; right: 0; display: flex; }
-.log-panel:not([open]) .log-toolbar { display: none; }
 .log { display: flex; flex-direction: column; margin-top: var(--space-2); font-family: var(--mono); font-size: var(--text-micro); color: var(--text-secondary); min-height: calc(var(--text-micro) * var(--leading-copy) * 8); max-height: calc(var(--text-micro) * var(--leading-copy) * 24); overflow-y: auto; line-height: var(--leading-copy); padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-flat); }
 /* D-398 — 빈 로그는 공용 ui-empty 다(DESIGN.md 빈 목록 규칙). 국면 배치만 여기 있다. */
 .log ui-empty { margin: auto 0; }
@@ -336,7 +333,6 @@ main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-it
 /* D-202 — 나쁜 줄은 채워진다. 경보 글자(2.24:1)가 아니라 위험 채움 + 종이 잉크. */
 .log div.bad { color: var(--text-on-danger); background: var(--status-crit); padding: var(--space-1) var(--space-2); }
 .log .good { color: var(--nominal-quiet); }
-.log-panel:not([open]) .log { max-height: calc(var(--text-micro) * var(--leading-copy) * 8); }
 
 /* D-417 — 카메라 컴팩트 모드: 소스 없거나 연결 불가면 한 줄로 접는다. */
 .vision-preview:has(> .vision-frame[data-state="waiting"]) .vision-controls,
@@ -552,10 +548,11 @@ main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-it
 .enroll-alarm { color: var(--status-crit); font-weight: var(--weight-label); }
 .address-drift { display: grid; gap: var(--space-2); margin: var(--space-2) 0; }
 .site-path { margin: var(--space-2) 0; }
-.site-path > summary span { color: var(--text-secondary); }
-.site-path > summary span[data-kind="warn"] { color: var(--status-warn); }
-.site-path > summary span[data-kind="crit"] { color: var(--text-on-danger); background: var(--status-crit); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); }
-.site-path[open] ul { margin-top: var(--space-2); }
+.site-path > h3 { display: block; margin: 0; cursor: default; }
+.site-path > :is(summary, h3) span { color: var(--text-secondary); }
+.site-path > :is(summary, h3) span[data-kind="warn"] { color: var(--status-warn); }
+.site-path > :is(summary, h3) span[data-kind="crit"] { color: var(--text-on-danger); background: var(--status-crit); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); }
+.site-path:is([open], section) ul { margin-top: var(--space-2); }
 .site-path ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .site-path li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
 /* D-517 10 화면 수용(1920×1080 무스크롤) — 넓은 단에서 관제 경로는 제목과 세 단어를 한 줄로 둔다(세 줄이면 레일이 넘친다). */
@@ -669,7 +666,7 @@ main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-it
   .ops-block > .console-diagnostics { grid-column: 2; grid-row: 3; }
 }
 
-.log-panel[open] > summary { display: flex; align-items: center; margin-bottom: 0; }
+.log-panel > h2 { display: flex; align-items: center; margin: 0; cursor: default; }
 .console-secondary > .dispatch-control { flex-wrap: wrap; }
 .console-secondary > .dispatch-control small { white-space: normal; }
 .map-head > #map-display-mode { flex: 0 1 auto; min-width: 0; max-width: 100%; }

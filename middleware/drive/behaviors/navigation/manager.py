@@ -19,7 +19,7 @@ from .goal_contract import NavExecutor as NavExecutor, NavGoalSpec as NavGoalSpe
 from .backend_events import on_backend_unknown, on_correlated_result, on_goal_accepted, on_result
 from .native_handover import handoff_output_blocked, native_readback, observe_twist, with_terminal_navigation
 from .planned_path import path_for_reservation, prepare_path, reserve_planned_goal
-from .route import route, route_closed, route_progress, route_status
+from .route import route, route_closed, route_extend, route_progress, route_status
 
 
 _IDLE_STATES = {NavigationState.IDLE, NavigationState.ARRIVED,
@@ -38,11 +38,12 @@ class NavigationManager:
     def __init__(self, events, state_manager, waypoints, safety,
                  map_id_provider=None, stuck_timeout_s: float = 30.0,
                  stuck_min_progress: float = 0.05, readiness=None,
-                 clock=time.monotonic, lease_clock=time.monotonic) -> None:
+                 clock=time.monotonic, lease_clock=time.monotonic, modes=None) -> None:
         self._events = events
         self._state = state_manager
         self._waypoints = waypoints
         self._safety = safety
+        self._modes = modes
         # Optional ROS-free gate supplied by CoreServices.  The bridge updates
         # it from lifecycle/adapter observations; keeping the dependency
         # duck-typed preserves the host-testable navigation facade.
@@ -555,6 +556,7 @@ class NavigationManager:
     def capture_native_operation(self, run_id: UUID | None = None): return self.native.capture(self._lock, run_id)
 
     route = route
+    route_extend = route_extend
     route_status = route_status
     on_goal_accepted = on_goal_accepted
     on_result = on_result

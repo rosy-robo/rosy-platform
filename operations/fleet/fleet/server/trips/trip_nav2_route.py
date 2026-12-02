@@ -246,46 +246,34 @@ async def _handle_nav2_failure(runner, live: LiveTrip, index: int, _s: float, po
             if body is None or route_key(body["segments"]) == route_key(live.segments[index:]):
                 continue
             live.view["hold"] = {
-                "reason": "replan", "map_version": body["map_version"],
+                "reason": "replan", "map_version": body["map_version"], "source": "nav2_problem",
                 "plan": {k: body[k] for k in ("segments", "places", "actions")},
-                "length_m": body["length_m"], "eta_s": body["eta_s"],
-                "source": "nav2_problem", "blocked_edges": sorted(closed),
-            }
+                "length_m": body["length_m"], "eta_s": body["eta_s"], "blocked_edges": sorted(closed)}
             confirmed = await runner._ai_confirm(live, "fleet-rule")
             if confirmed:
                 live.nav2_replans += 1
                 live.nav2_blocked.update(closed)
-                live.nav2_retries = 0
-                live.nav2_retry_at = -math.inf
-                live.progress_at = now
+                live.nav2_retries, live.nav2_retry_at, live.progress_at = 0, -math.inf, now
                 live.view["detail"]["nav2_problem"] = {
-                    "state": "rerouted", "blocked_edges": sorted(closed), "replans": live.nav2_replans, "at": now,
-                }
+                    "state": "rerouted", "blocked_edges": sorted(closed), "replans": live.nav2_replans, "at": now}
                 return
             if live.view["hold"] is not None:
                 live.view["detail"]["nav2_problem"] = {
                     "state": "held", "code": live.view["detail"].get("ai_replan_refused") or "NAV2_FAILED",
-                    "blocked_edges": sorted(closed), "at": now,
-                }
+                    "blocked_edges": sorted(closed), "at": now}
                 return
     if live.nav2_retries < NAV2_RETRIES:
         live.nav2_retries += 1
-        live.nav2_retry_at = now + NAV2_RETRY_S
-        # Bound retry cooldown without tripping stall_s during Fleet recovery.
-        live.progress_at = now
+        live.nav2_retry_at, live.progress_at = now + NAV2_RETRY_S, now
         live.view["detail"]["nav2_problem"] = {
             "state": "retry_wait", "attempt": live.nav2_retries, "max_retries": NAV2_RETRIES,
-            "retry_at": live.nav2_retry_at, "edge_id": live.segments[index]["edge_id"], "at": now,
-        }
+            "retry_at": live.nav2_retry_at, "edge_id": live.segments[index]["edge_id"], "at": now}
         return
     edge_id = live.segments[index]["edge_id"]
-    live.view["hold"] = {
-        "reason": "nav2_problem", "code": "NAV2_FAILED", "plan": None,
-        "edge_id": edge_id, "attempts": live.nav2_retries, "at": now,
-    }
-    live.view["detail"]["nav2_problem"] = {
-        "state": "held", "code": "NAV2_FAILED", "edge_id": edge_id, "attempts": live.nav2_retries, "at": now,
-    }
+    live.view["hold"] = {"reason": "nav2_problem", "code": "NAV2_FAILED", "plan": None,
+                         "edge_id": edge_id, "attempts": live.nav2_retries, "at": now}
+    live.view["detail"]["nav2_problem"] = {"state": "held", "code": "NAV2_FAILED",
+                                           "edge_id": edge_id, "attempts": live.nav2_retries, "at": now}
 
 
 def _route_finished(runner, live: LiveTrip, index: int, s: float, nav: str | None,
@@ -344,7 +332,24 @@ async def step_nav2_route(runner, live: LiveTrip, index: int, s: float, pose) ->
     # A segment end whose stop footprint reaches the cut is no whole-segment target: a hold point on it instead.
     target_end, cut_seg = footprint_end(runner, live, index, target_end)
     names = _blockers(live)
+    preempt_extend, active_owner = False, None
+
+    def _clear_preempt() -> None:
+        if live.active_route is not None and live.active_route.get("preempt_extend"):
+            live.active_route = {k: v for k, v in live.active_route.items()
+                                 if k not in ("preempt_extend", "superseded")}
+
+    async def _fallback_cancel() -> None:
+        if not preempt_extend:
+            return
+        await _cancel_active_route(runner, live, robot_id, nav)
+        if live.open:
+            fence(live, index if cut_seg is None else cut_seg, names)
+            if cut_seg is not None:
+                traffic_hold(live, names)
+
     if live.active_route is not None:
+        _clear_preempt()
         if (live.active_route.get("wait_prefix") and not live.active_route.get("superseded")
                 and await supervise_wait_prefix(runner, live, active, nav, state, pose, cut_seg,
                                                 robot_id in runner.autonomous_robots,
@@ -354,13 +359,15 @@ async def step_nav2_route(runner, live: LiveTrip, index: int, s: float, pose) ->
                 or (live.view["detail"].get("goal_frame") or {}).get("binding_id") is not None):
             await recheck_binding(runner, live, active)
             if not live.open or live.view["detail"].get("localization_wait"):
+                _clear_preempt()
                 return
         if nav is not None and live.active_route is not None:
             live.active_route["nav_state"] = nav
         if live.active_route is not None and await observe_lane_departure(runner, live, index, pose, state, nav):
-            live.active_route = {**live.active_route, "superseded": True}  # D-1080: cancel, ack, resend from here
+            live.active_route = {**live.active_route, "superseded": True, "preempt_extend": False}
         verdict = _route_finished(runner, live, index, s, nav, target_end=target_end, pose=pose)
         if verdict == "aborted":
+            _clear_preempt()
             if nav == "FAILED" and await _start_camera_finish(runner, live, index, s, active):
                 return
             if nav == "FAILED" and robot_id in runner.autonomous_robots:
@@ -371,173 +378,199 @@ async def step_nav2_route(runner, live: LiveTrip, index: int, s: float, pose) ->
         if live.active_route and (live.active_route.get("superseded") or (
                 not live.active_route.get("hold_point")  # a covered hold point runs on under the cut
                 and (target_end is None or live.active_route["end_index"] > target_end))):
-            was_hold = bool(live.active_route.get("hold_point"))
-            await _cancel_active_route(runner, live, robot_id, nav)
-            if not live.open:
-                return
-            # A hold point would replace it: fence any real cancel, never a replacement in this period.
-            if was_hold or (cut_seg is not None and nav not in ("ARRIVED", "IDLE")):
-                fence(live, index if cut_seg is None else cut_seg, names)
-            if was_hold or cut_seg is not None:
-                if cut_seg is not None:
-                    traffic_hold(live, names)
-                return
+            active_owner = live.active_route.get("road_speed_owner")
+            preempt_extend = bool(live.active_route.get("preempt_extend") and active_owner)
+            if not preempt_extend:
+                was_hold = bool(live.active_route.get("hold_point"))
+                await _cancel_active_route(runner, live, robot_id, nav)
+                if not live.open:
+                    return
+                # A hold point would replace it: fence any real cancel, never a replacement in this period.
+                if was_hold or (cut_seg is not None and nav not in ("ARRIVED", "IDLE")):
+                    fence(live, index if cut_seg is None else cut_seg, names)
+                if was_hold or cut_seg is not None:
+                    if cut_seg is not None:
+                        traffic_hold(live, names)
+                    return
         elif verdict == "busy":
             if live.active_route.get("road_speed_owner") and nav in _NAV_RUNNING:
                 await runner.road_speed.renew(runner, live, active, index, s, pose)
             return
-    hold_s = None
-    if cut_seg is not None:
-        traffic_hold(live, names)
-        if live.view["hold"] is None:
-            hold_s = hold_or_wait(runner, live, active, index, s, cut_seg, names)
-        if hold_s is None and target_end is None:
-            return
-    if hold_s is None:
-        live.view["detail"].pop("traffic_hold", None)
-    if fenced(live, state, nav):
-        return
-    now = runner._clock()
-    if now < live.nav2_retry_at:
-        demand = getattr(runner, "road_vision_demand", None)
-        observed = demand.new_peer_observations(live, active[1].map_id, now) if demand and live.active_route is None else None
-        if not observed:
-            return
-        (live.view["detail"].get("peer_wait") or {})["observation_retry"] = observed  # a hold point retries without one
-    if (target_end == index and target_end < len(live.segments) - 1
-            and live.segments[index]["s_to"] - s <= runner.config.arrive_free_m and live.view["hold"] is None):
-        traffic_hold(live, names)
-        return
-    if not await ready_free_goal(runner, live) or not live.open:
-        return
-    end_index = target_end
-    detail = live.view["detail"]
-    wait = detail.get("peer_wait") or {}
-    prefix = None
-    if hold_s is not None:
-        end_index = cut_seg
-    elif wait.pop("try_wait_place", False):
-        prefix, why = reserved_wait(runner, live, active, index, s, target_end)
-        if prefix is None:
-            detail["wait_prefix"] = {"state": "held", "reason": why, "waiting_on": wait["waiting_on"]}
-    if prefix is not None:
-        end_index = prefix
-    site_pts = sample_nav2_route(live.graph, live.segments, index, s, end_index, walls=getattr(active[1], "walls", ()),
-                                 here=(pose.x, pose.y), end_s=hold_s, recentre=recovery_resend(live))
-    robot_pts, frame_err = _convert_points(runner, live, active, site_pts, pose, state)
-    if robot_pts is None:
-        if (frame_err or {}).get("binding") == "ROBOT_NOT_LOCALIZED":
-            diag = loc_diag_from_state(state, runner._store.map_bindings.active(robot_id))
-            if await hold_transient_localization(runner, live, robot_id, diag):
-                return
-        await runner._stop(live, "stopped", "map_frame", frame_err)
-        return
-    payload = [
-        {"x": round(rx, 4), "y": round(ry, 4), "kind": kind, **({"yaw": round(ryaw, 4)} if kind == "stop" else {})}
-        for rx, ry, ryaw, kind in robot_pts
-    ]
-    options = {}
-    if (answer := _table_answer(runner, live)) is not None:
-        options["table_peers"] = answer["peers"]
-    controlled = getattr(runner, "road_speed", None) is not None and (
-        prefix is not None or hold_s is not None or live.nav2_binding_scope is not None or runner.config.map_binding_required
-        or runner._store.rules.active_rules() is not None)
-    if controlled:
-        if runner._route is None:
-            raise _GoalRefused("ROAD_SPEED_AUTHORITY_UNAVAILABLE")
-        options["road_speed_controlled"] = True
-    if live.nav2_binding_scope is not None:
-        if runner._route is None:
-            raise _GoalRefused("BOUND_NAV2_ROUTE_UNAVAILABLE")
-        frame = live.view["detail"]["goal_frame"]
-        options["route_binding"] = {"site_map_id": frame["map_id"], "site_map_version": frame["map_version"],
-                                    "map_grid_id": frame["map_grid_id"], "binding_id": frame["binding_id"]}
-        if hold_s is None and runner._strict_named_stop(live, end_index) is not None:  # a hold point is no named stop
-            options["attempt_id"] = str(uuid4())
-            record_stop_dispatch(runner, live, active, options["attempt_id"], site_pts[-1][:3], robot_pts[-1][:3])
-    scope = None
-    if prefix is not None:
-        revision = live.route_rev
-        def reserved():
-            return (live.route_rev == revision and live.at is not None
-                    and reserved_wait(runner, live, active, *live.at, target_end)[0] == prefix)
-        centerline = road_centerline(live, index, s, prefix)
-        expected = [centerline[0], *(point[:2] for point in site_pts)]
-        scope = prefix_guard.set((robot_id, active[1].map_id, set(wait["waiting_on"]), reserved, expected, centerline))
-    elif hold_s is not None:
-        scope = hold_guard(runner, live, active, index, s, cut_seg, hold_s, site_pts, names)
     try:
-        if runner._route is not None:
-            reply = await runner._call(runner._route(robot_id, payload, **options)) or {}
-        else:
-            fx, fy, fyaw, _ = robot_pts[-1]
-            reply = await runner._call(runner._goal(robot_id, fx, fy, fyaw)) or {}
-    except RoadSpeedRefused as exc:
-        raise TripError(409, exc.code) from exc
-    except RobotApiError as exc:
-        if exc.code == "NAVIGATION_ACTIVE":
-            live.view["detail"]["goal_wait"] = exc.message
+        hold_s = None
+        if cut_seg is not None:
+            traffic_hold(live, names)
+            if live.view["hold"] is None:
+                hold_s = hold_or_wait(runner, live, active, index, s, cut_seg, names)
+            if hold_s is None and target_end is None:
+                await _fallback_cancel()
+                return
+        if hold_s is None:
+            live.view["detail"].pop("traffic_hold", None)
+        if fenced(live, state, nav):
+            await _fallback_cancel()
             return
-        raise
-    finally:
-        if scope is not None:
-            prefix_guard.reset(scope)
-    await runner._after_send(live)
-    if not live.open:
-        return
-    if reply.get("accepted") is False or reply.get("queued"):
-        reason = reply.get("reason") or ""
-        if prefix is not None and reason == "WAIT_PREFIX_UNVERIFIED":
-            detail["wait_prefix"] = {"place": live.place(prefix), "state": "held", "reason": reason}
-            live.nav2_retry_at = runner._clock() + NAV2_TRANSIENT_RETRY_S
+        now = runner._clock()
+        if now < live.nav2_retry_at:
+            demand = getattr(runner, "road_vision_demand", None)
+            observed = demand.new_peer_observations(live, active[1].map_id, now) if demand and live.active_route is None else None
+            if not observed:
+                await _fallback_cancel()
+                return
+            (live.view["detail"].get("peer_wait") or {})["observation_retry"] = observed  # a hold point retries without one
+        if (target_end == index and target_end < len(live.segments) - 1
+                and live.segments[index]["s_to"] - s <= runner.config.arrive_free_m and live.view["hold"] is None):
+            traffic_hold(live, names)
+            await _fallback_cancel()
             return
-        if hold_s is not None and reason == "WAIT_PREFIX_UNVERIFIED":
-            detail["wait_prefix"] = held_receipt(cut_seg, reason, names)
-            live.nav2_retry_at = runner._clock() + NAV2_TRANSIENT_RETRY_S
+        if not await ready_free_goal(runner, live) or not live.open:
+            if live.open:
+                await _fallback_cancel()
             return
-        peer_wait = (reply.get("blocked_by") not in (None, robot_id)
-                       and reply.get("queued") is False
-                       and (reply.get("dispatch_attempted") is False or reply.get("cancel_confirmed") is True)
-                       and reason in ("LOCALIZATION_UNTRUSTED", "ROUTE_CONFLICT", "YIELDING", "MAP_FRAME_MISMATCH"))
-        if peer_wait or (robot_id in runner.autonomous_robots and reason in _TRANSIENT_GOAL_REFUSALS):
-            if peer_wait:
-                detail = live.view["detail"]
-                proof = _GoalRefused(reason, reply).detail["goal_admission"]
-                prior = detail.get("peer_wait") or {}
-                detail["peer_wait"] = {**proof, "since": prior.get("since", runner._clock()),
-                                       "checked_at": runner._clock(), "reason": reason}
-                if prior.get("observation_retry"):
-                    detail["last_peer_observation_retry"] = prior["observation_retry"]
-                if prefix is None and hold_s is None and downstream_refusal(reply, robot_id):
-                    detail["peer_wait"]["try_wait_place"] = True
-                elif prefix is not None:
-                    detail["wait_prefix"] = {"place": live.place(prefix), "state": "held", "reason": reason}
-                elif hold_s is not None:
-                    detail["wait_prefix"] = held_receipt(cut_seg, reason, names)
-            live.active_route = None
-            live.nav2_retry_at = runner._clock() + NAV2_TRANSIENT_RETRY_S
-            live.view["detail"]["goal_wait"] = reason
-            runner._fence(robot_id)
-            if peer_wait and reply.get("stage") == "pre_dispatch_peer_check" and reply.get("dispatch_attempted") is False:
-                await inspect_held_route(runner, live, state, payload)
-            return
-        if hold_own_untrusted_goal(runner, live, robot_id, reply, state):  # 2026-11-28: lost -> recover, resend
-            live.nav2_retry_at = runner._clock() + NAV2_TRANSIENT_RETRY_S
-            live.view["detail"]["goal_wait"] = reason
-            return
-        raise _GoalRefused(reason, reply)
-    if wait := detail.pop("peer_wait", None):
-        live.progress_at = runner._clock()
+        end_index = target_end
+        detail = live.view["detail"]
+        wait = detail.get("peer_wait") or {}
+        prefix = None
+        if hold_s is not None:
+            end_index = cut_seg
+        elif wait.pop("try_wait_place", False):
+            prefix, why = reserved_wait(runner, live, active, index, s, target_end)
+            if prefix is None:
+                detail["wait_prefix"] = {"state": "held", "reason": why, "waiting_on": wait["waiting_on"]}
         if prefix is not None:
-            detail["wait_prefix"] = {"place": live.place(prefix), "end_index": prefix, "state": "dispatched",
-                                     "waiting_on": wait.get("waiting_on"), "at": live.progress_at}
-            detail.pop("named_stop_dispatch", None)
-        else:
-            detail["last_peer_wait"] = {**wait, "cleared_at": live.progress_at}
-    if hold_s is not None:  # the receipt of every accepted hold-point send
-        hold_receipt(runner, live, cut_seg, hold_s, site_pts[-1][:2], names)
-    if "attempt_id" in options:
-        record_stop_operation(live, options["attempt_id"], reply)
+            end_index = prefix
+        site_pts = sample_nav2_route(live.graph, live.segments, index, s, end_index, walls=getattr(active[1], "walls", ()),
+                                     here=(pose.x, pose.y), end_s=hold_s, recentre=recovery_resend(live))
+        robot_pts, frame_err = _convert_points(runner, live, active, site_pts, pose, state)
+        if robot_pts is None:
+            if (frame_err or {}).get("binding") == "ROBOT_NOT_LOCALIZED":
+                diag = loc_diag_from_state(state, runner._store.map_bindings.active(robot_id))
+                if await hold_transient_localization(runner, live, robot_id, diag):
+                    await _fallback_cancel()
+                    return
+            await runner._stop(live, "stopped", "map_frame", frame_err)
+            return
+        payload = [
+            {"x": round(rx, 4), "y": round(ry, 4), "kind": kind, **({"yaw": round(ryaw, 4)} if kind == "stop" else {})}
+            for rx, ry, ryaw, kind in robot_pts
+        ]
+        options = {}
+        if (answer := _table_answer(runner, live)) is not None:
+            options["table_peers"] = answer["peers"]
+        controlled = getattr(runner, "road_speed", None) is not None and (
+            preempt_extend or prefix is not None or hold_s is not None or live.nav2_binding_scope is not None
+            or runner.config.map_binding_required or runner._store.rules.active_rules() is not None)
+        if controlled:
+            if runner._route is None:
+                raise _GoalRefused("ROAD_SPEED_AUTHORITY_UNAVAILABLE")
+            options["road_speed_controlled"] = True
+        if preempt_extend:
+            options["extend"] = True
+        if live.nav2_binding_scope is not None:
+            if runner._route is None:
+                raise _GoalRefused("BOUND_NAV2_ROUTE_UNAVAILABLE")
+            frame = live.view["detail"]["goal_frame"]
+            options["route_binding"] = {"site_map_id": frame["map_id"], "site_map_version": frame["map_version"],
+                                        "map_grid_id": frame["map_grid_id"], "binding_id": frame["binding_id"]}
+            if hold_s is None and runner._strict_named_stop(live, end_index) is not None:  # a hold point is no named stop
+                options["attempt_id"] = active_owner if preempt_extend else str(uuid4())
+                if not preempt_extend:
+                    record_stop_dispatch(runner, live, active, options["attempt_id"], site_pts[-1][:3], robot_pts[-1][:3])
+        scope = None
+        if prefix is not None:
+            revision = live.route_rev
+            def reserved():
+                return (live.route_rev == revision and live.at is not None
+                        and reserved_wait(runner, live, active, *live.at, target_end)[0] == prefix)
+            centerline = road_centerline(live, index, s, prefix)
+            expected = [centerline[0], *(point[:2] for point in site_pts)]
+            scope = prefix_guard.set((robot_id, active[1].map_id, set(wait["waiting_on"]), reserved, expected, centerline))
+        elif hold_s is not None:
+            scope = hold_guard(runner, live, active, index, s, cut_seg, hold_s, site_pts, names)
+        try:
+            if runner._route is not None:
+                reply = await runner._call(runner._route(robot_id, payload, **options)) or {}
+            else:
+                fx, fy, fyaw, _ = robot_pts[-1]
+                reply = await runner._call(runner._goal(robot_id, fx, fy, fyaw)) or {}
+        except RoadSpeedRefused as exc:
+            raise TripError(409, exc.code) from exc
+        except RobotApiError as exc:
+            if preempt_extend and getattr(exc, "status", None) in (409, 422):
+                await _fallback_cancel()
+                return
+            if exc.code == "NAVIGATION_ACTIVE":
+                live.view["detail"]["goal_wait"] = exc.message
+                return
+            raise
+        finally:
+            if scope is not None:
+                prefix_guard.reset(scope)
+        await runner._after_send(live)
+        if not live.open:
+            return
+        if reply.get("accepted") is False or reply.get("queued"):
+            if preempt_extend:
+                await _fallback_cancel()
+                return
+            reason = reply.get("reason") or ""
+            if prefix is not None and reason == "WAIT_PREFIX_UNVERIFIED":
+                detail["wait_prefix"] = {"place": live.place(prefix), "state": "held", "reason": reason}
+                live.nav2_retry_at = runner._clock() + NAV2_TRANSIENT_RETRY_S
+                return
+            if hold_s is not None and reason == "WAIT_PREFIX_UNVERIFIED":
+                detail["wait_prefix"] = held_receipt(cut_seg, reason, names)
+                live.nav2_retry_at = runner._clock() + NAV2_TRANSIENT_RETRY_S
+                return
+            peer_wait = (reply.get("blocked_by") not in (None, robot_id)
+                           and reply.get("queued") is False
+                           and (reply.get("dispatch_attempted") is False or reply.get("cancel_confirmed") is True)
+                           and reason in ("LOCALIZATION_UNTRUSTED", "ROUTE_CONFLICT", "YIELDING", "MAP_FRAME_MISMATCH"))
+            if peer_wait or (robot_id in runner.autonomous_robots and reason in _TRANSIENT_GOAL_REFUSALS):
+                if peer_wait:
+                    detail = live.view["detail"]
+                    proof = _GoalRefused(reason, reply).detail["goal_admission"]
+                    prior = detail.get("peer_wait") or {}
+                    detail["peer_wait"] = {**proof, "since": prior.get("since", runner._clock()),
+                                           "checked_at": runner._clock(), "reason": reason}
+                    if prior.get("observation_retry"):
+                        detail["last_peer_observation_retry"] = prior["observation_retry"]
+                    if prefix is None and hold_s is None and downstream_refusal(reply, robot_id):
+                        detail["peer_wait"]["try_wait_place"] = True
+                    elif prefix is not None:
+                        detail["wait_prefix"] = {"place": live.place(prefix), "state": "held", "reason": reason}
+                    elif hold_s is not None:
+                        detail["wait_prefix"] = held_receipt(cut_seg, reason, names)
+                live.active_route = None
+                live.nav2_retry_at = runner._clock() + NAV2_TRANSIENT_RETRY_S
+                live.view["detail"]["goal_wait"] = reason
+                runner._fence(robot_id)
+                if peer_wait and reply.get("stage") == "pre_dispatch_peer_check" and reply.get("dispatch_attempted") is False:
+                    await inspect_held_route(runner, live, state, payload)
+                return
+            if hold_own_untrusted_goal(runner, live, robot_id, reply, state):  # 2026-11-28: lost -> recover, resend
+                live.nav2_retry_at = runner._clock() + NAV2_TRANSIENT_RETRY_S
+                live.view["detail"]["goal_wait"] = reason
+                return
+            raise _GoalRefused(reason, reply)
+        if wait := detail.pop("peer_wait", None):
+            live.progress_at = runner._clock()
+            if prefix is not None:
+                detail["wait_prefix"] = {"place": live.place(prefix), "end_index": prefix, "state": "dispatched",
+                                         "waiting_on": wait.get("waiting_on"), "at": live.progress_at}
+                detail.pop("named_stop_dispatch", None)
+            else:
+                detail["last_peer_wait"] = {**wait, "cleared_at": live.progress_at}
+        if hold_s is not None:  # the receipt of every accepted hold-point send
+            hold_receipt(runner, live, cut_seg, hold_s, site_pts[-1][:2], names)
+        if "attempt_id" in options:
+            if preempt_extend:
+                record_stop_dispatch(runner, live, active, options["attempt_id"], site_pts[-1][:3], robot_pts[-1][:3])
+            record_stop_operation(live, options["attempt_id"], reply)
+    except BaseException:
+        if preempt_extend:
+            _clear_preempt()
+        raise
     live.command_ack_mono = time.monotonic()
     live.active_route = {"end_index": end_index, "points": len(payload),
                          **({"nav_state": "NAVIGATING"} if state is not None else {})}
