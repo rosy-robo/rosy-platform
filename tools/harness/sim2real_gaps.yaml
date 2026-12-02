@@ -362,16 +362,3 @@ gaps:
     owner: robot-43 (tools/sim two-arm)
     status: IN-PROGRESS
     next: 2026-11-10 surface-matched colours and lighting are in omx_two_arm_world.py (floor/table/belt/v11 plate/ship median RGB within 0.01-0.04 of the real top frame, top MAD 42.79, b_wrist MAD 72.36); add unmodelled background clutter only if visual policy training requires it (G-19 view offsets stay the geometry check)
-
-  - id: G-31
-    gap: ROSY World single-SSOT R2S/S2R pipeline (D-1094) passes static 3-engine export audit and stub coupled contract checks locally/CI, while native gz sdf -k, MuJoCo jaw-contact S3 rollout, Isaac PhysX slip, and real-site 7-stage S2R closure await lab GPU hosts
-    evidence:
-      - D-1094
-      - tools/sim/world_r2s_pipeline.py
-      - tools/sim/world_r2s_audit.py
-      - tools/sim/world_sim_roundtrip.py
-      - tools/sim/coupled_mujoco_bridge.py
-    tier: [M, R, infra]
-    owner: tools/sim / world
-    status: IN-PROGRESS
-    next: run world_r2s_audit.py --handoff <handoff> --out-dir <out> --run-engines --mujoco-backend mujoco --s3-physics-scene on lab PC once powered on, then attach verified factory receipts and real-site snapshot
