@@ -1,6 +1,6 @@
 ## D-945 모든 표면이 같은 뼈대를 쓰는 자리 규칙
 
-**Status:** Accepted (2026-11-01)
+**Status:** Accepted (2026-11-01). Amended by D-1091 (2026-11-29).
 
 ## Context
 

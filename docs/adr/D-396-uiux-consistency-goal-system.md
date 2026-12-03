@@ -1,6 +1,6 @@
 ## D-396 UI/UX 공용화·일관성 목표 체계 — 여섯 목표와 승격 규칙을 계약으로 강제한다
 
-**Status:** Accepted (2026-10-01, 사용자 승인). 개별 화면을 하나씩 고치는 일은 이 결정의 목표 아래에서만 한다.
+**Status:** Accepted (2026-10-01, 사용자 승인). 개별 화면을 하나씩 고치는 일은 이 결정의 목표 아래에서만 한다. Amended by D-1091 (2026-11-29).
 
 잇는 결정: [D-280](D-280-calm-intelligence-product-design-philosophy.md) · [D-359](D-359-theme-ready-tokens-shared-controls-and-responsive-tiers.md) · [D-370](D-370-site-app-roles-names-and-shared-link.md) · [D-394](D-394-display-cards-are-a-contract-devices-are-profiles.md) · [D-153](D-153-ui-ux.md).
 
