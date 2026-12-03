@@ -94,4 +94,11 @@ install(FILES
   DESTINATION share/${PROJECT_NAME}/meshes
 )
 
+install(FILES
+  rosy-ds/rosy-tokens.css
+  rosy-ds/rosy-ui.css
+  rosy-ds/rosy-ui.js
+  DESTINATION share/${PROJECT_NAME}/rosy-ds
+)
+
 ament_package()

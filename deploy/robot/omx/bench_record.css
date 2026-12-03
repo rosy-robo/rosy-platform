@@ -199,7 +199,9 @@ select option:disabled{color:#767b82}
 .acc-card{padding:0}
 .acc-sum{list-style:none;cursor:pointer;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .acc-sum::-webkit-details-marker{display:none}
-.acc-card[open] .acc-sum{border-bottom:1px solid var(--bd-sub)}
+.acc-card[open] .acc-sum,
+.acc-card:not(details) > .acc-sum{border-bottom:1px solid var(--bd-sub)}
+.acc-card:not(details) > .acc-sum{cursor:default}
 .acc-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-width:0}
 .sum-line{font-size:.82rem;color:var(--ink-q)}
 .acc-body{padding:12px 14px}

@@ -1238,7 +1238,7 @@ def test_arm_ab_ui_priority_layout_no_wrap_and_camera_health_contract():
     assert '.app-topbar:has(.drawer-menu-wrap.open){padding-bottom:44px}' in css
     assert not re.search(r'\b(?:transition|animation)\b|@keyframes', css)
     assert '<details class="card acc-card sb-sec" id="sec-status"' in html and 'id="sec-status" open' not in html
-    assert '<details id="sb-joint-caps-box"' in html
+    assert '<section id="sb-joint-caps-box"' in html
     assert 'class="pill-btn active" data-tfilter="arm" aria-pressed="true"' in html
     assert 'id="cleanup-empty-ds-btn"' in html and 'id="ev-delete-empty-btn"' in html
     assert "OPTIONAL_CAMS=new Set(['arm_s_top'])" in cam_js and 'function expectedCamsForArm(' in cam_js

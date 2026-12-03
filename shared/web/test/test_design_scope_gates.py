@@ -34,6 +34,8 @@ ROSE_FILES = {
     "shared/web/tokens.css",                 # 팔레트 원본(정의)
     "shared/web/components.css",             # ui-brand 워드마크
     "shared/web/app-shell.css",              # 레일의 현재 위치 표식(D-741, D-277 역할 메뉴)
+    "shared/web/rosy-ds/rosy-tokens.css",    # generated rosy-ds artifact synced from tokens.css / components.css
+    "shared/web/rosy-ds/rosy-ui.css",        # generated rosy-ds artifact synced from tokens.css / components.css
     "middleware/robot_ui/robot/styles.css",                  # 레거시 셸 워드마크(.brand b)
     "middleware/robot_ui/robot/shell/shell.css",             # 역할 메뉴 위치 표식(팔레트 게이트 핀)
 }

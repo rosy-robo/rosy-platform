@@ -552,12 +552,15 @@ def test_type_sizes_come_from_the_scale():
 
 
 def test_wordmark_fit_is_owned_only_by_the_shared_brand():
-    owner = TOKENS.parent / "components.css"
+    owners = {
+        (TOKENS.parent / "components.css").resolve(),
+        (TOKENS.parent / "rosy-ds" / "rosy-ui.css").resolve(),
+    }
     for path, css in registered_style_sources():
         css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
         for selector, body in re.findall(r"([^{}]+)\{([^}]*)\}", css):
             if "var(--brand-wordmark-size)" in body:
-                assert path.resolve() == owner.resolve() and selector.strip() == "ui-brand b", \
+                assert path.resolve() in owners and selector.strip() == "ui-brand b", \
                     f"wordmark fit belongs to ui-brand, not {path}: {selector.strip()}"
 
 
