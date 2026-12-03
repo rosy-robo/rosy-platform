@@ -932,7 +932,7 @@ def test_modules_runner_gates():
     """D-762 stage 1: `modules` gates since 2026-10-27; only sensing still reports."""
     repo = _real_repo()
     matrix = affected.ci_matrix(repo, affected.Selection("full", []))["include"]
-    assert sorted(e["name"] for e in matrix if not e["gating"] and not e["name"].startswith("sensing")) == []
+    assert sorted(e["name"] for e in matrix if not e["gating"]) == []
 
 
 def test_unknown_paths_are_listed_with_a_hint_in_json_and_print(sample, capsys):
