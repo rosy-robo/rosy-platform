@@ -145,7 +145,9 @@ def run_plan_and_preflight(
     if out_dir is not None:
         _write_json(Path(out_dir) / "object_model.json", model)
         _write_json(Path(out_dir) / "grasp_candidates.json", cands)
-        job, hosts = _verify_job(Path(out_dir), (code_sha or omx_loop.code_sha()).split("+")[0], caps_by_host)
+        sha = code_sha or omx_loop.code_sha()
+        if not sha.endswith("+dirty"):  # a host checks out this sha: a job from uncommitted tools/deploy code would verify other code
+            job, hosts = _verify_job(Path(out_dir), sha, caps_by_host)
     ad_hoc_obj = fs.get("ad_hoc_object") or {
         "id": fs.get("object") or "target",
         "centre_mm": fs["centre_mm"],

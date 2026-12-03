@@ -59,6 +59,11 @@ def test_happy_path_writes_proposal_job_and_attempt_record(monkeypatch, tmp_path
     assert r["chosen"] == res["chosen_candidate"] and (tmp_path / "proposal.json").is_file() and (tmp_path / "object_model.json").is_file()
 
 
+def test_no_verify_job_from_uncommitted_code(monkeypatch, tmp_path):
+    run(monkeypatch, tmp_path, model(), code_sha=SHA + "+dirty")
+    assert not (tmp_path / "verify_job.json").exists()  # a host would check out SHA, not the code that made the candidates
+
+
 def test_job_is_queued_only_when_a_host_has_every_capability(monkeypatch, tmp_path):
     res = run(monkeypatch, tmp_path, model(), caps_by_host={"g@1": {"mujoco_egl", "nvidia_gpu"}, "a@2": {"mujoco_egl"}})
     assert res["verify_job"]["state"] == "queued" and res["attempt_record"]["verify"]["hosts"] == ["g@1"]
