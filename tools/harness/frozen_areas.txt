@@ -1,0 +1,20 @@
+# 저장소 상대 경로 한 줄씩. # 뒤에는 표 4-2의 선정 근거와 표시 날짜를 적는다.
+learning/curation/pinky # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+learning/training/pinky # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+learning/evaluation/world_model # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+learning/training/world_model # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+learning/evaluation/decision # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+operations/prediction # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+operations/processes/cell # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+operations/signal_observation # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+operations/site_devices/dock/firmware # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+operations/site_devices/signal/firmware # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+middleware/devices/rasptank/profile # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+middleware/drive/planning/nav2/native_map # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+middleware/drive/runtime # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+integrations/messaging/discord # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+tools/ssh # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+tools/icons # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
+tools/device_twin # 30일 개발 1건, 골든 경로 G1 밖, 2026-11-30
+tools/validation # 30일 개발 1건, 골든 경로 G1 밖, 2026-11-30
+tools/perception_prototype # 30일 개발 0건, 골든 경로 G1 밖, 2026-11-30
