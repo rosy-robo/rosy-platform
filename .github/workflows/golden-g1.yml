@@ -4,7 +4,7 @@ name: golden-g1
 # Daily, by hand, and on a PR that changes the checker. GAP (no path yet) passes; FAIL fails the job.
 on:
   schedule:
-    - cron: "0 19 * * *"   # 04:00 KST daily
+    - cron: "17 19 * * *"   # 04:17 KST daily; off the hour, where GitHub delays or drops schedules
   workflow_dispatch:
   pull_request:
     paths:

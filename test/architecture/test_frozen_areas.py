@@ -32,6 +32,7 @@ FROZEN = {
     "tools/icons": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
     "tools/device_twin": "30일 개발 1건, 골든 경로 G1 밖, 2026-11-30",
     "tools/validation": "30일 개발 1건, 골든 경로 G1 밖, 2026-11-30",
+    "operations/apps/games": "4-3 확인 항목, 경기 보드 G1 밖, 2026-12-03 사용자 '추천대로' 동결",
     "tools/perception_prototype": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
 }
 
