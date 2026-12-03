@@ -2,10 +2,16 @@
 def canonical = file(project.ext.rosyTokenSource)
 def generated = layout.buildDirectory.dir('generated/rosy-tokens')
 def packageName = project.ext.rosyTokenPackage
+def xmlRoles = project.ext.has('rosyTokenXmlRoles') ? project.ext.rosyTokenXmlRoles : null
+def generatedRes = xmlRoles ? layout.buildDirectory.dir('generated/rosy-tokens-res') : null
 def nativeTokens = tasks.register('generateNativeTokens') {
     inputs.file(canonical)
     inputs.property('packageName', packageName)
     outputs.dir(generated)
+    if (xmlRoles) {
+        inputs.property('xmlRoles', xmlRoles.toString())
+        outputs.dir(generatedRes)
+    }
     doLast {
         def css = canonical.getText('UTF-8')
         def darkMatch = css =~ /(?s):root,\s*\[data-theme="dark"\]\s*\{([^}]+)\}/
@@ -35,15 +41,29 @@ def nativeTokens = tasks.register('generateNativeTokens') {
             if (!alpha.find()) throw new GradleException("Missing ink alpha --$name")
             metrics += "    const val ${pascal(name)}Alpha = ${Double.parseDouble(alpha.group(1)) / 100}f // --$name"
         }
+        def colourHex = [:]
         def colours = (dark =~ /--([a-z0-9-]+)\s*:\s*#([a-fA-F0-9]{6});/).collect {
-            "    val ${pascal(it[1])} = 0xFF${it[2].toUpperCase(Locale.ROOT)}.toInt() // --${it[1]}"
+            def hex = it[2].toUpperCase(Locale.ROOT)
+            colourHex[it[1]] = hex
+            "    val ${pascal(it[1])} = 0xFF${hex}.toInt() // --${it[1]}"
         }
         def folder = generated.get().dir(packageName.replace('.', '/')).asFile
         folder.mkdirs()
         ['RosyMetrics': metrics, 'RosyTokenColors': colours].each { name, body ->
             new File(folder, "${name}.kt").setText("package $packageName\n\n// Generated from shared/web/tokens.css; do not edit.\nobject $name {\n${body.join('\n')}\n}\n", 'UTF-8')
         }
+        if (xmlRoles) {
+            def xmlLines = xmlRoles.collect { role, token ->
+                def hex = colourHex[token]
+                if (hex == null) throw new GradleException("Canonical native token --$token is missing")
+                "    <color name=\"rosy_${role}\">#${hex}</color>"
+            }
+            def paletteXml = generatedRes.get().file('values/palette.xml').asFile
+            paletteXml.parentFile.mkdirs()
+            paletteXml.setText("<resources>\n${xmlLines.join('\n')}\n</resources>\n", 'UTF-8')
+        }
     }
 }
 android.sourceSets.getByName('main').java.srcDir(generated)
+if (generatedRes) { android.sourceSets.getByName('main').res.srcDir(generatedRes) }
 tasks.named('preBuild') { dependsOn(nativeTokens) }
