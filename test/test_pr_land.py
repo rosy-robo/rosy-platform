@@ -196,7 +196,12 @@ def test_refuses_missing_base_instead_of_head_caret(monkeypatch, tmp_path):
 def test_ci_runnable_excludes_lab_only_omx_browser_alone_and_sim():
     assert pr_land.ci_runnable(["operations/world/test"])
     assert not pr_land.ci_runnable(["middleware/devices/omx/adapter/test"])
-    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "operations/fleet/test"])
+    # D-1092 3: the browser opt-in runs on GitHub; a lab file or a folder above one still needs the lab.
+    assert pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "operations/fleet/test"])
+    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "middleware/devices/omx/adapter/test/test_pilot_sim_browser.py"])
+    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "middleware/devices"])
+    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "test/learning/perception/test_learning_workflow_pipeline_browser.py"])
+    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "ROSY_JOB_ALONE=1", "operations/fleet/test"])
     assert not pr_land.ci_runnable(["ROSY_JOB_ALONE=1", "test/test_platform_g1_timing.py"])
     assert not pr_land.ci_runnable(["integrations/simulation/gazebo/test"])
     assert not pr_land.ci_runnable(["test/learning/perception/test_learning_workflow_pipeline_browser.py"])
@@ -220,7 +225,7 @@ def test_mixed_ci_entries_need_no_lab_but_omx_and_browser_parts_stay(monkeypatch
     assert _required(monkeypatch, [mixed + omx]) == [omx]
     brow = "test/learning/perception/test_learning_workflow_pipeline_browser.py"
     assert _required(monkeypatch, [mixed + [brow]]) == [[brow]]
-    assert _required(monkeypatch, [["ROSY_RUN_BROWSER_TESTS=1"] + mixed]) != []
+    assert _required(monkeypatch, [["ROSY_RUN_BROWSER_TESTS=1"] + mixed]) == [], "D-1092 3: the opt-in runs in the PR's CI run"
 
 
 def test_what_this_prs_own_ci_run_executes_is_not_lab_evidence(monkeypatch):

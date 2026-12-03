@@ -465,7 +465,9 @@ jobs:
               browser = [p for p in targets if _is_ci_browser(p)]
               rest = [p for p in targets if p not in browser]
               if rest:
-                  runs.append(([*rest, *flags], job_environment))
+                  # D-1092 3: a selected opt-in browser file outside the Fleet roots is landing evidence too, so STRICT.
+                  opted = job_environment.get("ROSY_RUN_BROWSER_TESTS") == "1" and all("::" not in p and p.endswith("_browser.py") for p in rest)
+                  runs.append(([*rest, *flags], {**job_environment, **({"ROSY_BROWSER_STRICT": "1"} if opted else {})}))
               if browser:
                   # STRICT (vacuous-run check) judges the whole run, so only for whole browser FILES; a directory,
                   # mixed list or "::" node id selects part of a file or holds legitimate skips.
