@@ -329,7 +329,7 @@ SHA = "a" * 40
 
 
 def _job(**kw):
-    argv = [sys.executable, loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", SHA, "cmd", "--", "python tools/sim/omx_twin.py report out"]
+    argv = [sys.executable, loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", SHA, "cmd", "--", "MUJOCO_GL=egl python tools/sim/omx_two_arm_teacher.py validate stack --out out"]
     base = dict(kind="sim_verify", code_sha=SHA, inputs=[], argv=argv, requires=["mujoco_egl", "nvidia_gpu"], outputs=["out/report.md"])
     return loop.compute_job(**{**base, **kw})
 
@@ -349,6 +349,43 @@ def test_compute_job_roundtrips_and_waits_for_a_host_with_every_capability(tmp_p
 def test_compute_job_refuses_what_the_guard_or_the_spec_forbids(bad):
     with pytest.raises(loop.Refused):
         _job(**bad)
+
+
+def _cmd(payload):
+    return [sys.executable, loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", SHA, "cmd", "--", payload]
+
+
+@pytest.mark.parametrize("kind,payload", [
+    ("sim_verify", "python tools/sim/omx_two_arm_teacher.py run stack --out out"),  # run is sim_episodes, not verify
+    ("train", "python tools/sim/omx_two_arm_policy.py evaluate --model m"),
+    ("eval", "python tools/sim/omx_two_arm_policy.py round --root r"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root r; rm -rf ~"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root r && true"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root r | tee x"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root `id`"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root $(id)"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root r > /etc/x"),
+    ("train", "bash -c 'python tools/sim/omx_two_arm_policy.py round'"),
+    ("train", "python -c 'import os' tools/sim/omx_two_arm_policy.py round"),
+    ("train", "LD_PRELOAD=x python tools/sim/omx_two_arm_policy.py round --root r"),
+    ("sim_episodes", "python tools/sim/omx_twin.py replay ep")])
+def test_compute_job_remote_command_must_be_one_allowed_tool_call(kind, payload):
+    with pytest.raises(loop.Refused):
+        _job(kind=kind, argv=_cmd(payload))
+
+
+def test_compute_job_remote_command_accepts_each_kinds_own_tool():
+    py = loop.host_caps.python("lerobot")
+    for kind, cmd in [("train", f"{py} tools/sim/omx_two_arm_policy.py round --root r --seeds 30 --steps 60000"),
+                      ("eval", "MUJOCO_GL=egl python tools/sim/omx_two_arm_policy.py evaluate --model m --out o"),
+                      ("sim_episodes", "python tools/sim/omx_two_arm_skill.py anything --out o"),
+                      ("sim_episodes", "python tools/sim/omx_two_arm_teacher.py run stack --out o")]:
+        assert _job(kind=kind, argv=_cmd(cmd))["kind"] == kind
+
+
+def test_compute_job_remote_sim_needs_cmd_not_a_bench():
+    with pytest.raises(loop.Refused):
+        _job(argv=[sys.executable, loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", SHA, "swarm_bench"])
 
 
 def test_compute_job_input_digest_is_recorded_and_a_missing_input_refused(tmp_path):

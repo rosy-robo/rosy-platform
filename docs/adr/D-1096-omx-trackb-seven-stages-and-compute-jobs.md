@@ -45,5 +45,6 @@
 
 - 새 NVIDIA 장비는 lab-hosts 한 줄과 provision으로 붙고 코드 수정이 없다. `lerobot` venv 설치는 그 장비 준비 때 만든다(지금 provision 스크립트 없음).
 - 능력은 파일 존재만 본다(GPU·EGL 동작 시험 아님). 처음 오동작이 나면 스모크로 올린다.
-- `omx_twin_night.py`의 호스트별 `--jobs`(model 6)는 `--jobs`(기본 3)로 합쳤다.
+- `omx_twin_night.py`의 호스트별 `--jobs`(model 6, ai 3)는 단일 `--jobs`(기본 3)로 합쳤다. 기록된 선택이다: 모델 PC 밤 처리량은 레인당 절반으로 준다. 필요하면 `--jobs 6`을 준다. 호스트 코어 수에서 자동으로 정하지 않는다(GPU 장비의 값은 아직 모른다).
+- 계산 작업이 remote_sim으로 가면 `cmd --` 뒤 명령은 종류별 OMX 도구 한 줄이어야 한다(sim_verify=teacher validate, sim_episodes=teacher run·skill, train=policy round, eval=policy evaluate). 셸 메타문자와 두 번째 명령은 거절한다.
 - 시뮬·학습은 이 ADR 범위에서 실행하지 않는다.

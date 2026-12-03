@@ -21,6 +21,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -82,6 +83,26 @@ JOB_SCHEMA, JOB_KINDS = "rosy.omx-compute-job.v1", ("sim_verify", "sim_episodes"
 JOB_STATES = ("queued", "waiting_for_host", "running", "done", "failed")
 
 
+TEACHER, SKILL, POLICY = "tools/sim/omx_two_arm_teacher.py", "tools/sim/omx_two_arm_skill.py", "tools/sim/omx_two_arm_policy.py"
+JOB_TOOLS = {"sim_verify": {(TEACHER, "validate")}, "sim_episodes": {(TEACHER, "run"), (SKILL, None)},
+             "train": {(POLICY, "round")}, "eval": {(POLICY, "evaluate")}}  # (script, subcommand or None = any) a remote_sim "cmd --" may start with, by kind
+
+
+def job_command_ok(kind, payload) -> bool:
+    """The remote command is one allowed OMX tool call: optional MUJOCO_GL=egl, python or a host_caps interpreter, the kind's script and
+    subcommand, then plain words (no shell metacharacter, no second command, no pipe or substitution)."""
+    rest = payload.removeprefix("MUJOCO_GL=egl ")
+    for py in ("python", "python3", *(host_caps.python(c) for c in ("mujoco_egl", "lerobot"))):
+        if rest.startswith(py + " "):
+            rest = rest[len(py) + 1:]
+            break
+    else:
+        return False
+    words = rest.split()
+    return bool(words) and re.fullmatch(r"[\w ./:=,@+-]+", rest) is not None and \
+        ((words[0], words[1] if len(words) > 1 else None) in JOB_TOOLS[kind] or (words[0], None) in JOB_TOOLS[kind])
+
+
 def compute_job(kind, code_sha, inputs, argv, requires, outputs, state="queued") -> dict:
     """A compute job spec (D-793: it asks for a run, it never runs one). argv is one allowed tool CLI (guard); for remote_sim it names
     the same sha and --needs as the spec, so the existing remote_sim/remote_job path places and runs it on a host that probes with
@@ -111,8 +132,9 @@ def validate_job(job) -> None:
         opt = lambda k: toks[toks.index(k) + 1] if k in toks[:-1] else ""  # noqa: E731
         if opt("--sha") != sha or opt("--needs").split(",") != (job["requires"] or [""]):
             raise Refused("refused: remote_sim --sha/--needs must equal the job's code_sha/requires")
-        if "cmd" in toks and any(w in ("ssh", "scp", "sftp", "adb") for w in shlex.split(toks[-1])):
-            raise Refused("refused: a compute job's command never reaches a host")
+        i = toks.index("cmd") if "cmd" in toks else -1  # a job rides remote_sim only as one allowed tool call, never a bench or a shell line
+        if i < 0 or toks[i + 1:i + 2] != ["--"] or len(toks) != i + 3 or not job_command_ok(job["kind"], toks[-1]):
+            raise Refused(f"refused: a {job['kind']} job's remote command must be one of {sorted(f'{s} {c or chr(42)}' for s, c in JOB_TOOLS[job['kind']])} with plain arguments")
 
 
 def placed_job(job, caps_by_host) -> dict:
