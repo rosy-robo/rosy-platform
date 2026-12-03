@@ -20,6 +20,10 @@ from .lcd_primitives import (  # noqa: F401 - preserve renderer exports
     ap_qr, _draw_qr, to_panel,
 )
 from .light_assist import render_light_assist as render_light_assist
+from .rosy_lcd_tokens import (
+    IDENTIFY_AMBER, IDENTIFY_BLUE, _BG, _BRAND_ROSE, _CRIT, _FG, _MUTED,
+    _NOMINAL, _WARN,
+)
 from .update_card import render_update as _render_update
 
 
@@ -43,21 +47,13 @@ class DisplayProfile:
 PINKY_ST7789 = DisplayProfile("pinky-st7789", (320, 240))
 DEFAULT_PROFILE = PINKY_ST7789
 DEFAULT_SIZE = DEFAULT_PROFILE.size
-# concept 16 L1 / D-82 / D-194 — 색은 토큰과 같은 값이다. 이 모듈은 파일을
-# 읽지 않고 튜플만 가진다. 숫자가 토큰과 어긋나면
-# web_common/test/test_shared_controls.py 가 실패한다.
+# concept 16 L1 / D-82 / D-194 — 색은 rosy_lcd_tokens.py 의 토큰 사본과 같다.
 #
 # 이전 값은 적록 색약 시야에서 _WARN 대 _CRIT 대비가 1.26:1이었다 — 얼굴은
 # 1.5m 밖에서 0.5초에 읽히는 화면인데 주의와 위험이 구분되지 않았다.
 #
 # 정상에는 색이 없다: 배터리가 넉넉할 때는 잉크로 쓴다. 초록을 쓰면 화면
 # 대부분이 색을 갖게 되고 임계 경보가 눈에 띌 대비 예산이 남지 않는다.
-_BG = (17, 17, 19)          # --ground   #111113
-_FG = (238, 238, 239)       # --ink        #eeeeef
-_MUTED = (176, 180, 186)    # --ink-quiet  #b0b4ba
-_NOMINAL = _FG              # --nominal  정상은 잉크다
-_WARN = (255, 197, 61)      # --status-warn #ffc53d
-_CRIT = (181, 69, 72)       # --status-crit #b54548
 
 def battery_color(percent: float) -> tuple[int, int, int]:
     if percent >= 60.0:
@@ -401,7 +397,7 @@ def render_boot(payload: dict, size: tuple[int, int] = DEFAULT_SIZE,
     # The mark breathes with the stage while the robot is still waiting.
     lines = boot_lines(payload)
     kind = str(payload.get("stage") or "BOOTING").split(":", 1)[0]
-    rose = (231, 150, 243)  # --brand-rose #e796f3
+    rose = _BRAND_ROSE
     waiting = profile.animation and frame % 2 == 1 and kind in ("BOOTING", "PROVISIONED")
     if waiting:
         rose = _dim(rose)
@@ -490,8 +486,8 @@ def render_update(release: str | None, current: str | None, *, step: str | None 
 
 
 _IDENTIFY_STYLES = {
-    "blue": ((0, 110, 255), _FG),
-    "amber": ((255, 165, 0), _BG),
+    "blue": (IDENTIFY_BLUE, _FG),
+    "amber": (IDENTIFY_AMBER, _BG),
 }
 
 
