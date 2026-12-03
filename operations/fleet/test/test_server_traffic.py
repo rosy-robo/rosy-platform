@@ -827,10 +827,9 @@ def test_closest_approach_uses_segment_distance_for_staggered_and_crossing_route
 
 
 def test_remember_traffic_states_releases_finished_claims_unless_held_or_busy():
+    from fleet.localization import trust as trust_mod
     from fleet.server.traffic_arbitration_helpers import remember_traffic_states
-    from fleet.server.trust_bounds import trusted_xy
 
-    trust_mod = type("Trust", (), {"LAPSED_GRACE_S": 2.0, "trusted_xy": staticmethod(trusted_xy)})
     console = type(
         "C",
         (),
@@ -877,7 +876,7 @@ def test_run_snapshot_traffic_preserves_planning_and_missing_nav_claims():
             "goal_leases": type("L", (), {"pending": {"r_pend": {"state": "queued"}}})(),
             "_yielding": {},
             "_queued": {},
-            "_degraded_reroute": lambda *_: None,
+            "_release_order": staticmethod(list),
         },
     )()
     rows = [
