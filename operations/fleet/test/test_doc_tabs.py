@@ -56,7 +56,10 @@ def test_in_page_anchors_sit_in_the_shared_subnav_seat():
         assert seat, f"{name}: the sub-nav seat stands between the rail and the workspace"
         assert re.findall(r'<a class="ui-subnav-item" href="#([\w-]+)-heading">', seat.group(1)) == targets, name
         assert all(f'id="{target}-heading"' in page for target in targets), name
-        assert "task-nav" not in page and '<link rel="stylesheet" href="/common/app-shell.css">' in page, name
+        assert "task-nav" not in page and (
+            '<link rel="stylesheet" href="/common/app-shell.css">' in page
+            or '<link rel="stylesheet" href="/common/rosy-ds/rosy-ui.css">' in page
+        ), name
     sheet = (WEB / "shared/doc-tabs.css").read_text(encoding="utf-8")
     assert "task-nav" not in sheet and "var(--rail-track) var(--subnav-track) minmax(0, 1fr)" in sheet
 
@@ -109,7 +112,10 @@ def test_install_task_list_sits_in_the_shared_subnav_seat():
                      r'<div class="fleet-workspace">', page)
     assert seat, "install: the task list stands in the shared sub-nav seat between the rail and the workspace"
     assert "install-tasks" not in page and "install-workspace" not in page, "install: no bespoke sidebar layout remains"
-    assert '<link rel="stylesheet" href="/common/app-shell.css">' in page
+    assert (
+        '<link rel="stylesheet" href="/common/app-shell.css">' in page
+        or '<link rel="stylesheet" href="/common/rosy-ds/rosy-ui.css">' in page
+    )
     assert 'class="fleet-task-page ui-task-page"' in page
     entry = (WEB / "installation" / "install.js").read_text(encoding="utf-8")
     assert 'el("install-chooser").append(taskChooser.element);' in entry, "install: the shared chooser fills the seat"

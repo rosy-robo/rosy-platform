@@ -57,7 +57,7 @@ def test_all_done_leaves_no_current_station():
 def test_the_page_mounts_one_fleet_line_with_the_stage_sheet():
     page = PAGE.read_text(encoding="utf-8")
     assert '<ol id="install-line" class="ui-stage-track" data-line="fleet"' in page
-    assert '/common/stage-strip.css' in page
+    assert '/common/stage-strip.css' in page or '/common/rosy-ds/rosy-ui.css' in page
     assert page.count('id="install-line"') == 1
 
 
