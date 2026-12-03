@@ -229,3 +229,12 @@ def test_failed_platoon_geometry_is_retried(platoon_app, monkeypatch):
         assert client.get("/api/fleet/platoon", headers=auth).status_code == 200
         assert client.get("/api/fleet/platoon", headers=auth).status_code == 200
         assert len(calls) == 2
+
+
+def test_k_per_s_catchup_respects_min_gap_and_cap():
+    from fleet.lane_progress import K_PER_S
+
+    assert K_PER_S == 0.85
+    assert follower_speed(0.0, 0.35, 0.15) == pytest.approx(0.0595)
+    assert follower_speed(0.0, 0.19, 0.15) == 0.0
+    assert follower_speed(0.1, 1.50, 0.15) == 0.15

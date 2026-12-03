@@ -35,8 +35,8 @@ from fleet.swarm.dispatch_guard import dispatch_guard
 from fleet.swarm.transport import RobotApiError
 from rosy.world.state.projections.map_pose_samples import parse_utc
 
-NAV2_RETRY_S = 5.0
-NAV2_TRANSIENT_RETRY_S = 2.0
+NAV2_RETRY_S = 2.5
+NAV2_TRANSIENT_RETRY_S = 1.0
 NAV2_RETRIES = 2
 NAV2_MAX_REPLANS = 2
 _NAV_RUNNING = ("NAVIGATING", "PLANNING")

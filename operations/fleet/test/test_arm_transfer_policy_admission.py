@@ -243,6 +243,7 @@ def test_worker_admits_one_scoped_proposal_per_tick_and_prepares_it(tmp_path):
     store = FakeStore([("m-human", "operator-9"), ("m-1", "harbor"), ("m-2", "harbor")])
     worker, audit, dispatcher = worker_rig(tmp_path, store)
     assert worker.tick() == 1
+    assert worker.last_admitted == 1
     assert [c[0] for c in store.calls] == ["m-1"]  # the human proposal is passed over silently
     call = store.calls[0][1]
     assert (call["enabled_by"], call["proposers"], call["scope_revision"]) == ("operator-2", frozenset({"harbor"}), "arm-rev-1")
@@ -255,7 +256,8 @@ def test_worker_admits_one_scoped_proposal_per_tick_and_prepares_it(tmp_path):
 def test_worker_records_a_refusal_once_and_retries(tmp_path):
     store = FakeStore([("m-1", "harbor")], refuse=MissionConflict("claim busy"))
     worker, audit, dispatcher = worker_rig(tmp_path, store)
-    assert worker.tick() == 1 and worker.tick() == 1
+    assert worker.tick() == 1 and worker.last_admitted == 0
+    assert worker.tick() == 1 and worker.last_admitted == 0
     assert len(store.calls) == 2 and not dispatcher.prepared
     assert [(r["outcome"], r["reason"]) for r in audit.latest()] == [("HELD", "ADMIT_REFUSED:MissionConflict")]
 
@@ -289,3 +291,28 @@ def test_the_intake_proposer_is_never_approved_by_the_unattended_worker():
     with pytest.raises(ValueError, match="named operator"):
         PolicyAdmissionSettings.from_config({"enabled": True, "robots": ["arm-a"], "step_approval_kinds": ["arm_transfer"],
                                              "proposers": ["fleet-intake"], "valid_until": "2026-12-31T00:00:00Z"})
+
+
+def test_arm_transfer_policy_loop_fast_drains_when_admitted(monkeypatch):
+    import asyncio
+    from fleet.server.work import arm_transfer_policy_admission as mod
+
+    assert mod.PERIOD_S == 1.0
+    ticks, sleeps = iter([(1, 1), (1, 0), (0, 0)]), []
+
+    class FakeWorker:
+        last_admitted = 0
+
+        def tick(self, **_kw):
+            decisions, self.last_admitted = next(ticks)
+            return decisions
+
+    async def fake_sleep(s):
+        sleeps.append(s)
+        if len(sleeps) >= 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(mod.asyncio, "sleep", fake_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(mod.arm_transfer_policy_loop(FakeWorker(), SilentLog()))
+    assert sleeps == [0.25, 1.0, 1.0]

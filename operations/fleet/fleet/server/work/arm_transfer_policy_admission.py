@@ -15,7 +15,7 @@ import asyncio
 import time
 
 KIND = "arm_transfer"
-PERIOD_S = 5.0
+PERIOD_S = 1.0
 BATCH_LIMIT = 20
 
 
@@ -29,6 +29,7 @@ class ArmTransferPolicyWorker:
         self._log = log
         self._clock = clock
         self._held: dict[str, str] = {}  # mission_id -> last recorded HELD reason (one row per change)
+        self.last_admitted = 0
 
     def _record(self, *, at, mission_id, outcome, scope_revision, generation, reason):
         if outcome == "HELD":
@@ -42,6 +43,7 @@ class ArmTransferPolicyWorker:
 
     def tick(self, *, before_admit=None) -> int:
         """이번 틱에 내린 판정 수(0 또는 1)."""
+        self.last_admitted = 0
         status = self._core.status()
         scope = status.scope
         if not scope.enabled or KIND not in scope.step_approval_kinds or status.admits_remaining <= 0:
@@ -84,6 +86,7 @@ class ArmTransferPolicyWorker:
             return 1
         self._record(at=at, mission_id=mission_id, outcome="ADMITTED", scope_revision=revision,
                      generation=job["dispatch_generation"], reason=None)
+        self.last_admitted = 1
         if self._dispatcher is not None and job["status"] == "READY":
             try:
                 self._dispatcher.prepare(mission_id)
@@ -105,13 +108,15 @@ async def arm_transfer_policy_loop(worker, log, period_s: float = PERIOD_S, *, b
             raise
 
     while True:
+        fast_drain = False
         try:
             if before_admit is None:
-                await asyncio.to_thread(worker.tick)
+                admitted = await asyncio.to_thread(worker.tick)
             else:
-                await asyncio.to_thread(worker.tick, before_admit=check_parent)
+                admitted = await asyncio.to_thread(worker.tick, before_admit=check_parent)
+            fast_drain = bool(getattr(worker, "last_admitted", admitted))
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("arm transfer policy admission tick failed")
-        await asyncio.sleep(period_s)
+        await asyncio.sleep(min(period_s, 0.25) if fast_drain else period_s)
