@@ -82,7 +82,19 @@ def object_model(heights, px_to_mm, surface_z_mm, *, origin=(0, 0), step=1, arm=
     cpx = ((np.c_[cols, rows][:, None, :] + corner) * step + np.asarray(origin, float)).reshape(-1, 2)  # pixel corners: the outline covers whole pixels
     hull_px = cv2.convexHull(cpx.astype(np.float32)).reshape(-1, 2).astype(float)
     top_z = float(surface_z_mm) + top
-    hull = np.asarray(px_to_mm(hull_px, top_z / 1000.0), float).reshape(-1, 2)
+    # The camera also sees side walls. Each outline pixel is back-projected at its own measured height (2 mm bins), so a
+    # wall pixel lands on the real edge instead of outside it (2026-12-04 CI: 6-10 mm too big when all used the top height).
+    edge, _ = cv2.findContours(filled.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    ec = max(edge, key=cv2.contourArea).reshape(-1, 2)
+    ez = np.where(np.isfinite(h[ec[:, 1], ec[:, 0]]), h[ec[:, 1], ec[:, 0]], top)
+    ez = np.clip(np.round(ez / 2.0) * 2.0, 0.0, top)
+    epx = ((ec[:, None, :] + corner) * step + np.asarray(origin, float)).reshape(-1, 2)
+    ezz = np.repeat(ez, 4)
+    mm = np.empty_like(epx)
+    for zb in np.unique(ezz):
+        sel = ezz == zb
+        mm[sel] = np.asarray(px_to_mm(epx[sel], (float(surface_z_mm) + float(zb)) / 1000.0), float).reshape(-1, 2)
+    hull = cv2.convexHull(mm.astype(np.float32)).reshape(-1, 2).astype(float)
     if len(hull) < 3 or not np.isfinite(hull).all():
         return _refuse(issues + ["footprint_degenerate"], **base)
     area = 0.5 * float(np.dot(hull[:, 0], np.roll(hull[:, 1], -1)) - np.dot(hull[:, 1], np.roll(hull[:, 0], -1)))

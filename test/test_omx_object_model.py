@@ -124,3 +124,35 @@ def test_validate_rejects_a_broken_model():
         assert com.validate_object_model({**m, key: bad}), key
     swapped = {**m, "obb": {**m["obb"], "size_mm": [30, 60, 30]}}
     assert any("length >= width" in p for p in com.validate_object_model(swapped))
+
+
+CAM_Z, C_PX, C_MM = 145.0, np.array([20.0, 20.0]), np.array([0.0, 0.0])  # camera 100 mm over the surface (exaggerated perspective, a 20 mm box leans 6 mm), optical centre of the grid
+
+
+def persp_px_to_mm(p, z_m):
+    """Pinhole top camera: a point at height z shows magnified by (CAM_Z - surface) / (CAM_Z - z), so walls lean outward."""
+    return C_MM + (np.asarray(p, float) - C_PX) * MM_PER_PX * (CAM_Z - z_m * 1000.0) / (CAM_Z - SURFACE_MM)
+
+
+def persp_grid(poly_mm, height, size=(240, 320)):
+    """Heights the camera sees: the box polygon is swept outward with height, the highest level wins, so wall pixels
+    carry the height of the wall point they show (what the D435 returns), not the top height."""
+    g = np.zeros(size)
+    for z in np.arange(0.0, height + 0.01, 0.5):
+        px = (C_PX + (np.asarray(poly_mm, float) - C_MM) / MM_PER_PX * (CAM_Z - SURFACE_MM) / (CAM_Z - SURFACE_MM - z)).round().astype(np.int32)
+        m = np.zeros(size, np.uint8)
+        cv2.fillPoly(m, [px], 1)
+        g[m.astype(bool)] = z
+    return g
+
+
+@pytest.mark.parametrize("centre", [(50, 40), (60, 30)])
+def test_side_walls_seen_in_perspective_land_on_the_real_edges(centre):
+    g = persp_grid(rect(*centre, 60, 30, 30), 20.0)
+    m = com.object_model(g, persp_px_to_mm, SURFACE_MM)
+    assert m["issues"] == [] and m["shape"] == "box"
+    assert m["obb"]["size_mm"][:2] == pytest.approx([60, 30], abs=2.5) and m["obb"]["center_mm"][:2] == pytest.approx(centre, abs=2.5)
+    assert (m["obb"]["yaw_deg"] - 30 + 90) % 180 - 90 == pytest.approx(0, abs=3)
+    # the old reading, every pixel at the top height, put the leaning walls outside the box: 6-10 mm too big (CI 2026-12-04)
+    naive = com.object_model(g, lambda p, z: persp_px_to_mm(p, (SURFACE_MM + 20) / 1000), SURFACE_MM)
+    assert naive["obb"]["size_mm"][0] - 60 > 3 or naive["obb"]["size_mm"][1] - 30 > 3

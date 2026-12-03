@@ -4,7 +4,7 @@ import copy
 import pytest
 
 import test_omx_cell_auto_pick as tpa
-from test_omx_cell_auto_pick import CAMERA, CATALOG, CONFIG, ROI, Cell, auto, biased_map, cal, cell_choices, np, tray_pixel  # noqa: F401  autouse profile fixture
+from test_omx_cell_auto_pick import CAMERA, CATALOG, CONFIG, ROI, Cell, auto, biased_map, cal, cell_choices, cv2, np, tray_pixel  # noqa: F401  autouse profile fixture
 import cell_free_source as cfs
 import cell_pivot
 from cell_calibrate import learn_bias
@@ -22,7 +22,21 @@ def clipped_config(tmp_path):
     return config
 
 
-def depth(monkeypatch, cell, top_mm=30.0, per_frame=None, cam_off_mm=0.0, frames=7):
+def wall_heights(cell, top_mm):
+    """Heights a D435 returns over drawn boxes: the top face at top_mm, each side-face pixel at the height of the wall point it shows
+    (the drawn silhouette sweeps outward with height; the highest level wins)."""
+    g, c = np.zeros((480, 640)), np.array(CAMERA["center_px"], float)
+    for o in cell.objects:
+        top = np.array([tpa.tray_pixel(*p) for p in tpa.corners(o)])
+        base = c + (top - c) * (tpa.H_CAM - 0.03) / tpa.H_CAM
+        for z in np.arange(0.0, top_mm + 0.01, 0.5):
+            m = np.zeros((480, 640), np.uint8)
+            cv2.fillPoly(m, [np.rint(c + (base - c) * tpa.H_CAM / (tpa.H_CAM - z / 1000)).astype(np.int32)], 1)
+            g[m.astype(bool)] = z
+    return g
+
+
+def depth(monkeypatch, cell, top_mm=30.0, per_frame=None, cam_off_mm=0.0, frames=7, walls=False):
     """Heights as the D435 would give them: 0 on the plate's surface, top_mm over the container's pixels."""
     img = cell.frame("top")
     box = (img == (60, 160, 60)).all(axis=2)
@@ -30,8 +44,9 @@ def depth(monkeypatch, cell, top_mm=30.0, per_frame=None, cam_off_mm=0.0, frames
     monkeypatch.setattr(cfs, "_depth_frames", lambda config, n: (np.zeros((frames, 480, 640), np.uint16), {}))
 
     def heights(frame, colour, cam):
-        h = np.zeros((480, 640))
-        h[box] = per_frame[next(seen) % len(per_frame)] if per_frame else top_mm
+        h = wall_heights(cell, top_mm) if walls else np.zeros((480, 640))
+        if not walls:
+            h[box] = per_frame[next(seen) % len(per_frame)] if per_frame else top_mm
         return h, np.eye(3), [], (HEIGHT_M - SURFACE_Z) * 1000.0 + cam_off_mm
 
     monkeypatch.setattr(cfs, "_frame_heights", heights)
@@ -72,8 +87,8 @@ def test_free_source_finds_the_box_outside_the_polygon_and_plans_at_the_measured
 
 def test_free_source_box_also_gets_a_depth_object_model_that_agrees(tmp_path, monkeypatch):
     cell = Cell([CONT])
-    depth(monkeypatch, cell, top_mm=30.0)
-    free = run(tmp_path, cell, clipped_config(tmp_path), "free:plate")["free_source"]
+    depth(monkeypatch, cell, top_mm=30.0, walls=True)  # side faces at their own heights, as depth sees them
+    free = run(tmp_path, cell, clipped_config(tmp_path), "free:plate", z_view=0.075)["free_source"]  # the map's fitted height: side faces are parallax-corrected
     m = free["object_model"]
     assert m["issues"] == [] and m["shape"] == "box" and m["catalog_match"] == "container-2"
     assert m["obb"]["size_mm"][:2] == pytest.approx(free["size_mm"], abs=4.0)
