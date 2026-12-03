@@ -68,14 +68,19 @@ def ci_runnable(inv: list[str], selected: bool = False) -> bool:
     ``selected``: the invocation comes from the affected selection, which CI runs one gating runner per
     invocation whether or not a full-matrix entry names it (2026-11-21: 29 to 56 such module suites ran again as
     lab evidence on one PR). A root of a non-gating full-matrix entry stays lab evidence."""
-    paths = [w.replace("\\", "/") for w in inv if not w.startswith("-")]
+    # D-1092 3: the browser opt-in alone runs on GitHub (ci.yml passes it to the job); other env words stay lab.
+    browser = work_queue.BROWSER_ENV in inv
+    bare = [w for w in inv if not work_queue.ENV_WORD.match(w)]
+    paths = [w.replace("\\", "/") for w in bare if not w.startswith("-")]
     return bool(paths) and not (
-        any(work_queue.ENV_WORD.match(w) for w in inv)
-        or work_queue.lab_only(inv, above=False)  # a folder above the lab-only file is CI's root-test, not lab evidence
+        any(work_queue.ENV_WORD.match(w) and w != work_queue.BROWSER_ENV for w in inv)
+        # without the opt-in a folder above the lab-only file is CI's root-test; with it, that file would run on CI
+        or work_queue.lab_only(inv, above=browser)
         or work_queue.host_alone(inv)
         or affected_exclusive.dedicated(inv)
-        or any(p.startswith(EXCLUDED_PREFIXES) for p in paths)
-    ) and (ci_entry(inv) is not None or (selected and not _non_gating(paths)))
+        or any(p.startswith(EXCLUDED_PREFIXES) or (browser and any(x.startswith(p.rstrip("/") + "/") for x in EXCLUDED_PREFIXES))
+               for p in paths)
+    ) and (ci_entry(bare) is not None or (selected and not _non_gating(paths)))
 
 
 def split_by_ci_entry(inv: list[str]) -> list[list[str]]:

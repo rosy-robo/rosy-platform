@@ -39,6 +39,11 @@ def _make_dataset(
     return ds_dir
 
 
+def _real(root, **kw) -> dict:
+    """A real entry whose recorded camera names were checked to be the cell roles."""
+    return {"root": root, "camera_map": {v: v for v in manifest_mod.TWO_ARM_VIEWS}, **kw}
+
+
 def _record(*, preflight_ok: bool = True, generic_rigid: bool = False, object_id: str = "container", schema: str = manifest_mod.RECORD_SCHEMA) -> dict:
     return {
         "schema": schema,
@@ -60,7 +65,7 @@ def test_happy_path_sim_plus_real_mix_manifest_and_counts(tmp_path):
     ]
     manifest = manifest_mod.build_mix_manifest(
         [{"root": sim_ds, "source_records": records[:2]}],
-        [{"root": real_ds, "weight": 2, "randomized": True, "source_records": records[2:]}],
+        [_real(real_ds, weight=2, randomized=True, source_records=records[2:])],
         skill="grasp",
         policy="act",
         feedback_report={"camera_recal_required": False, "promote_allowed": True, "summary": {"false_green_count": 0}},
@@ -121,17 +126,17 @@ def test_refuses_feature_fps_and_goal_mode_mismatch(tmp_path):
     sim_ds = _make_dataset(tmp_path, "sim_base", fps=15, goal_mode="site")
 
     real_fps = _make_dataset(tmp_path, "real_fps", fps=30, goal_mode="site")
-    res_fps = manifest_mod.build_mix_manifest([sim_ds], [real_fps])
+    res_fps = manifest_mod.build_mix_manifest([sim_ds], [_real(real_fps)])
     assert res_fps["ok"] is False
     assert any("fps" in r for r in res_fps["reasons"])
 
     real_feat = _make_dataset(tmp_path, "real_feat", extra_features={"observation.extra": {"dtype": "float32", "shape": [1]}})
-    res_feat = manifest_mod.build_mix_manifest([sim_ds], [real_feat])
+    res_feat = manifest_mod.build_mix_manifest([sim_ds], [_real(real_feat)])
     assert res_feat["ok"] is False
     assert any("features differ" in r for r in res_feat["reasons"])
 
     real_mode = _make_dataset(tmp_path, "real_mode", goal_mode="joints")
-    res_mode = manifest_mod.build_mix_manifest([sim_ds], [real_mode])
+    res_mode = manifest_mod.build_mix_manifest([sim_ds], [_real(real_mode)])
     assert res_mode["ok"] is False
     assert any("goal mode" in r for r in res_mode["reasons"])
 
@@ -142,7 +147,7 @@ def test_refuses_unrandomized_dominance(tmp_path):
 
     res = manifest_mod.build_mix_manifest(
         [sim_ds],
-        [{"root": real_fixed, "weight": 1, "randomized": False}],
+        [_real(real_fixed, weight=1, randomized=False)],
         max_unrandomized_share=0.25,
     )
     assert res["ok"] is False
@@ -155,14 +160,14 @@ def test_refuses_excessive_real_share_and_missing_sim_parts(tmp_path):
     sim_ds = _make_dataset(tmp_path, "sim_small", frames=200)
     real_ds = _make_dataset(tmp_path, "real_big", frames=800)
 
-    res_real_heavy = manifest_mod.build_mix_manifest([sim_ds], [real_ds], max_real_share=0.70, min_sim_share=0.30)
+    res_real_heavy = manifest_mod.build_mix_manifest([sim_ds], [_real(real_ds)], max_real_share=0.70, min_sim_share=0.30)
     assert res_real_heavy["ok"] is False
     assert res_real_heavy["totals"]["real_share"] == 0.8
     assert res_real_heavy["totals"]["sim_share"] == 0.2
     assert any("real_share" in r for r in res_real_heavy["reasons"])
     assert any("sim_share" in r for r in res_real_heavy["reasons"])
 
-    res_no_sim = manifest_mod.build_mix_manifest([], [real_ds])
+    res_no_sim = manifest_mod.build_mix_manifest([], [_real(real_ds)])
     assert res_no_sim["ok"] is False
     assert any("at least one sim dataset" in r for r in res_no_sim["reasons"])
 
@@ -213,6 +218,8 @@ def test_cli_main_exit_codes_and_output(tmp_path, capsys):
             str(real_ds),
             "--real-weight",
             "1",
+            "--real-camera-map",
+            f"{real_ds}:top=top,side=side,a_wrist=a_wrist,b_wrist=b_wrist",
             "--skill",
             "release",
             "--policy",
@@ -249,3 +256,37 @@ def test_cli_main_exit_codes_and_output(tmp_path, capsys):
     assert bad_json["ok"] is False
     assert bad_json["train_args"] == []
     assert any("--real-weight count" in r for r in bad_json["reasons"])
+
+
+def test_real_camera_names_are_not_roles_purple_sy(tmp_path):
+    """Purple-SY: recorded rs = top D435, top = side camera (docs/solutions/logic-errors/omx-policy-camera-names-differ-from-cell-roles-2026-11-21.md)."""
+    sim_ds = _make_dataset(tmp_path, "sim_ps", frames=600, views=manifest_mod.SINGLE_ARM_VIEWS)
+    purple = _make_dataset(tmp_path, "purple", frames=200, views=("top", "wrist", "rs", "rs_depth"))
+    build = lambda cmap: manifest_mod.build_mix_manifest([sim_ds], [{"root": purple, "camera_map": cmap}])  # noqa: E731
+
+    # a name-only guess is not accepted: no map at all
+    res_none = build(None)
+    assert res_none["ok"] is False and any("needs camera_map" in r for r in res_none["reasons"])
+
+    # explicit map classifies by role, and refuses until the dataset is converted
+    res = build({"top": "side", "rs": "top", "wrist": "wrist", "rs_depth": "drop"})
+    ds = res["datasets"][1]
+    assert ds["roles"] == ["side", "top", "wrist"]
+    assert res["ok"] is False and res["train_args"] == []
+    assert any("must be renamed on disk" in r for r in res["reasons"])
+    assert not any("forbidden" in r or "missing required" in r for r in res["reasons"])
+
+    # bad maps: missing key, unknown role, two cameras one role
+    for bad in (
+        {"top": "side", "rs": "top", "wrist": "wrist"},
+        {"top": "side", "rs": "overview", "wrist": "wrist", "rs_depth": "drop"},
+        {"top": "top", "rs": "top", "wrist": "wrist", "rs_depth": "drop"},
+    ):
+        assert build(bad)["ok"] is False
+
+    # identity map on a converted dataset passes
+    conv = _make_dataset(tmp_path, "purple_conv", frames=200, views=manifest_mod.SINGLE_ARM_VIEWS)
+    ok = manifest_mod.build_mix_manifest(
+        [sim_ds], [{"root": conv, "camera_map": {v: v for v in manifest_mod.SINGLE_ARM_VIEWS}}]
+    )
+    assert ok["ok"] is True

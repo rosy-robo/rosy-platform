@@ -85,6 +85,16 @@ def test_check_runs_nothing_and_a_run_without_a_host_fails(monkeypatch):
         rs.main(["swarm_bench"])
 
 
+def test_needs_keeps_a_run_off_hosts_without_the_capability_and_waits(monkeypatch):
+    monkeypatch.setenv("ROSY_SIM_HOSTS", "m@1=model")
+    probes(monkeypatch, {"m@1": {"caps": frozenset({"mujoco_egl"})}})
+    monkeypatch.setattr(rs, "run_sim", lambda *a, **k: pytest.fail("ran"))
+    with pytest.raises(SystemExit, match="waiting_for_host"):
+        rs.main(["--needs", "mujoco_egl,nvidia_gpu", "swarm_bench"])
+    with pytest.raises(SystemExit):  # not a capability name
+        rs.main(["--needs", "tpu", "--check"])
+
+
 def test_runs_are_capped_on_loopback_hold_a_job_lock_and_clean_up_only_this_run():
     assert "MemoryMax=" in rs.SIM and "CPUQuota=" in rs.SIM and "nice -n 10" in rs.SIM
     assert "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST" in rs.SIM and "GZ_IP=127.0.0.1" in rs.SIM

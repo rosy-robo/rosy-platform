@@ -23,6 +23,7 @@ ALLOWED_POLICIES = frozenset({"act", "smolvla"})
 ALLOWED_SKILLS = frozenset({"grasp", "release"})
 
 _IMAGE_PREFIX = "observation.images."
+DROP = "drop"  # camera_map value: this recorded camera is removed in the conversion
 
 
 def _is_int(value) -> bool:
@@ -59,6 +60,26 @@ def validate_camera_views(views: list[str]) -> list[str]:
     return errors
 
 
+def apply_camera_map(views: list[str], camera_map) -> tuple[list[str], list[str]]:
+    """(cell roles the dataset's cameras play, errors). Names are the recorder's labels, not roles (Purple-SY: rs=top D435, top=side)."""
+    if not isinstance(camera_map, dict):
+        return [], ["real dataset needs camera_map {recorded camera key: cell role}; use identity entries only after checking the frames"]
+    errors: list[str] = []
+    if set(camera_map) != set(views):
+        errors.append(f"camera_map keys {sorted(camera_map)} must be exactly the dataset cameras {views}")
+    valid = set(TWO_ARM_VIEWS) | set(SINGLE_ARM_VIEWS) | {DROP}
+    bad = sorted(str(v) for v in camera_map.values() if not isinstance(v, str) or v not in valid)
+    if bad:
+        errors.append(f"camera_map roles {bad} are not in {sorted(valid)}")
+    roles = [v for v in camera_map.values() if isinstance(v, str) and v in valid and v != DROP]
+    if len(roles) != len(set(roles)):
+        errors.append(f"camera_map assigns one role to two cameras: {camera_map}")
+    renamed = {k: v for k, v in camera_map.items() if k != v}
+    if renamed:
+        errors.append(f"cameras {renamed} must be renamed on disk (convert the dataset) before it can be aggregated")
+    return sorted(set(roles)), errors
+
+
 def inspect_dataset(
     root: Path | str,
     *,
@@ -66,6 +87,7 @@ def inspect_dataset(
     randomized: bool = True,
     weight: int = 1,
     source_records: list[dict] | None = None,
+    camera_map: dict | None = None,
 ) -> dict:
     """Inspect a single LeRobot dataset directory and collect fail-closed errors."""
     errors: list[str] = []
@@ -80,6 +102,7 @@ def inspect_dataset(
     goal_mode = mixing._goal_mode(root_path)
     fps = robot_type = episodes = frames = None
     views: list[str] = []
+    roles: list[str] = []
 
     try:
         info = mixing._info(root_path)
@@ -94,7 +117,12 @@ def inspect_dataset(
             if not isinstance(info.get("features"), dict):
                 errors.append(f"{root_path} meta/info.json missing dict 'features'")
             views = extract_camera_views(info)
-            errors.extend(validate_camera_views(views))
+            if camera_map is None and domain != "real":
+                roles = views
+            else:
+                roles, map_errors = apply_camera_map(views, camera_map)
+                errors.extend(map_errors)
+            errors.extend(validate_camera_views(roles))
             frames = info.get("total_frames")
             episodes = info.get("total_episodes")
             if not _is_int(frames) or frames <= 0:
@@ -129,6 +157,8 @@ def inspect_dataset(
         "robot_type": robot_type,
         "goal_mode": goal_mode,
         "views": views,
+        "camera_map": camera_map,
+        "roles": roles,
         "episodes": episodes,
         "frames": frames,
         "generic_rigid_count": generic_rigid_count,
@@ -145,7 +175,7 @@ def _parse_entries(raw_entries, domain: str, reasons: list[str]) -> list[dict]:
     parsed: list[dict] = []
     for idx, entry in enumerate(raw_entries):
         if isinstance(entry, (str, Path)):
-            parsed.append({"root": entry, "weight": 1, "randomized": True, "source_records": None})
+            parsed.append({"root": entry, "weight": 1, "randomized": True, "source_records": None, "camera_map": None})
         elif isinstance(entry, dict):
             root = entry.get("root")
             if not isinstance(root, (str, Path)) or not str(root).strip():
@@ -160,6 +190,7 @@ def _parse_entries(raw_entries, domain: str, reasons: list[str]) -> list[dict]:
                     "weight": 1 if domain == "sim" else weight,
                     "randomized": entry.get("randomized", True),
                     "source_records": entry.get("source_records"),
+                    "camera_map": entry.get("camera_map"),
                 }
             )
         else:
@@ -228,6 +259,7 @@ def build_mix_manifest(
             randomized=e["randomized"],
             weight=1,
             source_records=e["source_records"],
+            camera_map=e["camera_map"],
         )
         for e in sim_entries
     ]
@@ -238,6 +270,7 @@ def build_mix_manifest(
             randomized=e["randomized"],
             weight=e["weight"],
             source_records=e["source_records"],
+            camera_map=e["camera_map"],
         )
         for e in real_entries
     ]
@@ -331,6 +364,7 @@ def main(argv=None) -> int:
     parser.add_argument("--sim", action="append", required=True, help="Sim LeRobot dataset directory")
     parser.add_argument("--real", action="append", default=[], help="Real LeRobot dataset directory")
     parser.add_argument("--real-weight", action="append", type=int, default=[], help="Copy weight for --real")
+    parser.add_argument("--real-camera-map", action="append", default=[], help="PATH:key=role,key=role for one --real (role drop removes a camera)")
     parser.add_argument("--unrandomized-real", action="store_true", help="Mark real datasets as unrandomized")
     parser.add_argument("--skill", default="grasp", help="Target skill (grasp or release)")
     parser.add_argument("--policy", default="act", help="Target policy family (act or smolvla)")
@@ -357,8 +391,12 @@ def main(argv=None) -> int:
                 f"--real-weight count ({len(raw_weights)}) must be 1 or match --real count ({len(real_paths)})"
             )
             weights = [1] * len(real_paths)
+        maps = {}
+        for spec in args.real_camera_map:
+            path, _, pairs = spec.rpartition(":")
+            maps[path] = dict(p.split("=", 1) for p in pairs.split(",") if "=" in p)
         real_extras = [
-            {"root": path, "weight": weight, "randomized": not args.unrandomized_real}
+            {"root": path, "weight": weight, "randomized": not args.unrandomized_real, "camera_map": maps.get(path)}
             for path, weight in zip(real_paths, weights)
         ]
 
