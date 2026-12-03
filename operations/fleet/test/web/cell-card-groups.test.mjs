@@ -1,8 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { register } from "node:module";
 
-import { visualCardSpecs } from "../../../../applications/fleet/web/cell/cell-real2sim-specs.js";
-import { actionGroup } from "../../../../applications/fleet/web/cell/cell-real2sim-views.js";
+register("./resolve-console-assets.mjs", import.meta.url);
+
+const { visualCardSpecs } = await import("../../../../applications/fleet/web/cell/cell-real2sim-specs.js");
+const { actionGroup } = await import("../../../../applications/fleet/web/cell/cell-real2sim-views.js");
 
 test("cell card buttons fall into operator groups, stop and hold controls kept apart", () => {
   const tasks = [{task_id: "t1", cell_id: "cell_s", arm_id: "arm_s", status: "QUEUED", robot_id: "rosy_42"}];
