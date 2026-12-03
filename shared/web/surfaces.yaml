@@ -371,7 +371,7 @@ surfaces:
     owns: [pilot-device-lobby]
     contracts: [token_parity]
     token_source: shared/web/tokens.css
-    token_generator: middleware/robot_ui/pilot/android/app/build.gradle.kts
+    token_generator: shared/web/native-tokens.gradle
     token_verification: middleware/robot_ui/pilot/android/app/src/test/java/io/github/livsbittt/rosy/pilot/PilotColorsTest.kt
     baseline_reason: 태블릿 발견·연결·GroupDrive는 native 장치 검증이 필요하다. PWA 기준선은 웹 조종에만 적용하며 native 두 CORE 제어의 실기 수용을 대신하지 않는다.
 
