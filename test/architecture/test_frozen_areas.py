@@ -1,4 +1,8 @@
-"""Frozen paths must exist and stay outside the Golden G1 source footprint."""
+"""Frozen paths must exist and stay outside the Golden G1 source footprint.
+
+FROZEN is the list of frozen areas (option C, 2026-11-30 table 4-2): agents change them only on a user
+request or to fix a bug in that area. path -> why it is frozen.
+"""
 
 import ast
 from pathlib import Path
@@ -9,6 +13,27 @@ from _ast_imports import file_import_stmts, resolve_import_stmts
 
 ROOT = Path(__file__).resolve().parents[2]
 HARNESS = ROOT / "tools" / "harness"
+FROZEN = {
+    "learning/curation/pinky": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "learning/training/pinky": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "learning/evaluation/world_model": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "learning/training/world_model": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "learning/evaluation/decision": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "operations/prediction": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "operations/processes/cell": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "operations/signal_observation": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "operations/site_devices/dock/firmware": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "operations/site_devices/signal/firmware": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "middleware/devices/rasptank/profile": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "middleware/drive/planning/nav2/native_map": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "middleware/drive/runtime": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "integrations/messaging/discord": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "tools/ssh": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "tools/icons": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+    "tools/device_twin": "30일 개발 1건, 골든 경로 G1 밖, 2026-11-30",
+    "tools/validation": "30일 개발 1건, 골든 경로 G1 밖, 2026-11-30",
+    "tools/perception_prototype": "30일 개발 0건, 골든 경로 G1 밖, 2026-11-30",
+}
 
 
 def _golden_paths() -> set[Path]:
@@ -25,7 +50,8 @@ def _golden_paths() -> set[Path]:
         imports.update(resolve_import_stmts(file_import_stmts(script), ""))
         # CHILD_PATHS, SOURCE_PATHS and subprocess targets are repository path literals.
         for node in ast.walk(ast.parse(script.read_text(encoding="utf-8"), filename=str(script))):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and "/" in node.value:
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and "/" in node.value \
+                    and not any(c.isspace() for c in node.value):  # docstrings are not paths
                 path = Path(node.value)
                 if not path.anchor and (ROOT / path).exists():
                     golden.add(path)
@@ -41,8 +67,7 @@ def _golden_paths() -> set[Path]:
 
 
 def test_frozen_paths_exist_and_are_outside_golden_g1():
-    lines = (HARNESS / "frozen_areas.txt").read_text(encoding="utf-8").splitlines()
-    frozen = {Path(path) for line in lines if (path := line.partition("#")[0].strip())}
+    frozen = {Path(path) for path in FROZEN}
     assert frozen, "The frozen area list is empty"
     invalid = sorted(path.as_posix() for path in frozen if path.anchor or ".." in path.parts)
     assert not invalid, f"Frozen paths must be relative to the repository: {invalid}"
