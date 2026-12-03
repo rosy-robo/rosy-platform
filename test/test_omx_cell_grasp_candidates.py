@@ -1,9 +1,12 @@
 """cell_grasp_candidates: object-model.v1 -> ranked top-down grasp candidates, proposal only (no simulator)."""
 import copy
+import sys
+from pathlib import Path
 
 import pytest
 
-import cell_grasp_candidates as gc
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy/robot/omx"))
+import cell_grasp_candidates as gc  # noqa: E402
 
 
 def hull_box(cx, cy, length, width, yaw_deg):
