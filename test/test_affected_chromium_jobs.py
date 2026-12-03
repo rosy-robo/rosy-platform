@@ -144,7 +144,7 @@ def test_full_matrix_fleet_roots_run_whole(repo, on):
 
 
 def test_full_selection_without_a_diff_runs_every_ci_browser_file(repo, on, monkeypatch):
-    ci, _ = ab.split(browser_scope.all_targets())
+    ci = sorted(set(browser_scope.all_targets()))
     ran = _files(ab.entries(repo, at.Selection("full", [])))
     assert sorted(ran) == [p for p in ci if p in land_browser.ALONE
                            or not p.startswith(tuple(r + "/" for r in ab.CI_BROWSER_ROOTS))]
