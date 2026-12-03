@@ -824,3 +824,76 @@ def test_closest_approach_uses_segment_distance_for_staggered_and_crossing_route
     # Sparse crossing polylines still report 0.0 distance
     assert traffic.closest_approach([(0.0, 0.0), (1.0, 0.0)], [(0.5, -0.5), (0.5, 0.5)]) == pytest.approx(0.0)
     assert traffic.routes_conflict([(0.0, 0.0), (1.0, 0.0)], [(0.5, -0.5), (0.5, 0.5)]) is True
+
+
+def test_remember_traffic_states_releases_finished_claims_unless_held_or_busy():
+    from fleet.server.console.traffic_arbitration_helpers import remember_traffic_states
+    from fleet.server.trust_bounds import trusted_xy
+
+    trust_mod = type("Trust", (), {"LAPSED_GRACE_S": 2.0, "trusted_xy": staticmethod(trusted_xy)})
+    console = type(
+        "C",
+        (),
+        {
+            "_clients": {"r_done": 1, "r_nav": 1, "r_held": 1, "r_busy": 1, "r_pend": 1, "r_none": 1},
+            "_seen": {},
+            "_robot_maps": {},
+            "_state_sink": None,
+            "_loc_null_since": {},
+            "_trusted": {},
+            "_clock": staticmethod(lambda: 10.0),
+            "_claims": {k: [(0.0, 0.0), (1.0, 0.0)] for k in ("r_done", "r_nav", "r_held", "r_busy", "r_pend", "r_none")},
+            "_site_claims": {k: ("m", [(0.0, 0.0), (1.0, 0.0)]) for k in ("r_done", "r_nav", "r_held", "r_busy", "r_pend", "r_none")},
+            "_held": {"r_held"},
+            "_goal_busy": {"r_busy"},
+            "goal_leases": type("L", (), {"pending": {"r_pend": {"state": "queued"}}})(),
+        },
+    )()
+    rows = [
+        {"robot_id": "r_done", "state": {"navigation": "ARRIVED"}},
+        {"robot_id": "r_nav", "state": {"navigation": "NAVIGATING"}},
+        {"robot_id": "r_held", "state": {"navigation": "IDLE"}},
+        {"robot_id": "r_busy", "state": {"navigation": "ARRIVED"}},
+        {"robot_id": "r_pend", "state": {"navigation": "IDLE"}},
+        {"robot_id": "r_none", "state": {"mode": "IDLE"}},
+    ]
+    remember_traffic_states(console, rows, trust_mod=trust_mod)
+    assert set(console._claims) == {"r_nav", "r_held", "r_busy", "r_pend", "r_none"}
+    assert set(console._site_claims) == {"r_nav", "r_held", "r_busy", "r_pend", "r_none"}
+
+
+def test_run_snapshot_traffic_preserves_planning_and_missing_nav_claims():
+    import asyncio
+    from unittest.mock import AsyncMock
+    from fleet.server.console.traffic_arbitration_helpers import run_snapshot_traffic
+
+    console = type(
+        "C", (),
+        {
+            "_claims": {k: [(0.0, 0.0), (1.0, 0.0)] for k in ("r_done", "r_plan", "r_none", "r_held", "r_busy", "r_pend")},
+            "_site_claims": {k: ("m", [(0.0, 0.0)]) for k in ("r_done", "r_plan", "r_none", "r_held", "r_busy", "r_pend")},
+            "_held": {"r_held"},
+            "_goal_busy": {"r_busy"},
+            "goal_leases": type("L", (), {"pending": {"r_pend": {"state": "queued"}}})(),
+            "_yielding": {},
+            "_queued": {},
+            "_degraded_reroute": lambda *_: None,
+        },
+    )()
+    rows = [
+        {"robot_id": "r_done", "state": {"navigation": "ARRIVED"}},
+        {"robot_id": "r_plan", "state": {"navigation": "PLANNING"}},
+        {"robot_id": "r_none", "state": None},
+        {"robot_id": "r_held", "state": {"navigation": "IDLE"}},
+        {"robot_id": "r_busy", "state": {"navigation": "ARRIVED"}},
+        {"robot_id": "r_pend", "state": {"navigation": "FAILED"}},
+    ]
+    from fleet.server.console import traffic_arbitration_helpers as mod
+    orig = mod.reroute_degraded
+    mod.reroute_degraded = AsyncMock(return_value={})
+    try:
+        asyncio.run(run_snapshot_traffic(console, rows))
+    finally:
+        mod.reroute_degraded = orig
+    assert set(console._claims) == {"r_plan", "r_none", "r_held", "r_busy", "r_pend"}
+    assert set(console._site_claims) == {"r_plan", "r_none", "r_held", "r_busy", "r_pend"}
