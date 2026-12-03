@@ -76,7 +76,7 @@ def park_path(start: list, home: list, closed: float, fps: int, transit: dict | 
         if abs(start[4] - goal[4]) > FOLDED_ROLL_LIFT[0]:
             waypoints += [[*w[:2], w[2] + FOLDED_ROLL_LIFT[1], *w[3:]] for w in (waypoints[-1], goal)]
         waypoints.append(goal)
-        rate = (0.5 if abs(start[0] - goal[0]) <= 12.0 else 1.0) * speed * PARK_SPEED
+        rate = speed * PARK_SPEED
         return flow(waypoints, fps, rate, blend=[False] * len(waypoints), blend_s=0.2, rise_speed=RISE_SPEED)
     if -50.0 < start[1] <= -15.0 and goal[1] <= -50.0 and start[2] >= 35.0 and goal[2] >= 35.0 and abs(start[0] - goal[0]) <= 45.0 and abs(start[4] - goal[4]) <= 45.0:
         el_clear, lift_mid = min(start[2], 43.0), min(start[1], -42.0)
