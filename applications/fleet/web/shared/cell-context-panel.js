@@ -1,11 +1,10 @@
 // ARM-CELL /console right-hand context panel: inline open-incident clearance, active cell work, and links.
-import { html, render as renderDom, useState } from "/common/vendor/htm-preact.esm.min.js";
-import { UiButton } from "/common/preact-ui.js";
-import { patchHidden } from "/common/control-dom.js";
+import { node, patchAttr, patchHidden, patchText, reconcileChildren, uiTag } from "/common/control-dom.js";
+import { setOff } from "/common/cause-line.js";
 import { OPERATOR_REASON } from "/console/assets/authorization.js";
 import { createPollGate } from "/console/assets/poll-gate.js";
 import { isHomeRecovery } from "/console/assets/cell-obs-model.js";
-import { armIncidentClearPlan, IncidentClearBody } from "/console/assets/arm-incident-clear.js";
+import { armIncidentClearPlan, clearIncidentClearBody, renderIncidentClearBody } from "/console/assets/arm-incident-clear.js";
 import { createCellJobPanel } from "/console/assets/cell-job-panel.js";
 
 const WORK_REFRESH_MS = 5000;
@@ -36,28 +35,11 @@ export function activeCellWorkRows(rows) {
   ));
 }
 
-function IncidentClearForm({ arm, incident, clearReason, onClearIncident }) {
-  const [expanded, setExpanded] = useState(false);
-  const nextStep = armIncidentClearPlan(incident).mode === "next_step";
-  const summaryText = typeof incident?.decision?.reason === "string"
-    ? incident.decision.reason
-    : "사람 확인이 필요한 팔 정지 사건입니다.";
-  return html`<li class="cell-context-item" data-incident-id=${incident.incident_id}>
-    <div class="cell-context-item-head">
-      <strong>${arm.label}</strong>
-      <ui-tag status=${!isHomeRecovery(incident) && incident?.decision?.hold !== false ? "crit" : "warn"}>
-        ${isHomeRecovery(incident) ? "홈 복구 대기" : incident?.decision?.hold !== false ? "보류 · 해제 필요" : "원인 기록 대기"}
-      </ui-tag>
-    </div>
-    <p class="cell-context-reason">${summaryText}</p>
-    <div class="cell-context-item-actions">
-      <${UiButton} kind="quiet" type="button" data-work-read="" aria-expanded=${expanded ? "true" : "false"}
-        onClick=${() => setExpanded((prev) => !prev)}>${expanded ? "접기" : nextStep ? "다음 단계 보기" : "확인하고 해제"}</${UiButton}>
-      <a class="ui-action-link" data-kind="quiet" href=${`/console/cell?focus=arm:${encodeURIComponent(arm.sourceId)}#observation-heading`}>상세</a>
-    </div>
-    ${expanded ? html`<${IncidentClearBody} arm=${arm} incident=${incident} clearReason=${clearReason}
-      onClearIncident=${onClearIncident} />` : null}
-  </li>`;
+function makeActionLink(href, label) {
+  const link = node("a", label, "ui-action-link");
+  link.setAttribute("data-kind", "quiet");
+  link.setAttribute("href", href);
+  return link;
 }
 
 export function createCellContextPanel({
@@ -80,12 +62,190 @@ export function createCellContextPanel({
   let admittingId = "";
   let admitFeedback = "";
   let lastContextSig = "";
+  let dom = null;
+  const incidentForms = new Map();
+  const workItems = new Map();
   const jobPanel = createCellJobPanel({ call, onChange: () => render() });
 
   scope.onDispose?.(() => {
     lastContextSig = "";
-    if (host) renderDom(null, host);
+    for (const entry of incidentForms.values()) clearIncidentClearBody(entry.bodyHost);
+    incidentForms.clear();
+    workItems.clear();
+    dom = null;
+    if (host) host.replaceChildren();
   });
+
+  function ensureDom() {
+    if (dom) return dom;
+    const headEl = node("div", "", "cell-stage-head");
+    const heading = node("h2", "셀 작업 · 열린 사건");
+    heading.id = "cell-context-heading";
+    const headTag = uiTag("이상 없음", "neutral");
+    headEl.append(heading, headTag);
+
+    const quietSection = node("div", "", "cell-context-section");
+    const quietFeedbackEl = node("p", "", "hint");
+    quietFeedbackEl.setAttribute("role", "status");
+    const quietHintEl = node("p", "확인할 사건이나 진행 중인 셀 작업이 없습니다.", "hint");
+    quietSection.append(quietHintEl);
+
+    const attentionSection = node("div", "", "cell-context-section");
+    const attentionHeading = node("h3", "지금 확인 · 승인 필요");
+    const attentionFeedbackEl = node("p", "", "hint");
+    attentionFeedbackEl.setAttribute("role", "status");
+    const attentionList = node("ul", "", "cell-context-list");
+    attentionSection.append(attentionHeading, attentionList);
+
+    const workSection = node("div", "", "cell-context-section");
+    const workHeading = node("h3", "진행 중인 셀 작업");
+    const workFeedbackEl = node("p", "", "hint");
+    workFeedbackEl.setAttribute("role", "status");
+    const workHintEl = node("p", "", "hint");
+    const workList = node("ul", "", "cell-context-list");
+    workSection.append(workHeading, workHintEl);
+
+    const jobSection = node("div", "", "cell-context-section");
+    const jobHeading = node("h3", "팔 A/B 실행 · 복구");
+    jobSection.append(jobHeading);
+
+    const linksSection = node("div", "", "cell-context-section");
+    const linksWrap = node("div", "", "cell-context-links");
+    linksWrap.append(
+      makeActionLink("/console/cell#observation-heading", "팔 관측·사건"),
+      makeActionLink("/console/cell#real2sim-heading", "셀 태스크·시뮬"),
+      makeActionLink("/console/cell#saved-heading", "팔레트 적재 준비"),
+      makeActionLink("/console?view=work", "전체 작업 목록"),
+    );
+    linksSection.append(node("h3", "목적별 화면 이동"), linksWrap);
+
+    dom = {
+      headEl, heading, headTag,
+      quietSection, quietFeedbackEl, quietHintEl,
+      attentionSection, attentionHeading, attentionFeedbackEl, attentionList,
+      workSection, workHeading, workFeedbackEl, workHintEl, workList,
+      jobSection, jobHeading,
+      linksSection,
+    };
+    return dom;
+  }
+
+  function syncIncidentForm(entry) {
+    const { arm, incident, clearReason, onClearIncident: clearCb } = entry.props;
+    const nextStep = armIncidentClearPlan(incident).mode === "next_step";
+    const summaryText = typeof incident?.decision?.reason === "string"
+      ? incident.decision.reason
+      : "사람 확인이 필요한 팔 정지 사건입니다.";
+    const tagStatus = !isHomeRecovery(incident) && incident?.decision?.hold !== false ? "crit" : "warn";
+    const tagText = isHomeRecovery(incident)
+      ? "홈 복구 대기"
+      : incident?.decision?.hold !== false ? "보류 · 해제 필요" : "원인 기록 대기";
+
+    patchAttr(entry.li, "data-incident-id", incident.incident_id);
+    patchText(entry.armLabelEl, arm.label);
+    patchAttr(entry.statusTagEl, "status", tagStatus);
+    patchText(entry.statusTagEl, tagText);
+    patchText(entry.reasonEl, summaryText);
+    patchAttr(entry.detailLinkEl, "href", `/console/cell?focus=arm:${encodeURIComponent(arm.sourceId)}#observation-heading`);
+    patchAttr(entry.toggleBtn, "aria-expanded", entry.expanded ? "true" : "false");
+    patchText(entry.toggleLabelEl, entry.expanded ? "접기" : nextStep ? "다음 단계 보기" : "확인하고 해제");
+
+    if (entry.expanded) {
+      if (entry.bodyHost.parentNode !== entry.li) entry.li.append(entry.bodyHost);
+      renderIncidentClearBody(entry.bodyHost, { arm, incident, clearReason, onClearIncident: clearCb });
+    } else {
+      if (entry.bodyHost.parentNode === entry.li) entry.li.removeChild(entry.bodyHost);
+      clearIncidentClearBody(entry.bodyHost);
+    }
+  }
+
+  function buildIncidentForm(key, props) {
+    let entry = incidentForms.get(key);
+    if (!entry) {
+      const li = node("li", "", "cell-context-item");
+      const head = node("div", "", "cell-context-item-head");
+      const armLabelEl = node("strong");
+      const statusTagEl = uiTag("", "warn");
+      head.append(armLabelEl, statusTagEl);
+
+      const reasonEl = node("p", "", "cell-context-reason");
+      const actions = node("div", "", "cell-context-item-actions");
+      const toggleBtn = node("ui-button");
+      toggleBtn.setAttribute("kind", "quiet");
+      toggleBtn.setAttribute("type", "button");
+      toggleBtn.setAttribute("data-work-read", "");
+      const toggleLabelEl = node("span");
+      toggleBtn.append(toggleLabelEl);
+      const detailLinkEl = makeActionLink("#", "상세");
+      actions.append(toggleBtn, detailLinkEl);
+      li.append(head, reasonEl, actions);
+
+      entry = {
+        expanded: false,
+        li,
+        armLabelEl,
+        statusTagEl,
+        reasonEl,
+        toggleBtn,
+        toggleLabelEl,
+        detailLinkEl,
+        bodyHost: node("div"),
+        props,
+      };
+      toggleBtn.addEventListener("click", () => {
+        entry.expanded = !entry.expanded;
+        syncIncidentForm(entry);
+      });
+      incidentForms.set(key, entry);
+    } else {
+      entry.props = props;
+    }
+    syncIncidentForm(entry);
+    return entry.li;
+  }
+
+  function buildWorkRow(row, lockReason) {
+    const key = `${row.source}:${row.source_id}`;
+    const rowBusy = admittingId === row.source_id;
+    const btnReason = rowBusy ? "승인 요청을 처리하는 중입니다." : lockReason;
+    const statusText = workStatusLabel(row.status);
+
+    let entry = workItems.get(key);
+    if (!entry) {
+      const li = node("li", "", "cell-context-item");
+      const head = node("div", "", "cell-context-item-head");
+      const titleEl = node("strong");
+      const tagEl = uiTag("", "active");
+      head.append(titleEl, tagEl);
+      const reasonEl = node("p", "", "cell-context-reason");
+      const actionsEl = node("div", "", "cell-context-item-actions");
+      const admitBtn = node("ui-button");
+      admitBtn.setAttribute("kind", "primary");
+      admitBtn.setAttribute("type", "button");
+      admitBtn.append(node("span", "실행 승인"));
+      actionsEl.append(admitBtn);
+      li.append(head);
+      entry = { li, head, titleEl, tagEl, reasonEl, actionsEl, admitBtn, row };
+      admitBtn.addEventListener("click", () => { if (!admitBtn.disabled) void admitWork(entry.row); });
+      workItems.set(key, entry);
+    }
+    entry.row = row;
+    patchText(entry.titleEl, `${row.device_id || "작업 셀"} · ${statusText}`);
+    patchAttr(entry.tagEl, "status", row.status === "PROPOSED" ? "warn" : "active");
+    patchText(entry.tagEl, statusText);
+
+    const rowParts = [entry.head];
+    if (row.reason) {
+      patchText(entry.reasonEl, row.reason);
+      rowParts.push(entry.reasonEl);
+    }
+    if (row.status === "PROPOSED") {
+      setOff(entry.admitBtn, Boolean(btnReason), btnReason);
+      rowParts.push(entry.actionsEl);
+    }
+    reconcileChildren(entry.li, rowParts);
+    return entry.li;
+  }
 
   async function refresh(signal, { force = false } = {}) {
     if (auth.locked || !isStageActive() || workInFlight) return;
@@ -175,6 +335,7 @@ export function createCellContextPanel({
     if (contextSig === lastContextSig) return;
     lastContextSig = contextSig;
 
+    const d = ensureDom();
     const proposedWork = activeWork.filter((r) => r.status === "PROPOSED");
     const runningWork = activeWork.filter((r) => r.status !== "PROPOSED");
     const attentionCount = openIncidents.length + proposedWork.length;
@@ -189,70 +350,74 @@ export function createCellContextPanel({
         ? `승인 대기 ${proposedWork.length}건`
         : runningWork.length ? `진행 ${runningWork.length}건` : "이상 없음";
 
-    const renderWorkRow = (row) => {
-      const rowBusy = admittingId === row.source_id;
-      const btnReason = rowBusy ? "승인 요청을 처리하는 중입니다." : lockReason;
-      return html`<li class="cell-context-item" key=${`${row.source}:${row.source_id}`}>
-        <div class="cell-context-item-head">
-          <strong>${row.device_id || "작업 셀"} · ${workStatusLabel(row.status)}</strong>
-          <ui-tag status=${row.status === "PROPOSED" ? "warn" : "active"}>${workStatusLabel(row.status)}</ui-tag>
-        </div>
-        ${row.reason ? html`<p class="cell-context-reason">${row.reason}</p>` : null}
-        ${row.status === "PROPOSED" ? html`<div class="cell-context-item-actions">
-          <${UiButton} kind="primary" type="button" disabled=${Boolean(btnReason)} reason=${btnReason}
-            onClick=${() => admitWork(row)}>실행 승인</${UiButton}>
-        </div>` : null}
-      </li>`;
-    };
+    patchAttr(d.headTag, "status", headTagStatus);
+    patchText(d.headTag, headTagText);
 
-    renderDom(html`
-      <div class="cell-stage-head">
-        <h2 id="cell-context-heading">셀 작업 · 열린 사건</h2>
-        <ui-tag status=${headTagStatus}>${headTagText}</ui-tag>
-      </div>
-      ${allQuiet
-        ? html`<div class="cell-context-section">
-            ${admitFeedback ? html`<p class="hint" role="status">${admitFeedback}</p>` : null}
-            <p class="hint">확인할 사건이나 진행 중인 셀 작업이 없습니다.</p>
-          </div>`
-        : html`
-          ${attentionCount > 0 ? html`<div class="cell-context-section">
-            <h3>지금 확인 · 승인 필요</h3>
-            ${admitFeedback ? html`<p class="hint" role="status">${admitFeedback}</p>` : null}
-            <ul class="cell-context-list">
-              ${openIncidents.map(({ arm, incident }) => html`<${IncidentClearForm}
-                key=${`${arm.sourceId}:${incident.incident_id}`}
-                arm=${arm}
-                incident=${incident}
-                clearReason=${lockReason}
-                onClearIncident=${onClearIncident} />`)}
-              ${proposedWork.map(renderWorkRow)}
-            </ul>
-          </div>` : null}
-          ${(auth.locked || workError || !workLoaded || runningWork.length > 0) ? html`<div class="cell-context-section">
-            <h3>진행 중인 셀 작업</h3>
-            ${!attentionCount && admitFeedback ? html`<p class="hint" role="status">${admitFeedback}</p>` : null}
-            ${workError
-              ? html`<p class="hint">${workError}</p>`
-              : !workLoaded
-                ? html`<p class="hint">${auth.locked ? "접속 후 셀 작업을 확인합니다." : "셀 작업 목록을 확인하는 중입니다."}</p>`
-                : html`<ul class="cell-context-list">${runningWork.map(renderWorkRow)}</ul>`}
-          </div>` : null}
-        `}
-      <div class="cell-context-section">
-        <h3>팔 A/B 실행 · 복구</h3>
-        ${jobPanel.view({ lockReason })}
-      </div>
-      <div class="cell-context-section">
-        <h3>목적별 화면 이동</h3>
-        <div class="cell-context-links">
-          <a class="ui-action-link" data-kind="quiet" href="/console/cell#observation-heading">팔 관측·사건</a>
-          <a class="ui-action-link" data-kind="quiet" href="/console/cell#real2sim-heading">셀 태스크·시뮬</a>
-          <a class="ui-action-link" data-kind="quiet" href="/console/cell#saved-heading">팔레트 적재 준비</a>
-          <a class="ui-action-link" data-kind="quiet" href="/console?view=work">전체 작업 목록</a>
-        </div>
-      </div>
-    `, host);
+    const activeIncidentKeys = new Set(openIncidents.map(({ arm, incident }) => `${arm.sourceId}:${incident.incident_id}`));
+    for (const [key, entry] of incidentForms.entries()) {
+      if (!activeIncidentKeys.has(key)) {
+        clearIncidentClearBody(entry.bodyHost);
+        incidentForms.delete(key);
+      }
+    }
+    const activeWorkKeys = new Set(activeWork.map((r) => `${r.source}:${r.source_id}`));
+    for (const key of workItems.keys()) {
+      if (!activeWorkKeys.has(key)) workItems.delete(key);
+    }
+
+    const hostSections = [d.headEl];
+    if (allQuiet) {
+      const quietParts = [];
+      if (admitFeedback) {
+        patchText(d.quietFeedbackEl, admitFeedback);
+        quietParts.push(d.quietFeedbackEl);
+      }
+      quietParts.push(d.quietHintEl);
+      reconcileChildren(d.quietSection, quietParts);
+      hostSections.push(d.quietSection);
+    } else {
+      if (attentionCount > 0) {
+        const attParts = [d.attentionHeading];
+        if (admitFeedback) {
+          patchText(d.attentionFeedbackEl, admitFeedback);
+          attParts.push(d.attentionFeedbackEl);
+        }
+        const attRows = [
+          ...openIncidents.map(({ arm, incident }) => buildIncidentForm(`${arm.sourceId}:${incident.incident_id}`, {
+            arm, incident, clearReason: lockReason, onClearIncident,
+          })),
+          ...proposedWork.map((row) => buildWorkRow(row, lockReason)),
+        ];
+        reconcileChildren(d.attentionList, attRows);
+        attParts.push(d.attentionList);
+        reconcileChildren(d.attentionSection, attParts);
+        hostSections.push(d.attentionSection);
+      }
+      if (auth.locked || workError || !workLoaded || runningWork.length > 0) {
+        const workParts = [d.workHeading];
+        if (!attentionCount && admitFeedback) {
+          patchText(d.workFeedbackEl, admitFeedback);
+          workParts.push(d.workFeedbackEl);
+        }
+        if (workError) {
+          patchText(d.workHintEl, workError);
+          workParts.push(d.workHintEl);
+        } else if (!workLoaded) {
+          patchText(d.workHintEl, auth.locked ? "접속 후 셀 작업을 확인합니다." : "셀 작업 목록을 확인하는 중입니다.");
+          workParts.push(d.workHintEl);
+        } else {
+          reconcileChildren(d.workList, runningWork.map((row) => buildWorkRow(row, lockReason)));
+          workParts.push(d.workList);
+        }
+        reconcileChildren(d.workSection, workParts);
+        hostSections.push(d.workSection);
+      }
+    }
+
+    const jobView = jobPanel.view({ lockReason });
+    reconcileChildren(d.jobSection, [d.jobHeading, jobView]);
+    hostSections.push(d.jobSection, d.linksSection);
+    reconcileChildren(host, hostSections);
   }
 
   function pause() {

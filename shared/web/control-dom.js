@@ -45,6 +45,18 @@ export function patchHidden(el, hidden) {
   if (el && el.hidden !== next) el.hidden = next;
 }
 
+export function reconcileChildren(parent, wanted) {
+  if (!parent) return;
+  const keep = new Set(wanted);
+  for (const child of [...parent.children]) {
+    if (!keep.has(child)) parent.removeChild(child);
+  }
+  for (let i = 0; i < wanted.length; i += 1) {
+    const want = wanted[i];
+    if (parent.children[i] !== want) parent.insertBefore(want, parent.children[i] || null);
+  }
+}
+
 export function setStatus(el, text, state) {
   patchText(el, text);
   patchHidden(el, !text);

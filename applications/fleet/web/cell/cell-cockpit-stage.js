@@ -1,76 +1,19 @@
 // D-960 / D-136 — ARM-CELL Primary Stage & shared Workcell Observation Normalizer.
 // Fetches read-only /api/fleet/workcell-observations on both R and ARM-CELL and renders the primary
 // workcell camera wall + 3-arm EICAS strip when this control unit owns arms without drive (!owns("drive") && owns("arms")).
-// DOM construction is declarative htm/preact; only the host <section> is created imperatively.
-import { html, render as renderDom, useLayoutEffect, useRef } from "/common/vendor/htm-preact.esm.min.js";
-import { UiButton } from "/common/preact-ui.js";
-import { patchHidden } from "/common/control-dom.js";
-import { createMotorHealthState, renderMotorHealthSummary } from "/common/motor-health.js";
+import { node, patchAttr, patchHidden, patchText, reconcileChildren, uiTag } from "/common/control-dom.js";
+import { createMotorHealthState } from "/common/motor-health.js";
 import { createCellContextPanel } from "/console/assets/cell-context-panel.js";
-import { armIncidentAlertRows, clearArmIncident, IncidentClearBody } from "/console/assets/arm-incident-clear.js";
+import { armIncidentAlertRows, clearArmIncident, clearIncidentClearBody, renderIncidentClearBody } from "/console/assets/arm-incident-clear.js";
 import { OPERATOR_REASON } from "/console/assets/authorization.js";
 import { createCellFrameFeed } from "/console/assets/cell-frames.js";
-import { syncCamRoiOverlay } from "/console/assets/cell-cam-roi.js";
-import { objectsForCamView, syncCamObjectsOverlay } from "/console/assets/cell-cam-objects.js";
 import { createCellObjectStager } from "/console/assets/arm-cell-controls.js";
-import { JOINT_SHORT, canonicalArmId, isArmAttentionOrLive, normalizeWorkcellObservations, obsSignature } from "/console/assets/cell-obs-model.js";
+import { canonicalArmId, isArmAttentionOrLive, normalizeWorkcellObservations, obsSignature } from "/console/assets/cell-obs-model.js";
 import { createPollGate } from "/console/assets/poll-gate.js";
 import { owns } from "/console/assets/unit-scope.js";
+import { createArmCard, createCameraTile, regionBox, workReadBtn } from "/console/assets/cell-cockpit-cards.js";
 
 export { isArmAttentionOrLive, canonicalArmId, normalizeWorkcellObservations };
-
-/** One camera tile. frames.bind runs once per camera identity; the feed keeps painting between polls. */
-function CameraTile({ cam, frames, liveOn, hidden, cameraRois = null, showRoi = true, cellObjects = null, stager = null }) {
-  const imgRef = useRef(null), statusRef = useRef(null), standbyRef = useRef(null);
-  useLayoutEffect(() => { frames.bind(imgRef.current, { source: cam.source_id }, statusRef.current, cam.label); }, [cam.source_id, cam.label, frames]);
-  useLayoutEffect(() => { frames.repaint?.({ source: cam.source_id }); }, [liveOn, cam.source_id, frames]);
-  useLayoutEffect(() => { syncCamRoiOverlay(imgRef.current?.parentElement, cam, cameraRois, showRoi, Boolean(imgRef.current?.classList.contains("focused"))); }, [cam.source_id, cam.role, cam.label, cameraRois, showRoi]);
-  useLayoutEffect(() => {
-    const zoomed = Boolean(imgRef.current?.classList.contains("focused"));
-    syncCamObjectsOverlay(imgRef.current?.parentElement, cam, cellObjects, stager ? stager.overlayOpts(cam, zoomed) : { zoomed });
-  }, [cam.source_id, cam.role, cam.label, cellObjects, stager?.sig(cellObjects)]);
-  const applyZoom = (zoomed) => { const img = imgRef.current; if (!img) return; img.classList.toggle("focused", zoomed); for (const c of [".omx-cam-roi-overlay", ".omx-cam-objects-overlay"]) img.parentElement?.querySelector(c)?.setAttribute("preserveAspectRatio", zoomed ? "xMidYMid meet" : "xMidYMid slice"); };
-  const toggleZoom = (ev) => { const img = imgRef.current; if (!img?.getAttribute("src")) return; ev.stopPropagation(); applyZoom(!img.classList.contains("focused")); };
-  const onKeyDown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggleZoom(ev); } else if (ev.key === "Escape") applyZoom(false); };
-  const objCount = objectsForCamView(cam, cellObjects).objects.length;
-  return html`<article class="cell-stage-cam" data-camera-source=${cam.source_id} hidden=${hidden} tabIndex=${0} onKeyDown=${onKeyDown}>
-    <div class="cell-stage-cam-head"><strong>${cam.stream === "depth" ? `${cam.label} · 깊이` : cam.label}</strong>${objCount ? html`<ui-tag variant="inline" status="active" class="cell-stage-obj-count">객체 ${objCount}</ui-tag>` : null}<small ref=${statusRef} class="omx-inspector-cam-badge" /></div>
-    <div class="omx-inspector-cam-frame"><img ref=${imgRef} class="omx-inspector-main-cam omx-inspector-cam" alt=${`${cam.label} 실시간 카메라`} onClick=${toggleZoom} /><span ref=${standbyRef} class="omx-inspector-cam-standby" role="status" /></div>
-  </article>`;
-}
-
-/** One arm card. mhState is created once per arm id by the stage and accepted again on every render. */
-function ArmCard({ arm, selected, mhState, selection, receivedAtMs }) {
-  const mhRef = useRef(null);
-  useLayoutEffect(() => {
-    mhState.accept(arm.motorHealth, { receivedAtMs });
-    renderMotorHealthSummary(mhRef.current, mhState.read(Date.now()));
-  });
-  const badge = arm.heldIncidents.length ? { status: "crit", text: `보류 ${arm.heldIncidents.length}건` }
-    : arm.openIncidents.length ? { status: "warn", text: `사건 ${arm.openIncidents.length}건` }
-    : arm.homeRecoveries?.length ? { status: "warn", text: "홈 복구 대기" }
-    : arm.fresh ? { status: "active", text: "실시간" }
-    : { status: "warn", text: "대기 · 만료" };
-  const severity = arm.heldIncidents.length ? "crit"
-    : (arm.openIncidents.length || arm.homeRecoveries?.length) ? "warn"
-    : arm.fresh ? "live" : "idle";
-  return html`<button type="button" class=${`cell-stage-arm${selected ? " selected" : ""}`} data-arm-id=${arm.id} data-arm-severity=${severity}
-    onClick=${() => selection?.set?.(arm.id, { source: "roster" })}>
-    <div class="cell-stage-arm-head">
-      <strong>${arm.label}</strong>
-      <ui-tag status=${badge.status}>${badge.text}</ui-tag>
-    </div>
-    <p ref=${mhRef} />
-    ${arm.jointsDeg && arm.jointsDeg.some((v) => v !== null)
-      ? html`<dl class="cell-stage-joints-grid">
-          ${JOINT_SHORT.map((name, idx) => {
-            const deg = arm.jointsDeg[idx];
-            return html`<div class="cell-stage-joint" key=${name}><dt>${name}</dt><dd>${deg === null ? "—" : `${deg.toFixed(1)}°`}</dd></div>`;
-          })}
-        </dl>`
-      : html`<p class="cell-stage-joints">엔코더 최신 피드백 없음</p>`}
-  </button>`;
-}
 
 export function createCellCockpitStage({
   scope, call, view, auth, selection, contextHost = null, objectHighlight = null, confirmedAction = null, log = null,
@@ -78,6 +21,8 @@ export function createCellCockpitStage({
 }) {
   const gate = createPollGate({ slowCodes: { WORKCELL_OBSERVATIONS_UNAVAILABLE: 30000 } });
   const camStates = new Map();
+  let disposed = false;
+  scope.onDispose?.(() => { disposed = true; });
   let renderingStage = false;
   let notifyQueued = false;
   const stager = createCellObjectStager({ scope, call, auth, objectHighlight, confirmedAction, isOperator, namedReason, log, onChange: () => { lastStageSig = ""; render(); }, onDispatched: () => { gate.reset(); void refresh(); } });
@@ -87,7 +32,7 @@ export function createCellCockpitStage({
     intervalMs: 2000,
     onSourcesSample,
     onStateChange(_key, state) {
-      if (!state || state.roiTarget) return;
+      if (disposed || !state || state.roiTarget) return;
       const prev = camStates.get(state.source);
       if (prev && prev.live === state.live && prev.hasFrame === state.hasFrame
           && prev.phase === state.phase && prev.kind === state.kind
@@ -110,6 +55,7 @@ export function createCellCockpitStage({
             notifyQueued = true;
             queueMicrotask(() => {
               notifyQueued = false;
+              if (disposed) return;
               render();
               onChanged?.();
             });
@@ -184,16 +130,84 @@ export function createCellCockpitStage({
     render();
   };
 
+  const camTiles = new Map();
+  const armCards = new Map();
+  const alertSlotHosts = new Map();
+  let dom = null;
+
+  function ensureStageDom() {
+    if (dom) return dom;
+    const head = node("div", "", "cell-stage-head");
+    const titleWrap = node("div");
+    const heading = node("h2");
+    heading.id = "cell-stage-heading";
+    const metaEl = node("p", "", "cell-stage-meta");
+    titleWrap.append(heading, metaEl);
+
+    const actions = node("div", "", "cell-stage-actions");
+    const sampleTag = uiTag("샘플 데이터", "warn");
+    sampleTag.className = "cell-stage-sample-tag";
+    const liveTag = uiTag("수신 대기", "neutral");
+    const liveBtn = workReadBtn("영상 일시정지", onToggleLive, "segment");
+    const roiBtn = workReadBtn("ROI 표시", () => { showRoi = !showRoi; render(); }, "segment");
+    roiBtn.dataset.roiToggle = "true";
+    const blueprintBtn = onOpenBlueprint ? workReadBtn("구역 도면", () => onOpenBlueprint("yard")) : null;
+    const cellLink = node("a", "셀 작업 화면", "ui-action-link");
+    cellLink.setAttribute("data-kind", "quiet");
+    cellLink.setAttribute("href", "/console/cell");
+    head.append(titleWrap, actions);
+
+    const alertBox = node("div", "", "cell-stage-alert");
+    alertBox.setAttribute("role", "status");
+    const alertP = node("p");
+    const alertStrong = node("strong");
+    alertP.append(alertStrong, " · 확인이 필요한 정지·고장 상태입니다. 오른쪽 ‘셀 작업 · 열린 사건’에서 원인을 적고 해제하세요.");
+    const alertLink = node("a", "팔 관측 상세", "ui-action-link");
+    alertLink.setAttribute("data-kind", "quiet");
+    alertBox.append(alertP, alertLink);
+
+    const camBanner = node("div", "", "cell-stage-cam-banner");
+    const camBannerHint = node("p", "", "hint");
+    const camBannerBtn = workReadBtn("", () => { showAllCams = !showAllCams; render(); });
+    camBanner.append(camBannerHint, camBannerBtn);
+
+    const camerasEl = regionBox("cell-stage-cameras", "셀 실시간 카메라");
+    const noCamsHint = node("p", "등록된 셀 카메라가 없습니다.", "hint");
+    const objHost = node("div", "", "cell-stage-obj-host");
+
+    const standbyBanner = node("div", "", "cell-stage-standby");
+    const standbyHint = node("p", "", "hint");
+    const standbyBtn = workReadBtn("", () => { showAllArms = !showAllArms; render(); });
+    standbyBanner.append(standbyHint, standbyBtn);
+
+    const armsEl = regionBox("cell-stage-arms", "셀 팔 상태 요약");
+    const noArmsHint = node("p", "", "hint");
+
+    dom = {
+      head, heading, metaEl, actions, sampleTag, liveTag, liveBtn, roiBtn, blueprintBtn, cellLink,
+      alertBox, alertStrong, alertLink, camBanner, camBannerHint, camBannerBtn,
+      camerasEl, noCamsHint, objHost, standbyBanner, standbyHint, standbyBtn, armsEl, noArmsHint,
+    };
+    return dom;
+  }
+
   const offSel = selection?.subscribe?.(() => render());
   scope.onDispose?.(offSel);
   scope.onDispose?.(() => {
+    disposed = true;
     lastStageSig = "";
     lastObsSig = "";
-    renderDom(null, section);
+    camTiles.clear();
+    armCards.clear();
+    for (const entry of alertSlotHosts.values()) clearIncidentClearBody(entry.bodyHost);
+    alertSlotHosts.clear();
+    dom = null;
+    section.replaceChildren();
   });
   scope.listen(document, "visibilitychange", syncFeedState);
 
   function render() {
+    if (disposed) return;
     const show = isStageActive();
     patchHidden(section, !show);
     contextPanel?.render();
@@ -248,69 +262,78 @@ export function createCellCockpitStage({
     lastStageSig = stageSig;
     renderingStage = true;
     try {
-      renderDom(html`
-        <div class="cell-stage-head">
-          <div>
-            <h2 id="cell-stage-heading">${unitId} 작업 셀 관제</h2>
-            <p class="cell-stage-meta">${[parentText, revText, statText].filter(Boolean).join(" · ")}</p>
-          </div>
-          <div class="cell-stage-actions">
-            <ui-tag class="cell-stage-sample-tag" status="warn" hidden=${view.fleet?.name !== "샘플 현장"}>샘플 데이터</ui-tag>
-            <ui-tag status=${liveStatus}>${liveText}</ui-tag>
-            <${UiButton} kind="segment" type="button" data-work-read="" aria-pressed=${liveOn ? "true" : "false"} onClick=${onToggleLive}
-            >${liveOn ? "영상 일시정지" : "영상 다시 보기"}</${UiButton}>
-            ${view.sitePointsCameras ? html`<${UiButton} kind="segment" type="button" data-work-read="" data-roi-toggle="true" aria-pressed=${showRoi ? "true" : "false"} onClick=${() => { showRoi = !showRoi; render(); }}
-            >${showRoi ? "ROI 표시" : "ROI 숨김"}</${UiButton}>` : null}
-            ${onOpenBlueprint ? html`<${UiButton} kind="quiet" type="button" data-work-read="" onClick=${() => onOpenBlueprint("yard")}>구역 도면</${UiButton}>` : null}
-            <a class="ui-action-link" data-kind="quiet" href="/console/cell">셀 작업 화면</a>
-          </div>
-        </div>
-        ${alertArms.length
-          ? html`<div class="cell-stage-alert" role="status">
-              <p><strong>${alertArms.map((a) => a.label).join(", ")}</strong> · 확인이 필요한 정지·고장 상태입니다. 오른쪽 ‘셀 작업 · 열린 사건’에서 원인을 적고 해제하세요.</p>
-              <a class="ui-action-link" data-kind="quiet" href=${`/console/cell?focus=arm:${encodeURIComponent(alertArms[0].sourceId)}#observation-heading`}>팔 관측 상세</a>
-            </div>`
-          : null}
-        ${cams.length && (hiddenCamCount > 0 || showAllCams)
-          ? html`<div class="cell-stage-cam-banner">
-              <p class="hint">
-                ${showAllCams
-                  ? `전체 셀 카메라 ${cams.length}대 표시 중`
-                  : `실시간 카메라 ${activeCams.length}/${cams.length}대${!activeCams.length ? ` · ${camDiag}` : ` · 대기 ${hiddenCamCount}대 숨김`}`}
-              </p>
-              <${UiButton} kind="quiet" type="button" data-work-read="" onClick=${() => { showAllCams = !showAllCams; render(); }}>
-                ${showAllCams ? "실시간 카메라만 보기" : `대기 카메라 ${hiddenCamCount}대 보기`}
-              </${UiButton}>
-            </div>`
-          : null}
-        <div class="cell-stage-cameras" role="region" aria-label="셀 실시간 카메라">
-          ${cams.length
-            ? cams.map((cam) => html`<${CameraTile} key=${cam.source_id} cam=${cam} frames=${frames} liveOn=${liveOn}
-                cameraRois=${view.sitePointsCameras || null} showRoi=${showRoi} cellObjects=${view.cellObjects || null} stager=${stager} hidden=${!showAllCams && activeCams.length > 0 && !isCamActive(cam)} />`)
-            : html`<p class="hint">등록된 셀 카메라가 없습니다.</p>`}
-        </div>
-        <div class="cell-stage-obj-host" />
-        ${arms.length && idleArmCount > 0
-          ? html`<div class="cell-stage-standby">
-              <p class="hint">
-                ${showAllArms
-                  ? `전체 팔 ${arms.length}대 표시 중`
-                  : activeArms.length
-                    ? `활성·주의 팔 ${activeArms.length}대 표시 · 대기 팔 ${idleArmCount}대 숨김`
-                    : `활성·주의 팔 없음 · 대기 팔 ${idleArmCount}대`}
-              </p>
-              <${UiButton} kind="quiet" type="button" data-work-read="" onClick=${() => { showAllArms = !showAllArms; render(); }}>
-                ${showAllArms ? "활성·주의 팔만 보기" : `대기 팔 ${idleArmCount}대 보기`}
-              </${UiButton}>
-            </div>`
-          : null}
-        <div class="cell-stage-arms" role="region" aria-label="셀 팔 상태 요약">
-          ${arms.length
-            ? visibleArms.map((arm) => html`<${ArmCard} key=${arm.id} arm=${arm} selected=${selectedId === arm.id} mhState=${mhStateFor(arm.id)} selection=${selection} receivedAtMs=${obs.receivedAtMs} />`)
-            : html`<p class="hint">${auth.locked ? "접속 후 팔 관측을 표시합니다." : "관측 중인 팔이 없습니다."}</p>`}
-        </div>
-      `, section);
-      stager.renderStagingBar(section.querySelector(".cell-stage-obj-host"), cams, view.cellObjects);
+      const d = ensureStageDom();
+      patchText(d.heading, `${unitId} 작업 셀 관제`);
+      patchText(d.metaEl, [parentText, revText, statText].filter(Boolean).join(" · "));
+      patchHidden(d.sampleTag, view.fleet?.name !== "샘플 현장");
+      patchAttr(d.liveTag, "status", liveStatus);
+      patchText(d.liveTag, liveText);
+      patchAttr(d.liveBtn, "aria-pressed", liveOn ? "true" : "false");
+      patchText(d.liveBtn, liveOn ? "영상 일시정지" : "영상 다시 보기");
+      const actionNodes = [d.sampleTag, d.liveTag, d.liveBtn];
+      if (view.sitePointsCameras) {
+        patchAttr(d.roiBtn, "aria-pressed", showRoi ? "true" : "false");
+        patchText(d.roiBtn, showRoi ? "ROI 표시" : "ROI 숨김");
+        actionNodes.push(d.roiBtn);
+      }
+      if (d.blueprintBtn) actionNodes.push(d.blueprintBtn);
+      actionNodes.push(d.cellLink);
+      reconcileChildren(d.actions, actionNodes);
+
+      const sectionChildren = [d.head];
+      if (alertArms.length) {
+        patchText(d.alertStrong, alertArms.map((a) => a.label).join(", "));
+        patchAttr(d.alertLink, "href", `/console/cell?focus=arm:${encodeURIComponent(alertArms[0].sourceId)}#observation-heading`);
+        sectionChildren.push(d.alertBox);
+      }
+      if (cams.length && (hiddenCamCount > 0 || showAllCams)) {
+        patchText(d.camBannerHint, showAllCams
+          ? `전체 셀 카메라 ${cams.length}대 표시 중`
+          : `실시간 카메라 ${activeCams.length}/${cams.length}대${!activeCams.length ? ` · ${camDiag}` : ` · 대기 ${hiddenCamCount}대 숨김`}`);
+        patchText(d.camBannerBtn, showAllCams ? "실시간 카메라만 보기" : `대기 카메라 ${hiddenCamCount}대 보기`);
+        sectionChildren.push(d.camBanner);
+      }
+      sectionChildren.push(d.camerasEl, d.objHost);
+      if (arms.length && idleArmCount > 0) {
+        patchText(d.standbyHint, showAllArms
+          ? `전체 팔 ${arms.length}대 표시 중`
+          : activeArms.length
+            ? `활성·주의 팔 ${activeArms.length}대 표시 · 대기 팔 ${idleArmCount}대 숨김`
+            : `활성·주의 팔 없음 · 대기 팔 ${idleArmCount}대`);
+        patchText(d.standbyBtn, showAllArms ? "활성·주의 팔만 보기" : `대기 팔 ${idleArmCount}대 보기`);
+        sectionChildren.push(d.standbyBanner);
+      }
+      sectionChildren.push(d.armsEl);
+      reconcileChildren(section, sectionChildren);
+
+      const camIds = new Set(cams.map((c) => c.source_id));
+      for (const id of camTiles.keys()) if (!camIds.has(id)) camTiles.delete(id);
+      if (cams.length) {
+        const tiles = cams.map((cam) => camTiles.get(cam.source_id) || camTiles.set(cam.source_id, createCameraTile(frames)).get(cam.source_id));
+        reconcileChildren(d.camerasEl, tiles.map((t) => t.element));
+        cams.forEach((cam, idx) => tiles[idx].update({
+          cam, liveOn, hidden: !showAllCams && activeCams.length > 0 && !isCamActive(cam),
+          cameraRois: view.sitePointsCameras || null, showRoi, cellObjects: view.cellObjects || null, stager,
+        }));
+      } else {
+        reconcileChildren(d.camerasEl, [d.noCamsHint]);
+      }
+
+      stager.renderStagingBar(d.objHost, cams, view.cellObjects);
+
+      const armIds = new Set(visibleArms.map((a) => a.id));
+      for (const id of armCards.keys()) if (!armIds.has(id)) armCards.delete(id);
+      if (arms.length) {
+        reconcileChildren(d.armsEl, visibleArms.map((arm) => {
+          let card = armCards.get(arm.id);
+          if (!card) armCards.set(arm.id, (card = createArmCard({ mhState: mhStateFor(arm.id), selection })));
+          card.update({ arm, selected: selectedId === arm.id, receivedAtMs: obs.receivedAtMs });
+          return card.element;
+        }));
+      } else {
+        patchText(d.noArmsHint, auth.locked ? "접속 후 팔 관측을 표시합니다." : "관측 중인 팔이 없습니다.");
+        reconcileChildren(d.armsEl, [d.noArmsHint]);
+      }
     } finally {
       renderingStage = false;
     }
@@ -381,13 +404,37 @@ export function createCellCockpitStage({
   function renderAlertSlots() {
     const lockReason = !isOperator() ? OPERATOR_REASON : namedReason?.() || "";
     const { crit, warn } = armIncidentAlertRows(view.workcellObs);
-    for (const row of [...crit, ...warn]) {
+    const rows = [...crit, ...warn];
+    const activeKeys = new Set(rows.map((r) => r.key));
+    for (const [key, entry] of alertSlotHosts.entries()) {
+      if (!activeKeys.has(key)) {
+        clearIncidentClearBody(entry.bodyHost);
+        alertSlotHosts.delete(key);
+      }
+    }
+    for (const row of rows) {
       const slot = document.querySelector(`[data-decision-slot="${CSS.escape(row.key)}"]`);
       if (!slot) continue;
       const reason = typeof row.incident.decision?.reason === "string" ? row.incident.decision.reason : "";
-      renderDom(html`${reason ? html`<p class="stuck-resolver">${reason}</p>` : null}
-        <${IncidentClearBody} key=${row.key} arm=${row.arm} incident=${row.incident} clearReason=${lockReason}
-          onClearIncident=${clearIncident} />`, slot);
+      let entry = alertSlotHosts.get(row.key);
+      if (!entry || entry.slot !== slot) {
+        if (entry) clearIncidentClearBody(entry.bodyHost);
+        entry = { slot, reasonEl: node("p", "", "stuck-resolver"), bodyHost: document.createElement("div") };
+        alertSlotHosts.set(row.key, entry);
+      }
+      const wanted = [];
+      if (reason) {
+        patchText(entry.reasonEl, reason);
+        wanted.push(entry.reasonEl);
+      }
+      wanted.push(entry.bodyHost);
+      reconcileChildren(slot, wanted);
+      renderIncidentClearBody(entry.bodyHost, {
+        arm: row.arm,
+        incident: row.incident,
+        clearReason: lockReason,
+        onClearIncident: clearIncident,
+      });
     }
   }
 

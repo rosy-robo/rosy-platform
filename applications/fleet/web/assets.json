@@ -150,8 +150,12 @@
       "path": "shared/omx-inspector.css",
       "media_type": "text/css"
     },
+    "cell-cockpit-cards.js": {
+      "path": "cell/cell-cockpit-cards.js",
+      "media_type": "application/javascript"
+    },
     "cell-cockpit-stage.js": {
-      "path": "shared/cell-cockpit-stage.js",
+      "path": "cell/cell-cockpit-stage.js",
       "media_type": "application/javascript"
     },
     "cell-context-panel.js": {

@@ -1,4 +1,3 @@
-import { html, render, useLayoutEffect, useRef } from "/common/vendor/htm-preact.esm.min.js";
 import { cssColor, iconSvg } from "/common/ui.js";
 import { node, patchAttr, patchData, patchHidden, patchText } from "/common/control-dom.js";
 import { owns } from "/console/assets/unit-scope.js";
@@ -10,11 +9,6 @@ export function batteryMeterState({ percent = null, charging = false, online = t
   const clamped = valid ? Math.max(0, Math.min(100, Math.round(percent))) : null;
   const tone = clamped === null ? "unknown" : clamped <= 15 ? "crit" : clamped <= 30 ? "warn" : "good";
   return { tone, charging: Boolean(charging && valid), meter: `${clamped ?? 0}%` };
-}
-
-export function BatteryMeter(props) {
-  const st = batteryMeterState(props);
-  return html`<span class="batt-meter" data-tone=${st.tone} data-batt-charging=${String(st.charging)} aria-hidden="true"><span class="batt-fill" data-meter=${st.meter}></span></span>`;
 }
 
 export function createBatteryMeter(props) {
@@ -41,25 +35,6 @@ function loadUPlot() {
   return uPlotLoader;
 }
 
-function HudIcon({ name }) {
-  const ref = useRef(null);
-  useLayoutEffect(() => {
-    const svg = name ? iconSvg(name) : null;
-    ref.current?.replaceChildren(...(svg ? [svg] : []));
-  }, [name]);
-  return name ? html`<span class="hud-icon" aria-hidden="true" ref=${ref} />` : null;
-}
-
-function CockpitHudCells({ items }) {
-  return html`${items.map((item) => html`
-    <div class="cockpit-hud-cell" key=${item.key} data-hud-key=${item.key} data-tone=${item.tone} title=${item.title || undefined}>
-      <span class="cockpit-hud-label"><${HudIcon} name=${item.icon} />${item.label}</span>
-      ${item.battery ? html`<${BatteryMeter} ...${item.battery} />` : null}
-      <strong class="cockpit-hud-val">${item.text}</strong>
-    </div>
-  `)}`;
-}
-
 export function createCockpitHud({ el }) {
   const pathbar = document.querySelector(".fleet-workspace > .ui-pathbar");
   if (!pathbar) return { update() {} };
@@ -75,11 +50,48 @@ export function createCockpitHud({ el }) {
   }
 
   let lastHudSig = "";
+  const hudCells = new Map();
   function renderItems(items) {
     const sig = JSON.stringify(items);
     if (sig === lastHudSig) return;
     lastHudSig = sig;
-    render(html`<${CockpitHudCells} items=${items} />`, hud);
+    const nodes = items.map((item) => {
+      let entry = hudCells.get(item.key);
+      if (!entry) {
+        const cell = node("div", "", "cockpit-hud-cell");
+        cell.dataset.hudKey = item.key;
+        const label = node("span", "", "cockpit-hud-label");
+        const iconWrap = node("span", "", "hud-icon");
+        iconWrap.setAttribute("aria-hidden", "true");
+        const batt = createBatteryMeter();
+        const val = node("strong", "", "cockpit-hud-val");
+        cell.append(label, val);
+        entry = { cell, label, iconWrap, iconName: null, batt, val };
+        hudCells.set(item.key, entry);
+      }
+      patchData(entry.cell, "tone", item.tone);
+      patchAttr(entry.cell, "title", item.title || null);
+      const nextIcon = item.icon || null;
+      if (entry.iconName !== nextIcon) {
+        entry.iconName = nextIcon;
+        const svg = nextIcon ? iconSvg(nextIcon) : null;
+        entry.iconWrap.replaceChildren(...(svg ? [svg] : []));
+      }
+      entry.label.replaceChildren(...(nextIcon ? [entry.iconWrap, item.label] : [item.label]));
+      if (item.battery) {
+        patchBatteryMeter(entry.batt, item.battery);
+        if (entry.cell.children.length !== 3 || entry.cell.children[1] !== entry.batt) {
+          entry.cell.replaceChildren(entry.label, entry.batt, entry.val);
+        }
+      } else if (entry.cell.children.length !== 2 || entry.cell.children[1] !== entry.val) {
+        entry.cell.replaceChildren(entry.label, entry.val);
+      }
+      patchText(entry.val, item.text);
+      return entry.cell;
+    });
+    const orderChanged = hud.children.length !== nodes.length
+      || nodes.some((cell, idx) => hud.children[idx] !== cell);
+    if (orderChanged) hud.replaceChildren(...nodes);
   }
 
   function update(view) {

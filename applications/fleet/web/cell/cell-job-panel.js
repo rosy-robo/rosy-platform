@@ -1,7 +1,7 @@
 // ARM-CELL run/recover for OMX arms A/B through Fleet's /api/fleet/cells/{cell}/jobs proxy to the cell job API.
 // Every arm guard stays in the job API; this panel only gates the buttons it shows. Errors stay inline here.
-import { html } from "/common/vendor/htm-preact.esm.min.js";
-import { UiButton } from "/common/preact-ui.js";
+import { node, patchText, reconcileChildren } from "/common/control-dom.js";
+import { setOff } from "/common/cause-line.js";
 import { evidenceAgeText } from "/common/core_ui_logic.js";
 
 const READINESS_MS = 3000;
@@ -73,12 +73,31 @@ export function jobStateText(job) {
   return job.exit === 0 ? `${job.job} 완료 (${job.id})` : `${job.job} 실패: 종료 코드 ${job.exit} (${job.id})`;
 }
 
+function makeOption(value, label) {
+  const opt = node("option", label);
+  opt.value = value;
+  return opt;
+}
+
+function makeUiButton(label, jobName, onClick) {
+  const btn = node("ui-button");
+  btn.setAttribute("kind", "primary");
+  btn.setAttribute("type", "button");
+  btn.setAttribute("data-job", jobName);
+  const textNode = node("span", label);
+  btn.append(textNode);
+  btn.addEventListener("click", () => { if (!btn.disabled) onClick(); });
+  return { btn, textNode };
+}
+
 export function createCellJobPanel({ call, cell = "cell_ab", onChange = () => {} }) {
   const base = `/api/fleet/cells/${encodeURIComponent(cell)}/jobs`;
   const s = { options: null, readiness: null, readAt: 0, error: "", form: { ...DEFAULT_FORM }, job: null, jobDry: false,
     jobKey: "", passedDryRunKey: "", busy: false, notConfigured: false };
   let seq = 0;
   let inFlight = false;
+  let offEl = null;
+  let dom = null;
   const changed = () => { seq += 1; onChange(); };
 
   async function refresh(signal) {
@@ -125,8 +144,87 @@ export function createCellJobPanel({ call, cell = "cell_ab", onChange = () => {}
   const runBody = () => ({ arm: s.form.arm, proposer: s.form.proposer.trim(), mode: s.form.mode, paced_chunks: Boolean(s.form.paced),
     max_chunks: Number(s.form.maxChunks), dry_run: Boolean(s.form.dryRun), ...(s.form.model ? { model: s.form.model } : {}) });
 
+  function ensureDom() {
+    if (dom) return dom;
+    const root = node("div", "", "cell-context-clear");
+    root.setAttribute("data-cell-jobs", "");
+    const armList = node("ul", "", "cell-context-list");
+    const armRows = new Map();
+
+    const armSelect = document.createElement("select");
+    armSelect.className = "ui-field";
+    armSelect.setAttribute("aria-label", "팔");
+    armSelect.addEventListener("change", (e) => set({ arm: e.target.value }));
+
+    const modeSelect = document.createElement("select");
+    modeSelect.className = "ui-field";
+    modeSelect.setAttribute("aria-label", "동작 방식");
+    for (const [v, label] of MODES) modeSelect.append(makeOption(v, label));
+    modeSelect.addEventListener("change", (e) => set({ mode: e.target.value }));
+
+    const modelSelect = document.createElement("select");
+    modelSelect.className = "ui-field";
+    modelSelect.setAttribute("aria-label", "모델");
+    modelSelect.addEventListener("change", (e) => set({ model: e.target.value }));
+
+    const chunksInput = document.createElement("input");
+    chunksInput.className = "ui-field";
+    chunksInput.type = "number";
+    chunksInput.setAttribute("min", "1");
+    chunksInput.setAttribute("max", "60");
+    chunksInput.setAttribute("aria-label", "최대 청크 수");
+    chunksInput.addEventListener("input", (e) => set({ maxChunks: e.target.value }));
+
+    const pacedLabel = node("label", "", "ui-check");
+    const pacedInput = document.createElement("input");
+    pacedInput.className = "ui-field";
+    pacedInput.type = "checkbox";
+    pacedInput.addEventListener("change", (e) => set({ paced: e.target.checked }));
+    pacedLabel.append(pacedInput, " 청크마다 정착 대기");
+
+    const proposerInput = document.createElement("input");
+    proposerInput.className = "ui-field";
+    proposerInput.type = "text";
+    proposerInput.setAttribute("maxlength", "64");
+    proposerInput.setAttribute("aria-label", "제안자");
+    proposerInput.setAttribute("placeholder", "제안자 이름 (운영자와 다른 사람)");
+    proposerInput.addEventListener("input", (e) => set({ proposer: e.target.value }));
+
+    const dryRunLabel = node("label", "", "ui-check");
+    const dryRunInput = document.createElement("input");
+    dryRunInput.className = "ui-field";
+    dryRunInput.type = "checkbox";
+    dryRunInput.addEventListener("change", (e) => set({ dryRun: e.target.checked }));
+    dryRunLabel.append(dryRunInput, " 시험 실행 (팔을 움직이지 않음)");
+
+    const { btn: runBtn, textNode: runBtnText } = makeUiButton("시험 실행", "cell_policy_drive", () => send("cell_policy_drive", runBody()));
+
+    const jobStateEl = node("p", "", "hint");
+    jobStateEl.setAttribute("role", "status");
+    jobStateEl.setAttribute("data-job-state", "");
+
+    const jobErrorEl = node("p", "", "hint");
+    jobErrorEl.setAttribute("role", "alert");
+    jobErrorEl.setAttribute("data-job-error", "");
+
+    root.append(armList, armSelect, modeSelect, modelSelect, chunksInput, pacedLabel, proposerInput, dryRunLabel, runBtn);
+    dom = {
+      root, armList, armRows, armSelect, modeSelect, modelSelect, chunksInput,
+      pacedLabel, pacedInput, proposerInput, dryRunLabel, dryRunInput, runBtn, runBtnText, jobStateEl, jobErrorEl,
+      armsKey: "", modelsKey: "",
+    };
+    return dom;
+  }
+
   function view({ lockReason = "" } = {}) {
-    if (s.notConfigured) return html`<p class="hint" data-cell-jobs-off="">이 셀의 작업 API가 Fleet에 설정되지 않았습니다.</p>`;
+    if (s.notConfigured) {
+      if (!offEl) {
+        offEl = node("p", "이 셀의 작업 API가 Fleet에 설정되지 않았습니다.", "hint");
+        offEl.setAttribute("data-cell-jobs-off", "");
+      }
+      return offEl;
+    }
+    const d = ensureDom();
     const f = s.form;
     const arms = s.options?.arms?.length ? s.options.arms : ["arm_a", "arm_b"];
     const running = Boolean(s.job?.running);
@@ -134,46 +232,95 @@ export function createCellJobPanel({ call, cell = "cell_ab", onChange = () => {}
     const recoverReason = lockReason || (s.busy ? "요청을 보내는 중입니다." : running ? "이 화면에서 보낸 작업이 아직 실행 중입니다."
       : !f.proposer.trim() ? "제안자 이름을 적으세요. 운영자와 다른 사람이어야 합니다." : "");
     const off = Boolean(lockReason);
-    return html`<div class="cell-context-clear" data-cell-jobs="">
-      <ul class="cell-context-list">
-        ${arms.map((arm) => {
-          const r = s.readiness?.arms?.[arm];
-          const acts = armRecoveryActions(r);
-          return html`<li class="cell-context-item" key=${arm} data-arm=${arm}>
-            <div class="cell-context-item-head"><strong>${arm === "arm_a" ? "팔 A" : arm === "arm_b" ? "팔 B" : arm}</strong></div>
-            <p class="cell-context-reason">${armReadinessText(r).join(" · ")}</p>
-            ${acts.recoverHold || acts.safeHome ? html`<div class="cell-context-item-actions">
-              ${acts.recoverHold ? html`<${UiButton} kind="primary" type="button" data-job="recover_hold" disabled=${Boolean(recoverReason)}
-                reason=${recoverReason} onClick=${() => send("recover_hold", { arm, proposer: f.proposer.trim() })}>보류 복구</${UiButton}>` : null}
-              ${acts.safeHome ? html`<${UiButton} kind="primary" type="button" data-job="safe_home" disabled=${Boolean(recoverReason)}
-                reason=${recoverReason} onClick=${() => send("safe_home", { arm, proposer: f.proposer.trim() })}>안전 홈 복귀</${UiButton}>` : null}
-            </div>` : null}
-          </li>`;
-        })}
-      </ul>
-      <select class="ui-field" aria-label="팔" value=${f.arm} disabled=${off} onChange=${(e) => set({ arm: e.target.value })}>
-        ${arms.map((arm) => html`<option key=${arm} value=${arm}>${arm}</option>`)}
-      </select>
-      <select class="ui-field" aria-label="동작 방식" value=${f.mode} disabled=${off} onChange=${(e) => set({ mode: e.target.value })}>
-        ${MODES.map(([v, label]) => html`<option key=${v} value=${v}>${label}</option>`)}
-      </select>
-      <select class="ui-field" aria-label="모델" value=${f.model} disabled=${off} onChange=${(e) => set({ model: e.target.value })}>
-        <option value="">모델 선택</option>
-        ${(s.options?.models || []).map((m) => html`<option key=${m.id} value=${m.id}>${m.label || m.id}</option>`)}
-      </select>
-      <input class="ui-field" type="number" min="1" max="60" aria-label="최대 청크 수" value=${f.maxChunks} disabled=${off}
-        onInput=${(e) => set({ maxChunks: e.target.value })} />
-      <label class="ui-check"><input type="checkbox" checked=${f.paced} disabled=${off}
-        onChange=${(e) => set({ paced: e.target.checked })} /> 청크마다 정착 대기</label>
-      <input class="ui-field" type="text" maxLength=${64} aria-label="제안자" placeholder="제안자 이름 (운영자와 다른 사람)"
-        value=${f.proposer} disabled=${off} onInput=${(e) => set({ proposer: e.target.value })} />
-      <label class="ui-check"><input type="checkbox" checked=${f.dryRun} disabled=${off}
-        onChange=${(e) => set({ dryRun: e.target.checked })} /> 시험 실행 (팔을 움직이지 않음)</label>
-      <${UiButton} kind="primary" type="button" data-job="cell_policy_drive" disabled=${Boolean(reason)} reason=${reason}
-        onClick=${() => send("cell_policy_drive", runBody())}>${f.dryRun ? "시험 실행" : "실제 실행"}</${UiButton}>
-      ${s.job ? html`<p class="hint" role="status" data-job-state="">${jobStateText(s.job)}</p>` : null}
-      ${s.error ? html`<p class="hint" role="alert" data-job-error="">${s.error}</p>` : null}
-    </div>`;
+
+    const armItems = arms.map((arm) => {
+      let row = d.armRows.get(arm);
+      if (!row) {
+        const li = node("li", "", "cell-context-item");
+        li.setAttribute("data-arm", arm);
+        const head = node("div", "", "cell-context-item-head");
+        head.append(node("strong", arm === "arm_a" ? "팔 A" : arm === "arm_b" ? "팔 B" : arm));
+        const reasonEl = node("p", "", "cell-context-reason");
+        const actionsEl = node("div", "", "cell-context-item-actions");
+        const recoverBtn = makeUiButton("보류 복구", "recover_hold", () => send("recover_hold", { arm, proposer: s.form.proposer.trim() })).btn;
+        const safeHomeBtn = makeUiButton("안전 홈 복귀", "safe_home", () => send("safe_home", { arm, proposer: s.form.proposer.trim() })).btn;
+        li.append(head, reasonEl);
+        row = { li, reasonEl, actionsEl, recoverBtn, safeHomeBtn };
+        d.armRows.set(arm, row);
+      }
+      const r = s.readiness?.arms?.[arm];
+      const acts = armRecoveryActions(r);
+      patchText(row.reasonEl, armReadinessText(r).join(" · "));
+      const actButtons = [];
+      if (acts.recoverHold) {
+        setOff(row.recoverBtn, Boolean(recoverReason), recoverReason);
+        actButtons.push(row.recoverBtn);
+      }
+      if (acts.safeHome) {
+        setOff(row.safeHomeBtn, Boolean(recoverReason), recoverReason);
+        actButtons.push(row.safeHomeBtn);
+      }
+      if (actButtons.length) {
+        reconcileChildren(row.actionsEl, actButtons);
+        if (row.actionsEl.parentNode !== row.li) row.li.append(row.actionsEl);
+      } else if (row.actionsEl.parentNode === row.li) {
+        row.li.removeChild(row.actionsEl);
+      }
+      return row.li;
+    });
+    reconcileChildren(d.armList, armItems);
+
+    const armsKey = arms.join("\0");
+    if (d.armsKey !== armsKey) {
+      d.armsKey = armsKey;
+      d.armSelect.replaceChildren(...arms.map((arm) => makeOption(arm, arm)));
+    }
+    d.armSelect.value = f.arm;
+    setOff(d.armSelect, off, lockReason);
+
+    d.modeSelect.value = f.mode;
+    setOff(d.modeSelect, off, lockReason);
+
+    const models = s.options?.models || [];
+    const modelsKey = JSON.stringify(models.map((m) => [m.id, m.label || m.id]));
+    if (d.modelsKey !== modelsKey) {
+      d.modelsKey = modelsKey;
+      d.modelSelect.replaceChildren(
+        makeOption("", "모델 선택"),
+        ...models.map((m) => makeOption(m.id, m.label || m.id)),
+      );
+    }
+    d.modelSelect.value = f.model;
+    setOff(d.modelSelect, off, lockReason);
+
+    if (String(d.chunksInput.value) !== String(f.maxChunks)) d.chunksInput.value = String(f.maxChunks);
+    setOff(d.chunksInput, off, lockReason);
+
+    d.pacedInput.checked = Boolean(f.paced);
+    setOff(d.pacedInput, off, lockReason);
+
+    if (d.proposerInput.value !== f.proposer) d.proposerInput.value = f.proposer;
+    setOff(d.proposerInput, off, lockReason);
+
+    d.dryRunInput.checked = Boolean(f.dryRun);
+    setOff(d.dryRunInput, off, lockReason);
+
+    setOff(d.runBtn, Boolean(reason), reason);
+    patchText(d.runBtnText, f.dryRun ? "시험 실행" : "실제 실행");
+
+    const footerNodes = [
+      d.armList, d.armSelect, d.modeSelect, d.modelSelect, d.chunksInput, d.pacedLabel, d.proposerInput, d.dryRunLabel, d.runBtn,
+    ];
+    if (s.job) {
+      patchText(d.jobStateEl, jobStateText(s.job));
+      footerNodes.push(d.jobStateEl);
+    }
+    if (s.error) {
+      patchText(d.jobErrorEl, s.error);
+      footerNodes.push(d.jobErrorEl);
+    }
+    reconcileChildren(d.root, footerNodes);
+    return d.root;
   }
 
   return { refresh, view, sig: () => seq, set, runDry: () => send("cell_policy_drive", runBody()), state: () => s };
