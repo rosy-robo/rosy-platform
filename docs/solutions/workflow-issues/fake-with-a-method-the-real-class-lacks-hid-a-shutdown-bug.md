@@ -140,6 +140,6 @@ Pinky SD의 full readback 뒤 bundle mount 단계에서 `Add-PartitionAccessPath
 
 **놓친 이유:** intake 시험(`test_intake_transfer.py`)은 `propose_arrived`·`release_vehicles`를 직접 불러 녹색이었다. 그 함수를 주기적으로 부르는 연결은 어느 시험도 실제 앱 수명주기로 띄우지 않았다. G1 골든 점검(`tools/sim/golden_g1.py`)이 운반에서 팔 작업까지 공개 HTTP로 끝까지 돌리자 처음 드러났다(CI run 46568304286: `no arm job intake:<trip> within 30 s: 404`).
 
-**해결(PR #43):** intake 시작을 `app.state.intake_start`로 내보내고, lifespan이 반환된 task를 background task로 관리한다(종료 때 취소). 회귀 시험은 두 개다. 하나는 `TestClient` 컨텍스트에서 `intake_task`가 살아 있다가 종료 때 취소되는지 본다. 다른 하나는 `fleet/server` 아래에 새 `.on_event(`나 `add_event_handler(`가 생기지 않는지 본다. 같은 이유로 꺼져 있는 정책 승인 루프 두 곳은 켜는 것이 운영 결정이라 허용 목록에 두고 이슈 #50으로 분리했다. 수정 뒤 G1 CI는 S1~S7 모두 PASS다(run 46901582645). 이것은 가상 장치 기준이며 실물 셀 수용이 아니다.
+**해결(PR #43):** intake 시작을 `app.state.intake_start`로 내보내고, lifespan이 반환된 task를 background task로 관리한다(종료 때 취소). 회귀 시험은 두 개다. 하나는 `TestClient` 컨텍스트에서 `intake_task`가 살아 있다가 종료 때 취소되는지 본다. 다른 하나는 `fleet/server` 아래에 새 `.on_event(`나 `add_event_handler(`가 생기지 않는지 본다. 같은 이유로 꺼져 있던 정책 승인 루프 두 곳(Pinky 작업, 시뮬 팔 이송)은 이슈 #50에서 같은 starter 방식으로 옮겼고 허용 목록은 비었다. 두 루프는 사이트 설정의 승인 범위가 켜져 있을 때만 승인한다. 기본값은 꺼짐이므로 시작만으로 운영 동작은 바뀌지 않는다. 수정 뒤 G1 CI는 S1~S7 모두 PASS다(run 46901582645). 이것은 가상 장치 기준이며 실물 셀 수용이 아니다.
 
 **다음 적용 조건:** 백그라운드 루프를 추가할 때는 함수 단위 시험 말고도, 실제 앱을 수명주기째 띄워 그 루프가 시작·취소되는지 보는 시험을 하나 남긴다. lifespan 앱에서는 `on_event`를 쓰지 않는다. 장식자를 `add_event_handler`로 바꾸는 것도 같은 결함이다.
