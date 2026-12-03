@@ -111,12 +111,12 @@ controller_server:
       use_rotate_to_heading: true            # 경로 방향과 로봇 헤딩이 다를 때 제자리 회전 먼저 하기
       # 0.80 rad(46도): R 0.11 에서 L 0.13~0.15 의 chord 각도가 이 값 아래라 U턴 호 안에서 제자리 회전으로 빠지지 않는다.
       rotate_to_heading_min_angle: 0.80      # [rad] 약 46도 이상 차이나면 제자리 회전 모드 진입
-      rotate_to_heading_angular_vel: 0.5     # [rad/s] 제자리 회전할 때의 회전 속도 (11-28: 0.8→0.5, 도착 각도 0.08 rad 안에서 멈추게)
+      rotate_to_heading_angular_vel: 0.65    # [rad/s] 제자리 회전 속도 (0.65^2/(2*3.2)=0.066 < 0.08 tol, 5Hz 한틱 0.13 <= 0.16)
 
       # 커브길 감속 (Regulated)
       use_regulated_linear_velocity_scaling: true   # 급커브에서 속도 줄이기 (R_min = v/w_max < 0.112 m 유지)
-      regulated_linear_scaling_min_radius: 0.30    # [m] 이 반경보다 좁은 커브를 돌 때는 속도를 최소로 낮춤
-      regulated_linear_scaling_min_speed: 0.05     # [m/s] 커브를 돌 때 낼 수 있는 최소 속도 방어선
+      regulated_linear_scaling_min_radius: 0.22    # [m] 이 반경보다 좁은 커브를 돌 때는 속도를 최소로 낮춤
+      regulated_linear_scaling_min_speed: 0.075    # [m/s] 커브를 돌 때 낼 수 있는 최소 속도 방어선
 
       # 장애물 접근 시 감속 (Cost Regulated)
       use_cost_regulated_linear_velocity_scaling: true # 장애물 근처(비용맵 높은 곳)에서 속도 줄이기
@@ -125,8 +125,8 @@ controller_server:
       inflation_cost_scaling_factor: 8.0     # 컨트롤러 내부에서 비용을 계산할 때 쓰는 인플레이션 가중치
 
       # 목적지 접근 시 감속
-      approach_velocity_scaling_dist: 0.10   # [m] 목표 지점까지 이 거리만큼 남았을 때부터 서서히 감속
-      min_approach_linear_velocity: 0.08     # [m/s] 목표 지점 근처에서 속도를 줄이더라도 이 속도 밑으론 안 내림
+      approach_velocity_scaling_dist: 0.08   # [m] 목표 지점까지 이 거리만큼 남았을 때부터 서서히 감속
+      min_approach_linear_velocity: 0.10     # [m/s] 목표 지점 근처에서 속도를 줄이더라도 이 속도 밑으론 안 내림
 
       # 안전 및 충돌 방지
       use_collision_detection: true          # 현재 위치부터 주시점(Lookahead)까지 충돌 여부 미리 검사
@@ -408,7 +408,7 @@ waypoint_follower:
     wait_at_waypoint:
       plugin: "nav2_waypoint_follower::WaitAtWaypoint"
       enabled: True
-      waypoint_pause_duration: 200
+      waypoint_pause_duration: 0
 
 velocity_smoother:
   ros__parameters:
