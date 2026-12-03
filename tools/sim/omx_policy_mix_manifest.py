@@ -13,6 +13,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import omx_two_arm_mix as mixing  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "deploy/robot/omx"))
+import cell_attempt_record  # noqa: E402
+
 SCHEMA = "rosy.omx-policy-mix-manifest.v1"
 RECORD_SCHEMA = "rosy.omx-policy-mix-record.v1"
 TWO_ARM_VIEWS = ("top", "side", "a_wrist", "b_wrist")
@@ -139,6 +142,9 @@ def inspect_dataset(
                 if not isinstance(rec, dict):
                     errors.append(f"source_records[{idx}] must be a dict")
                     continue
+                if rec.get("schema") == cell_attempt_record.SCHEMA:  # an attempt record maps to the mix record after its own validation
+                    errors.extend(f"source_records[{idx}] attempt record: {e}" for e in cell_attempt_record.validate(rec))
+                    rec = cell_attempt_record.as_mix_record(rec)
                 if rec.get("schema") != RECORD_SCHEMA:
                     errors.append(
                         f"source_records[{idx}] invalid schema {rec.get('schema')!r}; expected {RECORD_SCHEMA!r}"

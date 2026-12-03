@@ -132,6 +132,8 @@ def test_clean_textured_off_catalog_box_mocked_preflight_ready(tmp_path, monkeyp
         catalog=CATALOG,
         arm="arm_a",
         out_dir=tmp_path,
+        reach_fn=lambda *a: True,  # the stage 3 IK is not what these tests are about
+        code_sha="a" * 40,
     )
 
     assert res["schema"] == loop.PROPOSAL_SCHEMA
@@ -187,6 +189,8 @@ def test_clean_textured_off_catalog_box_real_preflight_ik_and_preview(tmp_path, 
         catalog=CATALOG,
         arm="arm_a",
         out_dir=tmp_path,
+        reach_fn=lambda *a: True,  # the stage 3 IK is not what these tests are about
+        code_sha="a" * 40,
     )
 
     assert res["drift_gate"]["allow_motion"] is True
