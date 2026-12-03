@@ -168,7 +168,7 @@ def _session_arm(sess: dict) -> tuple[str | None, bool]:
 
 def wait_session_json(session: Path, arm: str, started: float, sleep) -> tuple[dict | None, str | None]:
     """Poll `session.json` until a fresh matching-arm recovery session finishes and writes torque_after."""
-    for _ in range(36):
+    for delay in (0.2, 0.4, 0.8, 1.6, *([2.0] * 88), 1.0):
         if session.is_file() and session.stat().st_mtime >= started - 2.0:
             try:
                 sess = json.loads(session.read_text())
@@ -178,7 +178,7 @@ def wait_session_json(session: Path, arm: str, started: float, sleep) -> tuple[d
                 sess_arm, real_rec = _session_arm(sess)
                 if sess_arm == arm or (not real_rec and sess_arm is None and "torque_after" in sess):
                     return sess, None
-        sleep(5)
+        sleep(delay)
     return None, "the recovery session did not report its end (no fresh session.json)"
 
 

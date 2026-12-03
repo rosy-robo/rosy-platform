@@ -561,3 +561,8 @@ def test_peer_folded_stale_status_and_wait_session_arm_matching(tmp_path) -> Non
         sp.write_text(json.dumps(doc), encoding="utf-8")
         got, why = crp.wait_session_json(sp, arm, now_t, lambda _s: (_ for _ in ()).throw(AssertionError("should not sleep")) if ok else None)
         assert (got is not None and why is None) if ok else (got is None and why is not None)
+
+    sleeps = []
+    got, why = crp.wait_session_json(tmp_path / "missing-session.json", "arm_a", now_t, sleeps.append)
+    assert got is None and why is not None
+    assert sleeps[:4] == [0.2, 0.4, 0.8, 1.6] and sum(sleeps) == pytest.approx(180.0)

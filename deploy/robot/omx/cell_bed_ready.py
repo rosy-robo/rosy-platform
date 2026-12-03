@@ -79,20 +79,23 @@ def match_band(ref: np.ndarray, gray: np.ndarray, mask: np.ndarray, search_px: i
     """Best zero-mean normalized correlation of the reference band pixels against the frame, shifted within +-search_px.
     (Same measure as cv2.matchTemplate TM_CCOEFF_NORMED with a mask, written out so it does not depend on the OpenCV build.)"""
     ys, xs = np.nonzero(mask)
+    h, w = gray.shape[:2]
+    best = (-1.0, (0, 0))
+    if not len(ys):
+        return best
     a = ref[ys, xs].astype(np.float64)
     a -= a.mean()
     na = float(np.linalg.norm(a))
-    h, w = gray.shape[:2]
-    best = (-1.0, (0, 0))
-    if na == 0 or not len(ys):
+    if na == 0:
         return best
-    for dy in range(-search_px, search_px + 1):
-        for dx in range(-search_px, search_px + 1):
-            yy, xx = ys + dy, xs + dx
-            if yy.min() < 0 or xx.min() < 0 or yy.max() >= h or xx.max() >= w:
-                continue
-            b = gray[yy, xx].astype(np.float64)
-            b -= b.mean()
+    gray_f = gray.astype(np.float64)
+    dy_lo, dy_hi = max(-search_px, -int(ys.min())), min(search_px, h - 1 - int(ys.max()))
+    dx_lo, dx_hi = max(-search_px, -int(xs.min())), min(search_px, w - 1 - int(xs.max()))
+    for dy in range(dy_lo, dy_hi + 1):
+        yy = ys + dy
+        for dx in range(dx_lo, dx_hi + 1):
+            b = gray_f[yy, xs + dx]
+            b = b - b.mean()
             nb = float(np.linalg.norm(b))
             if nb and (score := float(a @ b) / (na * nb)) > best[0]:
                 best = (score, (dx, dy))
