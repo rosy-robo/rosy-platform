@@ -153,24 +153,17 @@ def test_policy_arm_admission_requires_current_parent_chain(world, tmp_path, fau
 
     world.worker.tick = tick
     client = world.rig[0]
-    start = next(f for f in client.app.router.on_startup if f.__name__ == "arm_transfer_policy_start")
-    stop = next(f for f in client.app.router.on_shutdown if f.__name__ == "arm_transfer_policy_stop")
-    # The custom app lifespan does not start this legacy hook; exercise its installed component explicitly.
     with client:
-        client.portal.call(start)
-        try:
-            assert done.wait(10), "the real policy loop did not finish its first tick"
-            if fault == "healthy":
-                assert client.app.state.arm_transfer_job_store.peek(proposal["mission_id"])["status"] == "READY"
-                assert world.dispatcher.prepared == [proposal["mission_id"]]
-            else:
-                assert_unadmitted(world, proposal["mission_id"])
-                assert world.dispatcher.prepared == []
-            assert context.reads
-            if fault == "blocked":
-                assert context.parent_canceled.wait(2), "timed-out parent coroutine was not canceled"
-        finally:
-            client.portal.call(stop)
+        assert done.wait(10), "the real policy loop did not finish its first tick"
+        if fault == "healthy":
+            assert client.app.state.arm_transfer_job_store.peek(proposal["mission_id"])["status"] == "READY"
+            assert world.dispatcher.prepared == [proposal["mission_id"]]
+        else:
+            assert_unadmitted(world, proposal["mission_id"])
+            assert world.dispatcher.prepared == []
+        assert context.reads
+        if fault == "blocked":
+            assert context.parent_canceled.wait(2), "timed-out parent coroutine was not canceled"
 
 
 def test_policy_never_sees_an_unbound_delegated_proposal(world, tmp_path, monkeypatch):

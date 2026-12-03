@@ -7,12 +7,21 @@ from types import SimpleNamespace
 
 import pytest
 import test_arm_transfer_job_api as arm_api
+from fastapi.testclient import TestClient
 
 from contextlib import closing
 
+from fleet.server.console import FleetConsole
 from fleet.server.intake_transfer import (INTAKE_PRINCIPAL, declared_object_ref, propose_arrived, release_vehicles,
                                           validate_intake)
+from fleet.server.mission_service import MissionService
+from fleet.server.mission_store import MissionStore
+from fleet.server.missions.policy_admission_audit import PolicyAdmissionAuditLog
 from fleet.server.port_event_store import PortEventStore
+from fleet.server.proposal_store import ProposalStore
+from fleet.server.task_service import FleetTaskService
+from fleet.server.task_store import FleetTaskStore
+from test_arm_transfer_policy_admission import arm_core
 from test_physical_transfer_store import admit, installation, rig  # noqa: F401 - pytest fixtures
 from test_physical_transfer_evidence import geometry, policy  # noqa: F401 - pytest fixtures
 
@@ -35,13 +44,40 @@ def test_fleet_lifespan_starts_and_cancels_intake(request, monkeypatch):
     assert task.cancelled()
 
 
+@pytest.mark.parametrize("missing", [None, "core", "audit_log", "mission_storage", "arm_installation"])
+def test_fleet_lifespan_starts_and_cancels_policy_loops(tmp_path, installation, missing):
+    db = tmp_path / "fleet.sqlite3"
+    core = None if missing == "core" else arm_core(enabled=False)
+    if core is not None and missing != "audit_log":
+        core.audit_log = PolicyAdmissionAuditLog(str(db))
+    mission_storage = missing != "mission_storage"
+    arm_installed = mission_storage and missing != "arm_installation"
+    app = arm_api.create_app(FleetConsole([], []),
+        task_service=FleetTaskService(FleetTaskStore(db), robot_ids=()),
+        mission_service=MissionService(MissionStore(db)) if mission_storage else None,
+        proposal_store=ProposalStore(db) if mission_storage else None,
+        policy_admission_core=core, deployment_profile="simulation",
+        arm_transfer_installation=installation if arm_installed else None,
+        omx_action_transport=arm_api.CapabilityPort(installation, db))
+
+    with TestClient(app):
+        tasks = []
+        for name, configured in (("policy_admission", mission_storage), ("arm_transfer_policy", arm_installed)):
+            task = getattr(app.state, f"{name}_task", None)
+            if configured and missing not in ("core", "audit_log"):
+                assert isinstance(task, asyncio.Task) and not task.done(), name
+                tasks.append(task)
+            else:
+                assert not hasattr(app.state, f"{name}_start")
+                assert task is None
+    assert all(task.cancelled() for task in tasks)
+
+
 def test_fleet_server_has_no_new_on_event_hooks():
     server = Path(__file__).resolve().parents[1] / "fleet" / "server"
-    # The lifespan app ignores on_event; the two dormant policy loops are issue #50.
-    allowed = {"missions/policy_admission_routes.py", "work/arm_transfer_job_routes.py"}
     registered = {path.relative_to(server).as_posix() for path in server.rglob("*.py")
                   if any(s in path.read_text(encoding="utf-8") for s in (".on_event(", "add_event_handler("))}
-    assert registered <= allowed, sorted(registered - allowed)
+    assert not registered, sorted(registered)
 
 
 def _trips(tmp_path, rows):

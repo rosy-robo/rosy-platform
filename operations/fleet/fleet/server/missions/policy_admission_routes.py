@@ -2,8 +2,7 @@
 
 `create_app`이 검증만 하고 경로는 이 모듈이 단다(mission_routes 패턴). 승인 권한은
 Fleet이 소유하고 범위 내용(로봇·종류·상한)은 사이트 설정만 정의한다. 전환은 스위치만
-바꾼다. app.py 는 크기 레칫(D-766)에 있어 줄을 못 더하므로 루프 기동·정리는 이
-인스톨러의 startup/shutdown 이벤트로 한다(lifespan 패턴과 동등한 시점, 등가 확인).
+바꾼다. Fleet 앱의 lifespan이 자동 승인 루프를 시작하고 종료할 때 취소한다.
 규칙집 law(FL-*)는 이 경로로 해제하지 않는다.
 """
 
@@ -78,17 +77,12 @@ def install_policy_admission_routes(app, *, core, read_guard, operator_guard,
                                    audit_log=audit_log, log=app.state.log
                                    if hasattr(app.state, "log") else _no_log())
 
-    @app.on_event("startup")
-    async def policy_admission_start() -> None:
+    def policy_admission_start() -> asyncio.Task:
         app.state.policy_admission_task = asyncio.create_task(
             policy_admission_loop(worker, _no_log()))
+        return app.state.policy_admission_task
 
-    @app.on_event("shutdown")
-    async def policy_admission_stop() -> None:
-        task = getattr(app.state, "policy_admission_task", None)
-        if task is not None:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+    app.state.policy_admission_start = policy_admission_start
 
 
 class _no_log:

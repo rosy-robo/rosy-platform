@@ -178,17 +178,12 @@ def install_arm_transfer_job_routes(app, *, installation, deployment_profile, ta
         worker = ArmTransferPolicyWorker(core=policy_admission_core, store=store, read_capabilities=read_capabilities,
                                          dispatcher=dispatcher, audit_log=audit_log, log=_log)
 
-        @app.on_event("startup")
-        async def arm_transfer_policy_start():
+        def arm_transfer_policy_start() -> asyncio.Task:
             app.state.arm_transfer_policy_task = asyncio.create_task(
                 arm_transfer_policy_loop(worker, _log, before_admit=check_parent))
+            return app.state.arm_transfer_policy_task
 
-        @app.on_event("shutdown")
-        async def arm_transfer_policy_stop():
-            task = getattr(app.state, "arm_transfer_policy_task", None)
-            if task is not None:
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+        app.state.arm_transfer_policy_start = arm_transfer_policy_start
 
     def installed_store():
         if store is None:
