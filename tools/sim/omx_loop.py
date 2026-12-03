@@ -9,7 +9,7 @@ stages, in loop order (each writes RUN/<n>-<stage>/manifest.json with inputs+dig
   offer   --sweep DIR --store FILE                               offers --merge into a local review copy
   ingest  --sweep DIR --attempts F --cell C [--episodes ROOT]    attempt-episode join, then ingest (tier-proof verdicts)
   gate    --sweep DIR --fit F --candidate N --base-stack F --stack F --grasp F   omx_sysid task --real real_outcomes.jsonl (needs physics-tagged rows)
-  twin    --cell C [--twin-host ai|model] [--local-twin]         omx_twin replay + report on a remote_sim host (episodes ship on a WIP commit); --cell is a path on that host
+  twin    --cell C [--twin-host ai|model] [--local-twin]       omx_twin replay + report on a remote_sim host (episodes ship on a WIP commit); --cell is a path on that host
   feedback --attempts F [--twin D]                               aggregate real attempts + optional twin outputs into feedback_report.json and dr_next.json
   all     r2s -> rank -> offer, and with --attempts also ingest -> gate (only with --fit) -> twin -> r2s again (twin + dr_next fed in)
 Shortcuts: `omx_twin batch` reads episodes over ssh from the site PC, so the twin stage replays the joined local episodes instead;
@@ -31,6 +31,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from omx_real2sim_stage import stage_files  # noqa: E402
 
+sys.path.insert(0, str(ROOT / "tools/remote"))
+import host_caps  # noqa: E402
+
 _REAL_STAGE_FILES = stage_files
 PRESET = "v24-20261114-cad194"  # physical cell: switch to cad190 only after the v25 docks are printed and the plates are moved (DL-52)
 R2S, SWEEP, TWIN = "tools/sim/omx_real2sim.py", "tools/sim/omx_carry_sweep.py", "tools/sim/omx_twin.py"
@@ -39,7 +42,7 @@ FEEDBACK = "tools/sim/omx_real_feedback.py"
 PROMOTE = "tools/sim/omx_policy_promotion.py"
 JOIN = "deploy/robot/omx/cell_attempt_episodes.py"
 REMOTE_SIM, TWIN_HOSTS, EP_PREFIX = "tools/remote/remote_sim.py", ("ai", "model"), "deploy/robot/omx/sim/twin_episodes/"
-ALLOWED = {REMOTE_SIM: {"--host"}, R2S: {"measure", "diff", "sim"}, SWEEP: {"run", "rank", "offers", "ingest"}, TWIN: {"replay", "report"}, SYSID: {"task"}, FEEDBACK: None, PROMOTE: None, JOIN: None}
+ALLOWED = {REMOTE_SIM: {"--host", "--needs"}, R2S: {"measure", "diff", "sim"}, SWEEP: {"run", "rank", "offers", "ingest"}, TWIN: {"replay", "report"}, SYSID: {"task"}, FEEDBACK: None, PROMOTE: None, JOIN: None}
 
 
 class Refused(SystemExit):
@@ -53,8 +56,11 @@ def guard(argv) -> None:
         raise Refused(f"refused: {tokens[:3]} would reach a host")
     script = tokens[1].replace("\\", "/") if len(tokens) > 1 else ""
     script = script.removeprefix(str(ROOT).replace("\\", "/") + "/")
-    if script == REMOTE_SIM and (tokens[3:4] != [] and tokens[3] not in TWIN_HOSTS or "--sha" not in tokens):  # sim hosts by role only, never a cell or site host
-        raise Refused(f"refused: remote_sim host {tokens[3:4]} is not one of {TWIN_HOSTS}")
+    if script == REMOTE_SIM:  # sim hosts by role or by capability only, never a cell or site host
+        opt = lambda k: tokens[tokens.index(k) + 1] if k in tokens[:-1] else None  # noqa: E731
+        host, need = opt("--host"), opt("--needs")
+        if "--sha" not in tokens or not (host or need) or host not in (None, *TWIN_HOSTS) or not set((need or "x").split(",")) <= {*host_caps.CAPABILITIES, "x"}:
+            raise Refused(f"refused: remote_sim host {host} / needs {need} is not one of {TWIN_HOSTS} or a capability")
     subs = ALLOWED.get(script, "nope")
     if subs == "nope" or (subs is not None and (len(tokens) < 3 or tokens[2] not in subs)):
         raise Refused(f"refused: {' '.join(tokens[1:3])} is not a loop command (no arm, no ssh, no capture/batch/live)")
@@ -70,6 +76,61 @@ def digest(path) -> str | None:
             h.update(f.relative_to(p).as_posix().encode() + f.read_bytes())
         return h.hexdigest()[:16]
     return None
+
+
+JOB_SCHEMA, JOB_KINDS = "rosy.omx-compute-job.v1", ("sim_verify", "sim_episodes", "train", "eval")
+JOB_STATES = ("queued", "waiting_for_host", "running", "done", "failed")
+
+
+def compute_job(kind, code_sha, inputs, argv, requires, outputs, state="queued") -> dict:
+    """A compute job spec (D-793: it asks for a run, it never runs one). argv is one allowed tool CLI (guard); for remote_sim it names
+    the same sha and --needs as the spec, so the existing remote_sim/remote_job path places and runs it on a host that probes with
+    every required capability (placed_job says which; none yet = waiting_for_host)."""
+    job = dict(schema=JOB_SCHEMA, kind=kind, code_sha=code_sha, inputs=[dict(path=str(p), digest=digest(p)) for p in inputs],
+               argv=[str(t) for t in argv], requires=sorted(requires), outputs=[str(o) for o in outputs], state=state)
+    validate_job(job)
+    return job
+
+
+def validate_job(job) -> None:
+    bad = []
+    if not isinstance(job, dict) or job.get("schema") != JOB_SCHEMA:
+        raise Refused(f"refused: not a {JOB_SCHEMA}")
+    argv = job.get("argv") if isinstance(job.get("argv"), list) else []
+    sha = job.get("code_sha")
+    bad += [f"kind {job.get('kind')}"] * (job.get("kind") not in JOB_KINDS) + [f"state {job.get('state')}"] * (job.get("state") not in JOB_STATES)
+    bad += ["code_sha"] * (not (isinstance(sha, str) and len(sha) == 40 and set(sha) <= set("0123456789abcdef")))
+    bad += ["requires"] * (not (isinstance(job.get("requires"), list) and set(job["requires"]) <= set(host_caps.CAPABILITIES)))
+    bad += ["inputs (path and digest each)"] * (not all(isinstance(i, dict) and i.get("path") and i.get("digest") for i in job.get("inputs", [None])))
+    bad += ["outputs"] * (not (isinstance(job.get("outputs"), list) and job["outputs"]))
+    if bad:
+        raise Refused(f"refused: compute job has bad {', '.join(bad)}")
+    guard(argv)
+    toks = [str(t) for t in argv]
+    if toks[1].replace("\\", "/").removeprefix(str(ROOT).replace("\\", "/") + "/") == REMOTE_SIM:
+        opt = lambda k: toks[toks.index(k) + 1] if k in toks[:-1] else ""  # noqa: E731
+        if opt("--sha") != sha or opt("--needs").split(",") != (job["requires"] or [""]):
+            raise Refused("refused: remote_sim --sha/--needs must equal the job's code_sha/requires")
+        if "cmd" in toks and any(w in ("ssh", "scp", "sftp", "adb") for w in shlex.split(toks[-1])):
+            raise Refused("refused: a compute job's command never reaches a host")
+
+
+def placed_job(job, caps_by_host) -> dict:
+    """Which probed hosts (name -> capability names, host_caps.KNOWN) can take the job; no host = waiting_for_host (the honest state until the GPU host exists)."""
+    validate_job(job)
+    hosts = sorted(h for h, caps in caps_by_host.items() if set(job["requires"]) <= set(caps))
+    return dict(state="queued" if hosts else "waiting_for_host", hosts=hosts)
+
+
+def write_job(path, job) -> None:
+    validate_job(job)
+    Path(path).write_text(json.dumps(job, indent=1) + "\n", encoding="utf-8")
+
+
+def read_job(path) -> dict:
+    job = json.loads(Path(path).read_text(encoding="utf-8"))
+    validate_job(job)
+    return job
 
 
 def code_sha() -> str:
@@ -232,8 +293,9 @@ class Loop:
             if not a.run:
                 replays = lambda: [(self.tool(TWIN, "replay", "<each ok episode of joined.json>", "--cell", a.cell, "--out", d0 / "<id>"), None)]  # noqa: E731
             return self.stage("twin", [joined], [replays, (self.tool(TWIN, "report", d0), d0 / "report.md")], [d0]), d0
-        py = "MUJOCO_GL=egl $HOME/rosy-test/venvs/sim-mujoco/bin/python"
-        remote = lambda sha, ids: [self.py, REMOTE_SIM, "--host", a.twin_host, "--sha", sha, "--minutes", "40", "--log-dir", d0 / "remote", "cmd", "--", (  # noqa: E731
+        py = f"MUJOCO_GL=egl {host_caps.python('mujoco_egl')}"
+        where = ["--host", a.twin_host] if a.twin_host else ["--needs", "mujoco_egl"]  # no host named: any sim host that probes with MuJoCo EGL
+        remote = lambda sha, ids: [self.py, REMOTE_SIM, *where, "--sha", sha, "--minutes", "40", "--log-dir", d0 / "remote", "cmd", "--", (  # noqa: E731
             f"mkdir -p $OUT/twin && for e in {' '.join(ids)}; do {py} tools/sim/omx_twin.py replay {EP_PREFIX}$e --cell {shlex.quote(str(a.cell))} --out $OUT/twin/$e || exit 1; done; "
             f"{py} tools/sim/omx_twin.py report $OUT/twin > $OUT/twin/report.md")]
 
@@ -285,7 +347,7 @@ def build(argv=None):
     p.add_argument("--run-dir", required=True)
     p.add_argument("--preset", default=PRESET, help="same preset (and so map frame) in every stage")
     p.add_argument("--choice", action="append", default=[], help="extra key=value Layout choice for sim/run")
-    p.add_argument("--twin-host", default="ai", choices=TWIN_HOSTS, help="twin: the remote_sim role that replays (never a cell or site host)")
+    p.add_argument("--twin-host", choices=TWIN_HOSTS, help="twin: pin the remote_sim role that replays (never a cell or site host); default: placed by capability mujoco_egl")
     p.add_argument("--local-twin", action="store_true", help="twin: run omx_twin here (needs MuJoCo) instead of on the remote sim host")
     p.add_argument("--python", default=sys.executable)
     p.set_defaults(run=False)
