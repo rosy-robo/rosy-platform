@@ -233,35 +233,13 @@ def test_what_this_prs_own_ci_run_executes_is_not_lab_evidence(monkeypatch):
                         if "affected" in cmd else "")
     assert pr_land.required_lab_invocations(Path("."), "b", "h") == [media], "a FULL selection is not run per invocation"
 
-    # D-1066: browser files ride the pull_request run; the lab keeps only what affected_browser.lab_path() claims
+    # D-1066 (2026-12-04): every browser file rides the pull_request run, the former lab share too
     import browser_scope
     changed = ["shared/web/static/app.js", "middleware/robot_ui/app.js"]
-    required = _required(monkeypatch, [], changed)
-    files = [w for inv in required for w in inv if w.endswith(".py")]
-    assert files == [f for f in files if pr_land.affected_browser.lab_path(f)]
     lab_only = next(iter(pr_land.work_queue.LAB_ONLY))
-    monkeypatch.setattr(browser_scope, "targets", lambda ch: [lab_only, "shared/web/test/test_x_browser.py"])
-    assert [w for inv in _required(monkeypatch, [], changed) for w in inv if w.endswith(".py")] == [lab_only]
-
-
-def test_required_lab_invocations_deduplicates_browser_files_already_in_lab(monkeypatch):
-    import browser_scope
-
-    bare = next(iter(pr_land.work_queue.LAB_ONLY))
-    chunked = "test/test_measured_calibration_browser.py"
-    extra_only = "integrations/simulation/gazebo/test/test_extra_browser.py"
-    monkeypatch.setattr(browser_scope, "targets", lambda ch: [bare, chunked, extra_only])
-
-    result = _required(
-        monkeypatch,
-        [[bare], ["ROSY_RUN_BROWSER_TESTS=1", chunked]],
-        changed=["shared/web/ui.js"],
-    )
-    assert result[:2] == [[bare], ["ROSY_RUN_BROWSER_TESTS=1", chunked]]
-    assert sorted(result[2:]) == sorted([
-        ["ROSY_RUN_BROWSER_TESTS=1", bare],
-        ["ROSY_RUN_BROWSER_TESTS=1", extra_only],
-    ])
+    monkeypatch.setattr(browser_scope, "targets", lambda ch: [lab_only, "shared/web/test/test_x_browser.py",
+                                                              "integrations/simulation/gazebo/test/test_x_browser.py"])
+    assert _required(monkeypatch, [], changed) == []
 
 
 def test_preflight_runs_the_trailer_and_size_checks_and_stops_on_either(monkeypatch):

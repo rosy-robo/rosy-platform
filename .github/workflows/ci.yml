@@ -282,6 +282,21 @@ jobs:
           PYTHONPATH="/tmp/rosy-pinky-torch${PYTHONPATH:+:$PYTHONPATH}" python3 -c "import numpy as np, torch, cv2; a=np.zeros((2,2,3),dtype=np.uint8); assert torch.from_numpy(a).numpy().shape==a.shape; assert cv2.resize(a,(4,4)).shape==(4,4,3); print(np.__version__,torch.__version__,cv2.__version__)"
           echo "PYTHONPATH=/tmp/rosy-pinky-torch${PYTHONPATH:+:$PYTHONPATH}" >> "$GITHUB_ENV"
 
+      # D-1066 (2026-12-04): the learner-venv browser pipeline left the offline lab PCs; it needs the pinned CPU
+      # learner venv at the path the test and host_caps.py read, built by the same script the lab hosts use.
+      - name: Cache pinned learner venv
+        if: contains(toJSON(matrix.invocations), 'test_learning_workflow_pipeline_browser.py')
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 (pinned commit)
+        with:
+          path: ~/.local/share/rosy-learning-center/venv-cpu
+          key: ${{ runner.os }}-${{ runner.arch }}-96c430399328-learner-venv-${{ hashFiles('deploy/robot/omx/requirements-lerobot-export.txt', 'tools/remote/provision_learner_venv.sh') }}
+
+      - name: Provision pinned learner venv
+        if: contains(toJSON(matrix.invocations), 'test_learning_workflow_pipeline_browser.py')
+        run: |
+          command -v uv >/dev/null || pip3 install --no-cache-dir --break-system-packages uv
+          bash tools/remote/provision_learner_venv.sh
+
       - name: Cache OMX ACT CPU verification tools
         if: matrix.name == 'omx-act-cpu'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 (pinned commit)
