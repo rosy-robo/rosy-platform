@@ -827,7 +827,7 @@ def test_closest_approach_uses_segment_distance_for_staggered_and_crossing_route
 
 
 def test_remember_traffic_states_releases_finished_claims_unless_held_or_busy():
-    from fleet.server.console.traffic_arbitration_helpers import remember_traffic_states
+    from fleet.server.traffic_arbitration_helpers import remember_traffic_states
     from fleet.server.trust_bounds import trusted_xy
 
     trust_mod = type("Trust", (), {"LAPSED_GRACE_S": 2.0, "trusted_xy": staticmethod(trusted_xy)})
@@ -865,7 +865,7 @@ def test_remember_traffic_states_releases_finished_claims_unless_held_or_busy():
 def test_run_snapshot_traffic_preserves_planning_and_missing_nav_claims():
     import asyncio
     from unittest.mock import AsyncMock
-    from fleet.server.console.traffic_arbitration_helpers import run_snapshot_traffic
+    from fleet.server.traffic_arbitration_helpers import run_snapshot_traffic
 
     console = type(
         "C", (),
@@ -888,7 +888,7 @@ def test_run_snapshot_traffic_preserves_planning_and_missing_nav_claims():
         {"robot_id": "r_busy", "state": {"navigation": "ARRIVED"}},
         {"robot_id": "r_pend", "state": {"navigation": "FAILED"}},
     ]
-    from fleet.server.console import traffic_arbitration_helpers as mod
+    from fleet.server import traffic_arbitration_helpers as mod
     orig = mod.reroute_degraded
     mod.reroute_degraded = AsyncMock(return_value={})
     try:
