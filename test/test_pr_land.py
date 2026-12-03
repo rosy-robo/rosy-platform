@@ -239,7 +239,7 @@ def test_what_this_prs_own_ci_run_executes_is_not_lab_evidence(monkeypatch):
     media = ["middleware/media/test"]  # a selector suite no full-matrix entry names
     assert pr_land.ci_entry(media) is None and not pr_land.ci_runnable(media) and pr_land.ci_runnable(media, selected=True)
     assert _required(monkeypatch, [media]) == []
-    assert not pr_land.ci_runnable(["middleware/perception/test"], selected=True), "a non-gating root stays lab evidence"
+    assert pr_land.ci_runnable(["middleware/perception/test"], selected=True), "sensing gates since 2026-12-04"
     monkeypatch.setattr(pr_land, "_run", lambda cmd, cwd, **k: json.dumps({"mode": "full", "local_invocations": [media]})
                         if "affected" in cmd else "")
     assert pr_land.required_lab_invocations(Path("."), "b", "h") == [media], "a FULL selection is not run per invocation"
