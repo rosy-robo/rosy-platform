@@ -251,7 +251,7 @@ def test_twin_ships_the_joined_episodes_runs_remotely_and_brings_twin_json_back(
     files, prefix = remote["staged"][0]
     assert sorted(files) == [f"{prefix}ep1/ticks.jsonl", f"{prefix}ep1/top/0.jpg"]  # only the ok episode, under one prefix
     (run,) = remote["runs"]
-    assert run[run.index("--host") + 1] == "ai" and run[run.index("--sha") + 1] == "wipsha" and not any(c[2] == "replay" for c in remote["calls"])
+    assert run[run.index("--needs") + 1] == "mujoco_egl" and "--host" not in run and run[run.index("--sha") + 1] == "wipsha" and not any(c[2] == "replay" for c in remote["calls"])
     assert "omx_twin.py replay" in run[-1] and "omx_twin.py report" in run[-1] and f"{prefix}$e" in run[-1]
     d0 = remote["tmp"] / "run/02-twin"
     assert (d0 / "ep1/twin.json").exists() and (d0 / "report.md").read_text() == "# twin"
@@ -275,7 +275,9 @@ def test_the_remote_guard_allows_sim_roles_only_never_a_cell_or_site_host(host):
 
 def test_twin_plan_prints_the_remote_command_and_ships_nothing(remote, capsys):
     loop.main(["twin", "--run-dir", str(remote["tmp"] / "run"), "--cell", "c.json", "--attempts", str(remote["att"])], runner=remote["runner"])
-    assert remote["staged"] == [] and remote["runs"] == [] and "remote_sim.py --host ai" in capsys.readouterr().out
+    assert remote["staged"] == [] and remote["runs"] == [] and "remote_sim.py --needs mujoco_egl" in capsys.readouterr().out
+    loop.main(["twin", "--run-dir", str(remote["tmp"] / "run2"), "--cell", "c.json", "--attempts", str(remote["att"]), "--twin-host", "model"], runner=remote["runner"])
+    assert "remote_sim.py --host model" in capsys.readouterr().out  # an explicit host stays reachable
 
 
 def test_feedback_stage_plans_and_runs_real_feedback_cli(fake, capsys):
@@ -321,3 +323,74 @@ def test_promote_stage_runs_cli_with_promotion_receipt_output(fake):
     assert "--feedback-report" not in c and "--l3-verdicts" not in c and "--l3-attempts" not in c
     m = json.loads((fake["tmp"] / "run/01-promote/manifest.json").read_text())
     assert m["stage"] == "promote" and m["outputs"][0]["path"].endswith("promotion_receipt.json")
+
+
+SHA = "a" * 40
+
+
+def _job(**kw):
+    argv = [sys.executable, loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", SHA, "cmd", "--", "MUJOCO_GL=egl python tools/sim/omx_two_arm_teacher.py validate stack --out out"]
+    base = dict(kind="sim_verify", code_sha=SHA, inputs=[], argv=argv, requires=["mujoco_egl", "nvidia_gpu"], outputs=["out/report.md"])
+    return loop.compute_job(**{**base, **kw})
+
+
+def test_compute_job_roundtrips_and_waits_for_a_host_with_every_capability(tmp_path):
+    job = _job()
+    loop.write_job(tmp_path / "j.json", job)
+    assert loop.read_job(tmp_path / "j.json") == job and job["schema"] == "rosy.omx-compute-job.v1" and job["state"] == "queued"
+    assert loop.placed_job(job, {"a@1": {"mujoco_egl"}}) == {"state": "waiting_for_host", "hosts": []}
+    assert loop.placed_job(job, {"a@1": {"mujoco_egl"}, "g@2": {"mujoco_egl", "nvidia_gpu", "lerobot"}}) == {"state": "queued", "hosts": ["g@2"]}
+
+
+@pytest.mark.parametrize("bad", [dict(kind="render"), dict(state="paused"), dict(code_sha="abc"), dict(requires=["tpu"]), dict(outputs=[]),
+                                 dict(requires=["mujoco_egl"]),  # argv --needs differs
+                                 dict(argv=["python", "tools/other.py"]), dict(argv=["python", loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", "b" * 40, "cmd", "--", "true"]),
+                                 dict(argv=["python", loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", SHA, "cmd", "--", "ssh arm-cell true"])])
+def test_compute_job_refuses_what_the_guard_or_the_spec_forbids(bad):
+    with pytest.raises(loop.Refused):
+        _job(**bad)
+
+
+def _cmd(payload):
+    return [sys.executable, loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", SHA, "cmd", "--", payload]
+
+
+@pytest.mark.parametrize("kind,payload", [
+    ("sim_verify", "python tools/sim/omx_two_arm_teacher.py run stack --out out"),  # run is sim_episodes, not verify
+    ("train", "python tools/sim/omx_two_arm_policy.py evaluate --model m"),
+    ("eval", "python tools/sim/omx_two_arm_policy.py round --root r"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root r; rm -rf ~"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root r && true"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root r | tee x"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root `id`"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root $(id)"),
+    ("train", "python tools/sim/omx_two_arm_policy.py round --root r > /etc/x"),
+    ("train", "bash -c 'python tools/sim/omx_two_arm_policy.py round'"),
+    ("train", "python -c 'import os' tools/sim/omx_two_arm_policy.py round"),
+    ("train", "LD_PRELOAD=x python tools/sim/omx_two_arm_policy.py round --root r"),
+    ("sim_episodes", "python tools/sim/omx_twin.py replay ep")])
+def test_compute_job_remote_command_must_be_one_allowed_tool_call(kind, payload):
+    with pytest.raises(loop.Refused):
+        _job(kind=kind, argv=_cmd(payload))
+
+
+def test_compute_job_remote_command_accepts_each_kinds_own_tool():
+    py = loop.host_caps.python("lerobot")
+    for kind, cmd in [("train", f"{py} tools/sim/omx_two_arm_policy.py round --root r --seeds 30 --steps 60000"),
+                      ("eval", "MUJOCO_GL=egl python tools/sim/omx_two_arm_policy.py evaluate --model m --out o"),
+                      ("sim_episodes", "python tools/sim/omx_two_arm_skill.py anything --out o"),
+                      ("sim_episodes", "python tools/sim/omx_two_arm_teacher.py run stack --out o")]:
+        assert _job(kind=kind, argv=_cmd(cmd))["kind"] == kind
+
+
+def test_compute_job_remote_sim_needs_cmd_not_a_bench():
+    with pytest.raises(loop.Refused):
+        _job(argv=[sys.executable, loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", SHA, "swarm_bench"])
+
+
+def test_compute_job_input_digest_is_recorded_and_a_missing_input_refused(tmp_path):
+    f = tmp_path / "in.json"
+    f.write_text("{}")
+    assert _job(inputs=[f])["inputs"][0]["digest"] == loop.digest(f)
+    with pytest.raises(loop.Refused):
+        _job(inputs=[tmp_path / "gone"])
