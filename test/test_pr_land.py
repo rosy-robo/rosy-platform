@@ -224,10 +224,13 @@ def test_mixed_ci_entries_need_no_lab_but_omx_and_browser_parts_stay(monkeypatch
     omx = ["middleware/devices/omx/adapter/test"]
     assert _required(monkeypatch, [mixed + omx]) == [omx]
     brow = "test/learning/perception/test_learning_workflow_pipeline_browser.py"
-    assert _required(monkeypatch, [mixed + [brow]]) == [], "D-1066: browser-* jobs run every browser file"
+    assert _required(monkeypatch, [mixed + [brow]]) == [[brow]], "no browser-* job runs it, so the lab still does"
+    import browser_scope
     gz = "integrations/simulation/gazebo/test/test_lane_live_view_browser.py"
-    assert _required(monkeypatch, [[gz], ["ROSY_RUN_BROWSER_TESTS=1", gz]]) == []
-    assert _required(monkeypatch, [["ROSY_JOB_ALONE=1", gz]]) != [], "another env word stays lab"
+    monkeypatch.setattr(browser_scope, "targets", lambda ch: [brow, gz])
+    assert _required(monkeypatch, [mixed + [brow], ["ROSY_RUN_BROWSER_TESTS=1", gz]], ["x.js"]) == [], \
+        "D-1066: the PR's browser-* jobs run both"
+    assert _required(monkeypatch, [["ROSY_JOB_ALONE=1", gz]], ["x.js"]) != [], "another env word stays lab"
     assert _required(monkeypatch, [["ROSY_RUN_BROWSER_TESTS=1"] + mixed]) == [], "D-1092 3: the opt-in runs in the PR's CI run"
 
 

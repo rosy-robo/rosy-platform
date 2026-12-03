@@ -72,9 +72,6 @@ def ci_runnable(inv: list[str], selected: bool = False) -> bool:
     browser = work_queue.BROWSER_ENV in inv
     bare = [w for w in inv if not work_queue.ENV_WORD.match(w)]
     paths = [w.replace("\\", "/") for w in bare if not w.startswith("-")]
-    if paths and all(p.split("::")[0].endswith("_browser.py") for p in paths) and all(
-            w == work_queue.BROWSER_ENV for w in inv if work_queue.ENV_WORD.match(w)):
-        return True  # D-1066 (2026-12-04): the PR's browser-* jobs run every browser file, sim/OMX/lab-only ones too
     return bool(paths) and not (
         any(work_queue.ENV_WORD.match(w) and w != work_queue.BROWSER_ENV for w in inv)
         # without the opt-in a folder above the lab-only file is CI's root-test; with it, that file would run on CI
@@ -174,6 +171,13 @@ def check_coexistence(cwd: Path, head: str, *, allow_backlog: bool = False) -> s
     return base
 
 
+def _in_browser_jobs(inv: list[str], ci_browsers: set[str]) -> bool:
+    """D-1066: browser files only, each one the PR's browser-* jobs run (affected_browser.entries), no other env word."""
+    paths = [w.replace("\\", "/").split("::")[0] for w in inv if not w.startswith("-") and not work_queue.ENV_WORD.match(w)]
+    return bool(paths) and set(paths) <= ci_browsers and all(
+        w == work_queue.BROWSER_ENV for w in inv if work_queue.ENV_WORD.match(w))
+
+
 def required_lab_invocations(cwd: Path, base: str, head: str) -> list[list[str]]:
     """Return non-CI-runnable invocations touched by base..head (OMX adapter, host_alone, LAB_ONLY, sim).
 
@@ -181,9 +185,13 @@ def required_lab_invocations(cwd: Path, base: str, head: str) -> list[list[str]]
     sel = json.loads(_run([sys.executable, "tools/harness/rosy_harness.py", "affected", "--base", base, "--head", head, "--json"], cwd))
     affected = sel.get("mode") != "full"  # CI runs an affected selection one runner per invocation; a FULL one by matrix
     invs = list(sel.get("invocations" if affected else "local_invocations") or [])
-    lab = [part for inv in invs for part in split_by_ci_entry(inv) if not ci_runnable(part, selected=affected)]
-    extra: list[list[str]] = []
     changed = _run(["git", "diff", "--name-only", f"{base}...{head}"], cwd, check=False).splitlines()
+    import browser_scope  # lazy: test/ on sys.path above
+
+    ci_browsers = set(browser_scope.targets(changed)) if changed else set()
+    lab = [part for inv in invs for part in split_by_ci_entry(inv)
+           if not ci_runnable(part, selected=affected) and not _in_browser_jobs(part, ci_browsers)]
+    extra: list[list[str]] = []
     if any(p.startswith("middleware/devices/omx/adapter/") for p in changed):
         omx_suite = ["middleware/devices/omx/adapter/test"]
         if omx_suite not in invs:

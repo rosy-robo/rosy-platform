@@ -25,7 +25,7 @@ ROS-free repository architecture, installation, deployment, motor/network and cr
 - In `test_dashboard_browser.py`, `window.__apiCalls` proves the click fired, not that the handler finished; wait on the visible outcome. Run it before shipping dashboard JS.
 - Gate every real-Chromium test with `pytest.mark.skipif(not browser_tests_enabled(), ...)` from `browser_harness.py`; never read `ROSY_RUN_BROWSER_TESTS` or `ROSY_BROWSER_TESTS` directly (a second name silently skipped tests until 2026-10-07).
 - Bind local servers through `safe_listener()` or `free_port()`, not port 0 (`net::ERR_UNSAFE_PORT`). A test loading a new page family gets a `SCOPE` entry in `browser_scope.py`.
-- Browser tests run in the PR's GitHub CI run (D-1066, D-1092 3), never this laptop. Only lab files (`affected_browser.LAB_PREFIXES`, `work_queue.LAB_ONLY`) still need a test PC: `-- ROSY_RUN_BROWSER_TESTS=1 <paths>` to `remote_pytest.py`. See `docs/reference/developer-guide.md` 「브라우저 시험」.
+- Browser tests run in the PR's GitHub CI run (D-1066, D-1092 3), never this laptop. Since 2026-12-04 that includes the sim, OMX pilot and learner-venv files (`ci.yml` provisions the venv); a test PC run is optional: `-- ROSY_RUN_BROWSER_TESTS=1 <paths>` to `remote_pytest.py`. See `docs/reference/developer-guide.md` 「브라우저 시험」.
 - A new guard, gate or contract test is not believed until mutation-proven: change the guarded thing, see red, restore, see green, and confirm the mutation landed (`docs/solutions/workflow-issues/inability-to-check-recorded-as-clean-result.md`).
 - Safety contracts stay: `test_release_boundary_guards.py` (CORE holds no host privilege, D-22), `test_dynamixel_driver_safety.py` (RPM cap), `test_signal_contract.py` (fail-safe boot, token fail-closed).
 
