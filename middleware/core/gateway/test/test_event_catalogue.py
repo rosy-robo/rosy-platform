@@ -338,6 +338,8 @@ _FILE_SUFFIXES = {"js", "css", "html", "json", "jsonl", "yaml", "yml", "xml", "m
 #: 첫 인자가 "점 찍힌 이름"인데 이벤트가 아닌 호출들. capability 경로(CAP-001)와
 #: Host Agent RPC 메서드가 그렇다 — 목록이 아니라 **자리** 로 걸러진다.
 _NAMESPACED_FIRST_ARG = {"require", "supports", "request"}
+#: A parameter registry row (core_common.speed_registry `_spec(key, …, lookup, …)`): its strings are config keys.
+_PARAM_ROW_CALLS = {"_spec"}
 
 
 def _declared_capability_names() -> set[str]:
@@ -367,6 +369,9 @@ def _literals_with_another_job(tree: ast.AST) -> set[str]:
         func = node.func
         called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
         first = node.args[0]
+        if called in _PARAM_ROW_CALLS:
+            spoken_for.update(a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str))
+            continue
         logger_name = (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
                        and func.value.id == "logging" and called == "getLogger")
         if (called in _NAMESPACED_FIRST_ARG or logger_name) and isinstance(first, ast.Constant):
@@ -387,6 +392,12 @@ def _literals_with_another_job(tree: ast.AST) -> set[str]:
                 if isinstance(keyword.value.value, str):
                     spoken_for.add(keyword.value.value)
     return spoken_for
+
+
+def test_param_registry_row_speaks_for_its_keys_only():
+    tree = ast.parse('_spec("core.a.b", "core", "p.yaml", "yaml_core", "safety.manual_linear"); notify("unknown.event")')
+    assert "safety.manual_linear" in _literals_with_another_job(tree)
+    assert "unknown.event" not in _literals_with_another_job(tree)
 
 
 def test_logging_namespace_does_not_hide_an_unknown_event_wrapper():

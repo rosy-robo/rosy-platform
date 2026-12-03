@@ -29,7 +29,7 @@ class FakeGh:
         self.logs = {j["id"]: log for j, log in jobs}
         self.run = {"id": RUN, "run_attempt": attempt, "head_sha": sha, "status": "completed",
                     "conclusion": "failure", "event": "pull_request",
-                    "repository": {"full_name": "robotics-team-1213/rosy-platform"}}
+                    "repository": {"full_name": "rosy-robo/rosy-platform"}}
         self.newest = newest
         self.calls: list[tuple] = []
         self.rerun_error = False

@@ -30,6 +30,16 @@ def test_run_live_loop_rehearsal_stub_and_diagnoses(tmp_path: Path) -> None:
     assert receipt["all_passed"] is True
     assert receipt["world_parity_ok"] is True
     assert receipt["mujoco_backend"] == "stub"
+    assert receipt["overall_verdict"] == "contract_pass_physics_pending"
+    assert receipt["claim_scope"] == "contract_only"
+    assert receipt["stream_mode"] == "synthetic_demo"
+    assert receipt["contact_claim"] == "not_evaluated"
+    assert receipt["physics_verified"] is False
+    assert receipt["backend"] == "coupled"
+    assert receipt["parity"]["schema"] == "rosy.world.parity.v1"
+    assert receipt["parity"]["has_cargo_tray"] is True
+    assert receipt["rtf"] >= 0.9
+    assert len(receipt["stages"]) == 7
     assert receipt["phases"]["nominal_complete"]["world_sse_inconclusive"] is False
     assert receipt["cargo_state"] == "ON_SHIP"
     assert seen == ["pinky.tangled_or_stall", "arm.usb_unplugged", "bridge.seq_conflict_409"]
@@ -107,3 +117,19 @@ def test_ollama_fault_advisor_openai_compatible_and_fail_closed() -> None:
         srv.shutdown()
         srv.server_close()
         thread.join(timeout=2)
+
+
+def test_run_live_loop_rehearsal_emits_spec_hashes_and_s3_stop(tmp_path: Path) -> None:
+    receipt = csll.run_live_loop_rehearsal(
+        work_dir=tmp_path / "live-hash",
+        world_spec_sha256="a" * 64,
+        physics_sha256="b" * 64,
+        mujoco_backend="stub",
+        ai_advisor=lambda s: {"fault_id": str(s["fault_id"]), "severity": "hold", "recommended_action": "hold"},
+    )
+    assert receipt["world_spec_sha256"] == "a" * 64
+    assert receipt["physics_sha256"] == "b" * 64
+    assert receipt["s3_stop"]["pose_m"] == csll._S3_SAMPLE_POSE_M
+    assert receipt["s3_stop"]["in_bounds"] is True
+    assert receipt["overall_verdict"] == "contract_pass_physics_pending"
+    assert "contact" not in receipt

@@ -25,17 +25,17 @@ CAPS = {
     "deploy": 1298,
     "docs/adr": 1031,
     "docs/assets": 84,
-    "docs/plans": 625,
+    "docs/plans": 481,
     "docs/reference": 90,
     "docs/solutions": 306,
-    "docs/validation": 2044,
+    "docs/validation": 1858,
     "integrations": 215,
     "learning": 714,
     "middleware": 2250,
     "operations": 2103,
     "shared": 162,
-    "test": 1468,
-    "tools": 605,
+    "test": 1445,
+    "tools": 563,
 }
 #: Cap minus count above this warns: lower the cap to keep the ratchet tight.
 SLACK_WARN = 40

@@ -103,6 +103,13 @@ def test_nominal_s3_handoff_reaches_on_ship_and_permits_departure() -> None:
         assert res["action"] == "advanced"
         assert res["cargo_state"] == "ON_SHIP"
         assert res["clear_reply"]["pinky_departure_permitted"] is True
+        evidence = {
+            "evidence_kind": "contract_stub",
+            "contact_claim": "not_evaluated",
+            "claim_scope": "contract_only",
+        }
+        assert res["grasp"]["bilateral_lift"] is True
+        assert all(res["grasp"][key] == value for key, value in evidence.items())
 
         snap = ctrl.state_snapshot()
         assert snap["cargo_state"] == "ON_SHIP"
@@ -111,6 +118,13 @@ def test_nominal_s3_handoff_reaches_on_ship_and_permits_departure() -> None:
         assert snap["inconclusive"] is False
         clear_events = [ev for ev in snap["events"] if ev["event"] == "CELL_BED_CLEAR"]
         assert len(clear_events) == 1 and clear_events[0]["accepted"] is True
+        lift_event = next(ev for ev in snap["events"] if ev["event"] == "CARGO_LIFTED_OR_DROPPED")
+        world = ctrl.build_world_state()
+        assert world["stream_mode"] == "synthetic_demo"
+        for payload in (res["lift_reply"], snap, lift_event, world):
+            assert all(payload[key] == value for key, value in evidence.items())
+        assert evidence.keys().isdisjoint(ctrl.reset())
+        assert ctrl.build_world_state()["stream_mode"] == "live"
 
 
 def test_out_of_envelope_s3_pose_triggers_cargo_fault_and_blocks_departure() -> None:
@@ -235,8 +249,66 @@ def test_mujoco_backend_real_physics_if_installed() -> None:
     runner = cmb.MujocoCellRunner(backend="mujoco", pacer=_make_pacer(step_wall_s=0.002))
     ok = runner.execute_s3_grasp(dx_m=0.012, dy_m=-0.008, dyaw_rad=0.03)
     assert ok["backend"] == "mujoco"
-    assert ok["lifted"] is True and ok["bilateral_lift"] is True and ok["arm_in_bed_zone"] is False
+    assert ok["lifted"] is False and ok["bilateral_lift"] is False and ok["arm_in_bed_zone"] is False
+    assert ok["evidence_kind"] == "minimal_mjcf_no_contact"
+    assert ok["reason"] == "minimal_mjcf_lacks_jaw_contact_and_cargo_z"
+
+    verified = cmb.MujocoCellRunner(
+        backend="mujoco", pacer=_make_pacer(step_wall_s=0.002),
+        contact_verifier=lambda *_: {"contact_verified": True, "held_by_both": True},
+    ).execute_s3_grasp(dx_m=0.012, dy_m=-0.008, dyaw_rad=0.03)
+    assert verified["lifted"] is True and verified["bilateral_lift"] is True
+    assert verified["evidence_kind"] == "mujoco_contact_verified"
+
+    unilateral = cmb.MujocoCellRunner(
+        backend="mujoco", pacer=_make_pacer(step_wall_s=0.002),
+        contact_verifier=lambda *_: {"contact_verified": True, "held_by_both": False},
+    ).execute_s3_grasp(dx_m=0.012, dy_m=-0.008, dyaw_rad=0.03)
+    assert unilateral["bilateral_lift"] is False
+    assert unilateral["reason"] == "CONTACT_NOT_VERIFIED"
 
     bad = runner.execute_s3_grasp(dx_m=0.10, dy_m=0.0, dyaw_rad=0.0)
     assert bad["backend"] == "mujoco"
     assert bad["lifted"] is False and bad["reason"] == "POSE_OUT_OF_ENVELOPE"
+
+
+def test_make_s3_pickup_contact_verifier_and_runner_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _FakeScene:
+        geometry = {"tray": {"top": 0.08}, "box_size_m": 0.04}
+        digest = "scene-digest-01"
+
+        def __init__(self, row: dict[str, object]) -> None:
+            self._row = row
+
+        def rollout(self, condition: object, correction: tuple[float, float, float], *, attempted: bool, capture: bool = False):
+            assert attempted is True and capture is False
+            return dict(self._row), []
+
+    start_z = 0.08 + 0.02
+    passing = cmb.make_s3_pickup_contact_verifier(
+        scene=_FakeScene({"apex_m": start_z + 0.03, "settled_s": 0.35, "held_by_both": True, "result": "placed", "placement_error_m": 0.004})
+    )
+    ok_res = passing(0.005, -0.004, 0.02)
+    assert ok_res["contact_verified"] is True and ok_res["lift_mm"] == 30.0 and ok_res["settled_s"] == 0.35
+
+    runner = cmb.MujocoCellRunner(backend="stub", pacer=_make_pacer(step_wall_s=0.002), contact_verifier=passing)
+    monkeypatch.setattr(runner, "_step_mujoco", lambda *_: 1.0, raising=False)
+    runner.backend = "mujoco"
+    verified = runner.execute_s3_grasp(dx_m=0.005, dy_m=-0.004, dyaw_rad=0.02)
+    assert verified["lifted"] is True and verified["bilateral_lift"] is True
+    assert verified["evidence_kind"] == cmb.EVIDENCE_MUJOCO_CONTACT
+    assert verified["contact"] == {"held_by_both": True, "lift_mm": 30.0, "settled_s": 0.35}
+    assert verified["scene_digest"] == "scene-digest-01"
+
+    for bad_row in (
+        {"apex_m": start_z + 0.03, "settled_s": 0.35, "held_by_both": True, "result": "forbidden_contact"},
+        {"apex_m": start_z + 0.015, "settled_s": 0.35, "held_by_both": True, "result": "placed"},
+        {"apex_m": start_z + 0.03, "settled_s": 0.20, "held_by_both": True, "result": "placed"},
+        {"apex_m": start_z + 0.03, "settled_s": 0.35, "held_by_both": False, "result": "placed"},
+    ):
+        fail_verifier = cmb.make_s3_pickup_contact_verifier(scene=_FakeScene(bad_row))
+        fail_runner = cmb.MujocoCellRunner(backend="stub", pacer=_make_pacer(step_wall_s=0.002), contact_verifier=fail_verifier)
+        monkeypatch.setattr(fail_runner, "_step_mujoco", lambda *_: 1.0, raising=False)
+        fail_runner.backend = "mujoco"
+        held = fail_runner.execute_s3_grasp(dx_m=0.005, dy_m=-0.004, dyaw_rad=0.02)
+        assert held["lifted"] is False and held["bilateral_lift"] is False

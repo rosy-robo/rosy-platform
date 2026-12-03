@@ -17,7 +17,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-import land  # noqa: E402
 import worktrees  # noqa: E402
 
 HOUR = 3600
@@ -410,6 +409,22 @@ def test_new_creates_below_the_cap_and_refuses_at_it(main, monkeypatch, capsys):
     assert "[t <t@t>; session sess-7]" in capsys.readouterr().out
 
 
+def test_new_shows_matching_issues_and_prs_but_never_refuses(main, monkeypatch, capsys):
+    calls = []
+    monkeypatch.setattr(worktrees.overlap.shutil, "which", lambda name: "gh")
+    monkeypatch.setattr(worktrees.overlap, "_gh", lambda root, args: calls.append(args) or subprocess.CompletedProcess(args, 0, "#7 lane drive\n", ""))
+    assert worktrees.main(["new", "one", "fix/lane-drive"]) == 0
+    err = capsys.readouterr().err
+    assert "open issues matching 'lane drive'" in err and "#7 lane drive" in err and "open prs" in err
+    assert [c[:4] for c in calls] == [["issue", "list", "--search", "lane drive"], ["pr", "list", "--search", "lane drive"]]
+
+    def timeout(root, args):
+        raise subprocess.TimeoutExpired(args, 5)
+    monkeypatch.setattr(worktrees.overlap, "_gh", timeout)  # offline or slow gh: silent, the worktree is still made
+    assert worktrees.main(["new", "two", "docs/two"]) == 0
+    assert "matching" not in capsys.readouterr().err and (main / ".worktrees" / "two").is_dir()
+
+
 def test_default_cap_is_the_fifteen_slot_budget_counts_orphans_and_preserves_explicit_exception(main, capsys):
     assert worktrees.CAP == 14  # D-886: 14 under .worktrees/ plus main
     for index in range(13):
@@ -625,54 +640,6 @@ def test_lint_note_is_silent_in_ci_and_without_worktrees_and_never_raises(main, 
 
 
 # --- tools/land.py hook ------------------------------------------------------------
-
-@pytest.fixture
-def landing(main, tmp_path, monkeypatch):
-    done = add(main, "done", commit=True, merge=True)
-    topic = add(main, "topic", commit=True)
-    monkeypatch.chdir(topic)
-    monkeypatch.setenv("ROSY_LAND_TMP", str(tmp_path / "logs"))
-    monkeypatch.setenv("ROSY_LAND_FIXTURE", "1")  # --tests none/"<args>" replace the selection here
-    monkeypatch.setattr(land.remote_pytest, "run", lambda invocations, logs, *a, **kw: [])  # --tests none
-    clock = types.SimpleNamespace(time=lambda: LATER, strftime=time.strftime, localtime=time.localtime)
-    monkeypatch.setattr(worktrees, "time", clock)
-    return done, topic
-
-
-def test_land_reports_finished_worktrees_and_removes_nothing(main, landing, capsys):
-    done, topic = landing
-    assert land.main(["--tests", "none"]) == 0
-    assert done.is_dir() and topic.is_dir()
-    assert git(main, "rev-parse", "main") == git(topic, "rev-parse", "HEAD")
-    out = capsys.readouterr().out
-    assert f"1 finished worktree(s) can be removed: {worktrees.SWEEP}" in out
-    assert "this worktree is now removable" in out and "&&" not in out  # PowerShell 5.1 has no &&
-    assert f"\n  {worktrees.SWEEP}" in out and "git worktree remove" not in out  # one command, not two
-
-
-def test_land_prune_sweeps_finished_worktrees_but_not_the_one_landing(main, landing):
-    done, topic = landing
-    assert land.main(["--tests", "none", "--prune"]) == 0
-    assert not done.exists() and topic.is_dir()
-
-
-def test_land_no_prune_and_dry_run_say_nothing_about_worktrees(main, landing, capsys):
-    done, _ = landing
-    assert land.main(["--dry-run"]) == 0
-    assert land.main(["--tests", "none", "--no-prune"]) == 0
-    assert done.is_dir() and "can be removed" not in capsys.readouterr().out
-
-
-def test_land_continues_when_the_prune_fails(main, landing, monkeypatch, capsys):
-    done, topic = landing
-
-    def broken(*args, **kwargs):
-        raise OSError("disk went away")
-
-    monkeypatch.setattr(worktrees, "sweep", broken)
-    assert land.main(["--tests", "none"]) == 0
-    assert "worktree prune failed" in capsys.readouterr().out
-    assert done.is_dir() and git(main, "rev-parse", "main") == git(topic, "rev-parse", "HEAD")
 
 
 # --- zero-wait landed cleanup and non-worktree entries under .worktrees/ -------------

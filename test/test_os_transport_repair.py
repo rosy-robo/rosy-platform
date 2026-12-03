@@ -87,7 +87,7 @@ def test_signed_three_file_repair_preserves_policy_and_frozen_owner(repair):
 
 def test_initial_disabled_policy_stays_disabled(repair):
     m, root, package, _, config, _, _, _, run, _, _ = repair
-    config.write_bytes(b'{"enabled":false,"repo":"robotics-team-1213/rosy-platform"}\n')
+    config.write_bytes(b'{"enabled":false,"repo":"rosy-robo/rosy-platform"}\n')
     original = config.read_bytes()
     m.apply(root, package, run=run)
     assert config.read_bytes() == original

@@ -1,7 +1,7 @@
 # 같이 하는 깃: 실험실 공유 체크아웃
 
 - **대상:** 실험실 PC에서 `main` 체크아웃 하나를 여러 AI 세션과 같이 쓰는 사람·에이전트
-- **팀원 개인 클론이라면** 이 문서 대신 [git으로 일하는 법](git-workflow.md)과 [팀 가이드](team-guide.md)를 따른다. 두 길의 비교도 [git으로 일하는 법](git-workflow.md) §1에 있다.
+- **한 장 요약:** [git으로 일하는 법](git-workflow.md) §1.
 - **GitHub 게시·병합:** 주제 PR 하나가 Merge Queue로 들어간다(D-1055, 아래 「같이 하는 깃」 6번). 검토·CI 조건은 [PR 파이프라인](pr-pipeline.md)이다.
 - **갱신:** 2026-11-22 — P1 규칙(`split-soon`/`split-needed`, `no-pr`, 로컬 `main` ff 따라가기, 원격 브랜치 4분류·`prune --remote`, 예약 접두어 표, 한도 14 1주 측정, U1~U5 반영). 2026-11-21 — 제출·병합을 D-1055 PR 경로로(「같이 하는 깃」 6번), land.py·D-868 게시 절 폐기. 2026-10-30(늦음) — 착지 대기 동시 4개 원칙(2026-10-30 협업 방안). 2026-10-30 — 명령 전문을 이 문서로 모으고 [AGENTS.md](../../AGENTS.md) 「같이 하는 깃」은 안전 요약과 포인터로 줄임. 2026-10-26 — 도구 차단값을 15개 예산과 일치(D-886), 「브랜치 이름과 수명」 추가, 착지한 브랜치 자동 정리. 2026-10-21 — 사용자 지시로 main 포함 운영 상한을 10개에서 15개로 변경. 2026-10-18 착지 단위로 나누기, `MAIN-RED`. 2026-10-14 워크트리 관문 도구(D-761).
 
@@ -19,7 +19,7 @@
    시험을 통과해 착지 대기·검토 대기인 브랜치는 동시에 4개 이하로 유지한다(2026-10-30 협업 방안). 대기열·시험 PC·검토가 흡수할 수 있는 양이 실제 상한이다. 착지 대기가 4개를 넘으면 새로 만들지 않고 먼저 착지한다.
    같은 작업의 독립 검토자는 기존 워크트리를 읽기 전용으로 검토하며, 검토자 수만큼 워크트리를 만들지 않는다.
    병렬 세션의 생성 슬롯은 사용자나 지정된 한 디스패처가 순서대로 배정한다. 각 세션이 동시에 빈자리를 확인해 중복 배정하지 않는다.
-   공통 배정 담당자가 정해지지 않았다면 각자 새 슬롯을 만들지 말고 현재 점유와 대기 작업을 먼저 보고한다.
+   슬롯이 모자라면 새로 만들지 말고 현재 점유와 대기 작업을 먼저 사용자에게 보고한다.
 2. **15개이면 신규 착수를 멈춘다.** 우회 경로나 다른 저장소 복사본으로 새 작업 공간을 만들지 않는다.
    먼저 아래 표의 순서로 한 슬롯을 확보한다. 할 수 있는 정리가 없으면 현재 개수·소유자·해제 조건을 알리고 새 작업은 대기시킨다.
    기존에 15개를 넘긴 경우에도 진행 중인 작업을 지워 숫자를 맞추지 않고, 신규 생성을 중단한 상태에서 같은 순서로 줄인다.
@@ -70,9 +70,9 @@
   `main`에 없는 로컬 브랜치는 지우지 않는다.
 - **원격(`origin`) 브랜치 4분류(2026-11-22):**
   1. PR 브랜치: 병합되면 GitHub가 자동 삭제한다(`delete_branch_on_merge`).
-  2. 도구 전용: `publish/main-*`, `bot/*`, `gh-readonly-queue/*`는 만든 도구가 정리한다(`publish/main-*`은 팀원 PR일 수 있어 자동 삭제하지 않는다).
+  2. 도구 전용: `publish/main-*`, `bot/*`, `gh-readonly-queue/*`는 만든 도구가 정리한다(`publish/main-*`은 자동 삭제하지 않는다).
   3. 보존: `release/*`(핫픽스 줄기, `pl3` 2건은 보존 후 문의), `build/*`, `payload-reserved-*`(생성 주체 미확인)는 지우지 않는다.
-  4. 그 밖의 PR 없는 원격 브랜치: 마지막 커밋 14일 뒤 `python tools/worktrees.py prune --remote`(기본 드라이런)로 본다. `--apply`는 `origin/main..branch`(병합됐으면 팁)의 모든 커밋 작성자가 공용 클론 신원과 같을 때만 `refs/archive/origin/<브랜치>@<sha10>`에 보관하고 `--force-with-lease`로 삭제한다. 팀원이나 다른 작성자 커밋이 섞인 브랜치는 보고만 한다.
+  4. 그 밖의 PR 없는 원격 브랜치: 마지막 커밋 14일 뒤 `python tools/worktrees.py prune --remote`(기본 드라이런)로 본다. `--apply`는 `origin/main..branch`(병합됐으면 팁)의 모든 커밋 작성자가 공용 클론 신원과 같을 때만 `refs/archive/origin/<브랜치>@<sha10>`에 보관하고 `--force-with-lease`로 삭제한다. 다른 작성자 커밋이 섞인 브랜치는 보고만 한다.
 - 병합 전 WIP는 public 저장소의 `refs/backup/*`에 올리지 않는다(장치·좌표 노출 위험, U3).
 
 ### 예약 접두어 (도구·보존 전용)
@@ -81,7 +81,7 @@
 
 | 접두어 | 주체·용도 | 처리 |
 |---|---|---|
-| `publish/main-*` | 게시 도구·일부 팀원 PR | 만든 도구·PR 절차로 정리(`prune --remote` 자동 삭제 제외) |
+| `publish/main-*` | 예전 게시 도구 | 만든 도구·PR 절차로 정리(`prune --remote` 자동 삭제 제외) |
 | `bot/*` | 자동화 봇(`refresh-generated-docs` PR 등) | 봇이 갱신·유지 |
 | `gh-readonly-queue/*` | GitHub Merge Queue 임시 ref | 큐가 생성·삭제 |
 | `archive/*` | 사람이 보관한 브랜치(`stale-history` 등) | 사람이 지운다. 도구는 건드리지 않는다 |
@@ -110,7 +110,7 @@ GitHub에 보이는 이 절이 착수 순서의 공개 기준이자 명령 전�
 모든 세션이 늘 지킬 안전 요약만 적고 이 절을 가리킨다. 규칙을 바꿀 때는 이 절을 고치고, 요약의 문장이
 달라지면 같은 커밋에서 `AGENTS.md`도 고친다. 명령 카드는
 [`.claude/skills/rosy-land-on-main/SKILL.md`](../../.claude/skills/rosy-land-on-main/SKILL.md)다.
-사람용 요약과 팀원의 PR 길은 [git으로 일하는 법](git-workflow.md)이다.
+사람용 요약은 [git으로 일하는 법](git-workflow.md)이다.
 브랜치 이름과, 남의 미커밋을 지우지 않는 이유는
 [D-372](../adr/D-372-topic-branch-names-and-shared-checkout-wip.md)다.
 배경은 `docs/solutions/workflow-issues/adr-numbers-collide-between-concurrent-sessions-2026-09-25.md`다.
@@ -174,7 +174,7 @@ flowchart TD
    장치, ARM64 이미지, 현장 수용을 대신하지 않는다. 시험 티어와 CI는 [개발자 가이드](developer-guide.md)의 「테스트와 CI」다.
 6. **제출·병합은 주제 PR 하나와 GitHub Merge Queue로만 한다(D-1055).** 제출과 push는 사용자가 말한 뒤에만 한다.
    - **제출.** 커밋을 끝낸 깨끗한 브랜치 워크트리에서 `python tools/pr_land.py --dry-run`으로 계획을 본 뒤 `python tools/pr_land.py --evidence`로 낸다(PR 본문 줄은 `--body "..."`). `pr_land`는 Safety-Review·크기·step-back 사전 검사(아래 「다른 PR의 최근 작업을 되돌리지 않는다」), 같은 SHA의 실험실 증거(`--evidence`가 `pr_evidence.py HEAD`로 `remote_pytest`를 돌린다), push, PR 생성, `gh pr merge --auto --merge --match-head-commit <SHA>`를 하고 곧 끝난다. 기다리는 상주 프로세스는 없다. 증거가 부하로 실패하면 `python tools/pr_evidence.py HEAD --solo`로 다시 만든다. 공유 `main` 체크아웃에서는 실행하지 않는다.
-   - **큐.** 병합은 ruleset `main-protection`의 Merge Queue가 한다(`HEADGREEN`, 한 묶음 최대 4개, merge commit). 필수 검사는 `ci-result`와 `review-gate`다. 큐는 `python tools/merge_queue.py list`로 본다. 큐에 든 PR은 `python tools/merge_queue.py dequeue <PR> --reason "<왜>"`로만 뺀다(`gh pr merge --disable-auto`로는 빠지지 않는다).
+   - **큐.** 병합은 ruleset `main-protection`의 Merge Queue가 한다(`HEADGREEN`, 한 묶음 최대 4개, merge commit). 필수 검사는 `ci-result` 하나다(D-1092). 큐는 `python tools/merge_queue.py list`로 본다. 큐에 든 PR은 `python tools/merge_queue.py dequeue <PR> --reason "<왜>"`로만 뺀다(`gh pr merge --disable-auto`로는 빠지지 않는다).
    - **main 따라가기.** `python tools/merge_queue.py status <PR>`가 상태와 다음 할 일 한 줄을 보여 준다. PR의 `mergeStateStatus`가 `DIRTY`이거나 `mergeable`이 `CONFLICTING`일 때만 브랜치 워크트리에서 `git fetch origin && git merge origin/main`을 한다. `BEHIND`는 손대지 않는다. 큐가 최신 main 위에서 다시 시험한다. 병합하면 트리가 바뀌므로 실험실 증거가 다시 돈다(`pr_land.py --evidence`를 다시 실행). 충돌은 사용자 스킬 `resolve-merge-conflicts`로 덩어리마다 풀고 아래 「다른 PR의 최근 작업을 되돌리지 않는다」(D-1067)를 지킨다. 생성 문서 충돌은 `python tools/harness/rosy_harness.py generate`로 다시 만든다.
    - **워크트리.** PR이 병합될 때까지 브랜치 워크트리가 필요할 수 있다. 깨끗하면 6시간 뒤 `prune --apply`가 지우고 브랜치는 남는다. 다시 손댈 때는 `python tools/worktrees.py adopt <짧은이름> <type>/<topic>`으로 붙인다(D-1070, 위 「워크트리 한도와 슬롯 운영」 4번). 병합 뒤에는 그 워크트리에서 나와 공유 `main` 체크아웃에서 명령 하나 `python tools/worktrees.py prune --apply`로 치운다.
    - **이력.** 주제 PR도 merge commit으로 병합하고 원래 커밋과 `Safety-Review:` trailer를 남긴다. squash·rebase 병합과 force-push는 하지 않는다(D-868 3·4항, D-1055가 유지). 이미 push한 브랜치는 `git merge`로 갱신한다.

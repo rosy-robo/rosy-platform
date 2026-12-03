@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-DEFAULT_URL = "https://github.com/robotics-team-1213/rosy-platform.git"
+DEFAULT_URL = "https://github.com/rosy-robo/rosy-platform.git"
 FAST_GIT_CONFIG = {
     "core.fsmonitor": "true",
     "core.untrackedCache": "true",

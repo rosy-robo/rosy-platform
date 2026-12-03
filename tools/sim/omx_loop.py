@@ -10,6 +10,7 @@ stages, in loop order (each writes RUN/<n>-<stage>/manifest.json with inputs+dig
   ingest  --sweep DIR --attempts F --cell C [--episodes ROOT]    attempt-episode join, then ingest (tier-proof verdicts)
   gate    --sweep DIR --fit F --candidate N --base-stack F --stack F --grasp F   omx_sysid task --real real_outcomes.jsonl (needs physics-tagged rows)
   twin    --cell C [--twin-host ai|model] [--local-twin]         omx_twin replay + report on a remote_sim host (episodes ship on a WIP commit); --cell is a path on that host
+  feedback --attempts F [--twin D]                               aggregate real attempts + optional twin outputs into feedback_report.json and dr_next.json
   all     r2s -> rank -> offer, and with --attempts also ingest -> gate (only with --fit) -> twin -> r2s again (twin + dr_next fed in)
 Shortcuts: `omx_twin batch` reads episodes over ssh from the site PC, so the twin stage replays the joined local episodes instead;
 `capture` (ssh to the site PC) is not a stage, pass an existing capture folder. The owner's choices.json is reserved for site use.
@@ -34,9 +35,10 @@ _REAL_STAGE_FILES = stage_files
 PRESET = "v24-20261114-cad194"  # physical cell: switch to cad190 only after the v25 docks are printed and the plates are moved (DL-52)
 R2S, SWEEP, TWIN = "tools/sim/omx_real2sim.py", "tools/sim/omx_carry_sweep.py", "tools/sim/omx_twin.py"
 SYSID = "tools/sim/omx_sysid.py"
+FEEDBACK = "tools/sim/omx_real_feedback.py"
 JOIN = "deploy/robot/omx/cell_attempt_episodes.py"
 REMOTE_SIM, TWIN_HOSTS, EP_PREFIX = "tools/remote/remote_sim.py", ("ai", "model"), "deploy/robot/omx/sim/twin_episodes/"
-ALLOWED = {REMOTE_SIM: {"--host"}, R2S: {"measure", "diff", "sim"}, SWEEP: {"run", "rank", "offers", "ingest"}, TWIN: {"replay", "report"}, SYSID: {"task"}, JOIN: None}
+ALLOWED = {REMOTE_SIM: {"--host"}, R2S: {"measure", "diff", "sim"}, SWEEP: {"run", "rank", "offers", "ingest"}, TWIN: {"replay", "report"}, SYSID: {"task"}, FEEDBACK: None, JOIN: None}
 
 
 class Refused(SystemExit):
@@ -254,10 +256,19 @@ class Loop:
             shutil.copytree(out, d0, dirs_exist_ok=True)
         return self.stage("twin", [joined], [ship], [d0], after=bring_back), d0
 
+    def feedback(self, twin_dir=None):
+        """Aggregate real outcomes + optional twin outputs into feedback_report.json and dr_next.json."""
+        a = self.a
+        d0 = self.run_dir / f"{self.n + 1:02d}-feedback"
+        twin = twin_dir or a.twin
+        step = self.tool(FEEDBACK, a.attempts, *(["--twin-dir", str(twin)] if twin else []), "--out-dir", d0)
+        return self.stage("feedback", [x for x in (a.attempts, twin) if x], [(step, d0 / "feedback.stdout")],
+                          [d0 / "feedback_report.json", d0 / "dr_next.json"]), d0 / "dr_next.json"
+
 
 def build(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("stage", choices=["r2s", "rank", "offer", "ingest", "gate", "twin", "all"])
+    p.add_argument("stage", choices=["r2s", "rank", "offer", "ingest", "gate", "twin", "feedback", "all"])
     p.add_argument("--run-dir", required=True)
     p.add_argument("--preset", default=PRESET, help="same preset (and so map frame) in every stage")
     p.add_argument("--choice", action="append", default=[], help="extra key=value Layout choice for sim/run")
@@ -275,7 +286,7 @@ def build(argv=None):
     p.add_argument("--run-sweep", action="store_true", help="rank: also run the sweep (--sweep is its out dir)")
     p.add_argument("--site-store", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args(argv)
-    need = dict(r2s=["capture"], rank=["sweep"], offer=["sweep", "store"], ingest=["sweep", "attempts"], gate=["sweep", "fit", "candidate", "base_stack", "stack", "grasp"], twin=["cell"],
+    need = dict(r2s=["capture"], rank=["sweep"], offer=["sweep", "store"], ingest=["sweep", "attempts"], gate=["sweep", "fit", "candidate", "base_stack", "stack", "grasp"], twin=["cell"], feedback=["attempts"],
                 all=["capture", "sweep", "store"])[a.stage]
     miss = [f for f in need if not getattr(a, f)]
     if miss:
@@ -301,6 +312,8 @@ def main(argv=None, runner=None):
         if not a.attempts:
             raise SystemExit("twin replays the joined episodes: pass --attempts (and --episodes) so the join is made first")
         loop.twin(loop.ingest(join_only=True)[1])
+    elif s == "feedback":
+        loop.feedback()
     else:
         if a.camera_moved_ok:
             raise Refused("all requires an accepted calibration; use r2s for camera diagnostics")

@@ -18,6 +18,10 @@ import cell_calibration as cal  # noqa: E402
 import cell_params as prm  # noqa: E402
 
 MIN_PX = prm.default("objects.min_px")
+GENERIC_WIDTH_MIN_MM = 12.0
+GENERIC_WIDTH_MAX_MM = 48.0
+GENERIC_HEIGHT_MIN_MM = 10.0
+GENERIC_LENGTH_MAX_MM = 150.0
 
 
 def to_mm(pixels, record: dict, camera: dict, top_z: float):
@@ -261,3 +265,59 @@ def outline(px, results: list, catalog: list, camera: dict, surface_z: float):
         base = c + (pts - c) * (big_h - max(heights) / 1000.0) / big_h
         pts = np.vstack([pts, base])
     return cv2.convexHull(pts.astype(np.int32)).reshape(-1, 2)
+
+
+def _finite_float(val) -> float | None:
+    if isinstance(val, bool):
+        return None
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def generic_rigid_candidate(
+    m: dict,
+    *,
+    top_height_mm: float,
+    min_width_mm: float = GENERIC_WIDTH_MIN_MM,
+    max_width_mm: float = GENERIC_WIDTH_MAX_MM,
+    min_height_mm: float = GENERIC_HEIGHT_MIN_MM,
+    max_length_mm: float = GENERIC_LENGTH_MAX_MM,
+) -> tuple[dict | None, str | None]:
+    """Validate a measured blob as an off-catalogue rigid graspable object, or return (None, reason)."""
+    if not isinstance(m, dict):
+        return None, "invalid measurement"
+    centre = m.get("centre_mm")
+    if not isinstance(centre, (list, tuple, np.ndarray)) or len(centre) != 2:
+        return None, "invalid centre_mm"
+    if _finite_float(centre[0]) is None or _finite_float(centre[1]) is None:
+        return None, "non-finite centre_mm"
+    w = _finite_float(m.get("width_mm"))
+    length = _finite_float(m.get("length_mm"))
+    axis = _finite_float(m.get("long_axis_deg"))
+    h = _finite_float(top_height_mm)
+    if w is None or length is None or axis is None or h is None:
+        return None, "non-finite dimension or height"
+    if w <= 0 or length <= 0:
+        return None, f"non-positive size {length}x{w} mm"
+    if length < w:
+        return None, f"length {length} mm < width {w} mm"
+    if w < min_width_mm or w > max_width_mm:
+        return None, f"width {w} mm outside [{min_width_mm}, {max_width_mm}] mm"
+    if length > max_length_mm:
+        return None, f"length {length} mm > {max_length_mm} mm"
+    if h < min_height_mm:
+        return None, f"height {h} mm < {min_height_mm} mm"
+    return (
+        {
+            **m,
+            "object": "generic_rigid",
+            "generic_rigid": True,
+            "matched": True,
+            "top_height_mm": round(h, 1),
+            "grasp": {"close_across": "short_side", "jaw_axis_deg_from_long": 90},
+        },
+        None,
+    )

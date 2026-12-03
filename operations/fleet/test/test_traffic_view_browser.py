@@ -165,8 +165,8 @@ def _shots(page, name, fits=False):
             page.screenshot(path=str(Path(out) / f"{name}-{width}x{height}.png"), full_page=True)
         if width < 480:
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            if page.locator("#site-path").count():
-                assert page.locator("#site-path").bounding_box()["height"] <= 64
+            if page.locator("#site-path-heading").count():
+                assert page.locator("#site-path-heading").bounding_box()["height"] <= 64
             stop = page.locator("#estop").bounding_box()
             assert stop and stop["x"] >= 0 and stop["y"] >= 0
             assert stop["x"] + stop["width"] <= width and stop["y"] + stop["height"] <= height
@@ -228,11 +228,8 @@ def test_console_traffic_layer_card_line_and_queue_row(site, theme):
                 "반복 운행 1바퀴째 · 교차로 대기 · rosy_01 통과 중")
             expect(page.locator("#site-path-summary")).to_have_text("Vision 응답 404")
             expect(page.locator("#site-path-summary")).to_have_attribute("data-kind", "warn")
-            expect(page.locator("#site-path-list")).to_be_hidden()
-            page.locator("#site-path summary").click()
             expect(page.locator("#site-path-list")).to_be_visible()
             expect(page.locator("#site-path-list")).to_contain_text("프록시")
-            page.locator("#site-path summary").click()
             page.locator("#map-options > summary").click()
             _shots(page, f"console-traffic-{theme}", fits=True)
             page.set_viewport_size({"width": 1920, "height": 1080})

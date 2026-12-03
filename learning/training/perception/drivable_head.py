@@ -1,6 +1,6 @@
 """Frozen lane model + trained drivable head (user decision 2026-10-07).
 
-A delivered lane model (now2466 pinky-lane-segmentation v11, TorchScript) stays
+A delivered lane model (rosy-robo/pinky-lane-segmentation v11, TorchScript) stays
 frozen; only a small head on its last decoder features learns drivable. The
 exported model keeps every lane class's logit as delivered and appends one
 drivable channel, so argmax gives the lane model's own answer everywhere it does

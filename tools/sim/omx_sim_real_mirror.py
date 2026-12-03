@@ -15,7 +15,9 @@ points (IK targets) are projected with the sim's surveyed top camera onto a real
 """
 import argparse
 import json
+import math
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -26,6 +28,7 @@ import numpy as np  # noqa: E402
 from arm_status_bridge import STALE_S  # noqa: E402
 import cell_act_inputs as inputs  # noqa: E402  (to_radians, grip_rule, sim_gripper: the shadow's one conversion)
 from omx_real2sim_helpers import Camera  # noqa: E402
+import omx_two_arm_sites as sites  # noqa: E402
 
 VIEWS = {"top": "top", "side": "side", "a_wrist": "a_wrist", "b_wrist": "b_wrist"}  # real frame name -> World camera
 PATH_BGR = {"arm_a": (255, 160, 0), "arm_b": (0, 120, 255)}
@@ -133,6 +136,238 @@ def preview(layout, chunk: dict, top, out: Path) -> dict:
     cv2.putText(image, "PLAN PREVIEW - not executed", (10, 24), cv2.FONT_HERSHEY_SIMPLEX, .6, (0, 0, 255), 2)
     cv2.imwrite(str(out / "preview_top.png"), image)
     return pixels
+
+
+def _normalize_ad_hoc(spec: dict, index: int, table_z: float) -> dict:
+    """Normalize meter or cell_free_source mm ad-hoc object spec into validated SI fields."""
+    if not isinstance(spec, dict):
+        raise ValueError("ad-hoc object spec must be a dict")
+    try:
+        if "pos_m" in spec and "size_m" in spec:
+            pos_m = [float(v) for v in spec["pos_m"]]
+            size_m = [float(v) for v in spec["size_m"]]
+            if len(pos_m) != 3 or len(size_m) != 3:
+                raise ValueError("pos_m and size_m must have 3 elements")
+            yaw_raw = spec.get("yaw_rad")
+            yaw_rad = float(yaw_raw) if yaw_raw is not None else math.radians(float(spec.get("yaw_deg") or 0.0))
+        elif "centre_mm" in spec and "size_mm" in spec and "height_mm" in spec:
+            centre_mm = [float(v) for v in spec["centre_mm"]]
+            size_mm = [float(v) for v in spec["size_mm"]]
+            height_mm = float(spec["height_mm"])
+            if len(centre_mm) != 2 or len(size_mm) != 2:
+                raise ValueError("centre_mm and size_mm must have 2 elements")
+            top_raw = spec.get("top_z_m")
+            top_z_m = float(top_raw) if top_raw is not None else float(table_z) + height_mm / 1000.0
+            pos_m = [centre_mm[0] / 1000.0, centre_mm[1] / 1000.0, top_z_m - height_mm / 2000.0]
+            size_m = [size_mm[0] / 1000.0, size_mm[1] / 1000.0, height_mm / 1000.0]
+            yaw_rad = math.radians(float(spec.get("yaw_deg") or 0.0))
+        else:
+            raise ValueError("ad-hoc object requires (pos_m, size_m) or (centre_mm, size_mm, height_mm)")
+        mass_kg = float(spec["mass_kg"]) if spec.get("mass_kg") is not None else 0.03
+        rgba_raw = spec.get("rgba")
+        rgba = [float(c) for c in ([0.25, 0.55, 0.85, 1.0] if rgba_raw is None else rgba_raw)]
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"invalid ad-hoc object spec: {exc}") from exc
+    if not all(math.isfinite(v) for v in (*pos_m, *size_m, yaw_rad, mass_kg, *rgba)):
+        raise ValueError("ad-hoc object fields must be finite")
+    if not all(0.005 <= s <= 0.30 for s in size_m):
+        raise ValueError(f"ad-hoc object dimensions {size_m} out of range [0.005, 0.30] m")
+    if not (0.002 <= mass_kg <= 2.0):
+        raise ValueError(f"ad-hoc object mass {mass_kg} out of range [0.002, 2.0] kg")
+    if len(rgba) != 4 or not all(0.0 <= c <= 1.0 for c in rgba):
+        raise ValueError(f"ad-hoc object rgba {rgba} must be 4 floats in [0, 1]")
+    raw_id = str(spec.get("id") or f"obj{index}")
+    obj_id = re.sub(r"[^A-Za-z0-9_-]+", "_", raw_id).strip("_") or f"obj{index}"
+    return {"id": obj_id, "pos_m": pos_m, "size_m": size_m, "yaw_rad": yaw_rad, "mass_kg": mass_kg, "rgba": rgba}
+
+
+def normalize_ad_hoc_list(specs, table_z: float) -> list[dict]:
+    out, seen = [], set()
+    for i, obj in enumerate(specs or ()):
+        norm = _normalize_ad_hoc(obj, i, table_z)
+        if norm["id"] in seen:
+            norm["id"] = f"{norm['id']}_{i}"
+        seen.add(norm["id"])
+        out.append(norm)
+    return out
+
+
+def add_ad_hoc_bodies(world, objs: list[dict], held: dict) -> None:
+    import mujoco
+
+    for obj in objs:
+        name = f"adhoc-{obj['id']}"
+        body = world.add_body(name=name, pos=obj["pos_m"])
+        body.add_freejoint(name=name)
+        body.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, size=[s / 2 for s in obj["size_m"]],
+                      mass=obj["mass_kg"], condim=4, friction=held["friction"],
+                      priority=held.get("priority", 0), rgba=obj["rgba"])
+
+
+def reset_ad_hoc(model, data, objs: list[dict]) -> None:
+    for obj in objs:
+        j = model.joint(f"adhoc-{obj['id']}")
+        qa, va = j.qposadr[0], j.dofadr[0]
+        h = obj["yaw_rad"] / 2.0
+        data.qpos[qa:qa + 7] = [*obj["pos_m"], math.cos(h), 0.0, 0.0, math.sin(h)]
+        data.qvel[va:va + 6] = 0.0
+
+
+def preflight_ad_hoc_grasp(
+    ad_hoc_obj: dict,
+    arm: str = "arm_a",
+    *,
+    preset: str = PRESET,
+    grasp_depth_m: float = 0.015,
+    hover_m: float = 0.055,
+    lift_m: float = 0.055,
+    top_frame=None,
+    out_dir=None,
+) -> dict:
+    """Check IK reachability, optional top-camera preview, and MuJoCo grasp/lift physics for an ad-hoc box."""
+    if arm not in inputs.ARMS:
+        raise ValueError(f"unknown arm {arm!r}: expected one of {inputs.ARMS}")
+    layout = sites.Layout(**({"preset": preset} if preset else {}))
+    norm = _normalize_ad_hoc(ad_hoc_obj, 0, layout.table_z)
+    pos_m, size_m, yaw_rad, obj_id = norm["pos_m"], norm["size_m"], norm["yaw_rad"], norm["id"]
+    z_top = pos_m[2] + size_m[2] / 2.0
+    gd = min(float(grasp_depth_m), size_m[2] * 0.6)
+    grasp_xyz = [pos_m[0], pos_m[1], z_top - gd]
+    hover_xyz = [pos_m[0], pos_m[1], z_top + float(hover_m)]
+    lift_xyz = [pos_m[0], pos_m[1], z_top + float(lift_m)]
+
+    jaw = inputs.jaw_geometry()
+    max_gap = jaw.gap_m(1.2)
+    candidates = [
+        (yaw_rad, size_m[1]),
+        (yaw_rad + math.pi / 2.0, size_m[0]),
+        (yaw_rad - math.pi / 2.0, size_m[0]),
+    ]
+    fitting = [c for c in candidates if c[1] <= max_gap]
+    ordered = sorted(fitting, key=lambda c: c[1]) if fitting else sorted(candidates, key=lambda c: c[1])
+
+    ik_arm = layout.sim_arms[arm]
+    solved = None
+    best_cost = math.inf
+    for cand_yaw, width_m in ordered:
+        ok_h, q_h, _ = ik_arm.reach(ik_arm.home, hover_xyz, cand_yaw)
+        if not ok_h:
+            continue
+        ok_g, q_g, _ = ik_arm.reach(q_h, grasp_xyz, cand_yaw)
+        if not ok_g:
+            continue
+        ok_l, q_l, _ = ik_arm.reach(q_g, lift_xyz, cand_yaw)
+        if not ok_l:
+            continue
+        cost = float(np.abs(q_h[:5] - ik_arm.home[:5]).sum() + np.abs(q_g[:5] - q_h[:5]).sum())
+        if cost < best_cost:
+            best_cost = cost
+            solved = (cand_yaw, width_m, q_h, q_g, q_l)
+
+    if solved is None:
+        return {
+            "ok": False,
+            "backend": "kin",
+            "sim_checked": False,
+            "arm": arm,
+            "object_id": obj_id,
+            "ik_ok": False,
+            "collision_free": False,
+            "lifted_mm": 0.0,
+            "reason": f"{arm} cannot reach hover/grasp/lift tool-down inside limits",
+        }
+
+    preview_png = None
+    if top_frame is not None and out_dir is not None:
+        out_path = Path(out_dir)
+        preview(layout, {"arm": arm, "points": [hover_xyz, grasp_xyz, lift_xyz]}, top_frame, out_path)
+        preview_png = str(out_path / "preview_top.png")
+
+    try:
+        import mujoco  # noqa: F401
+        import omx_two_arm_world
+    except (ImportError, OSError):
+        out = {
+            "ok": False,
+            "backend": "kin_only",
+            "sim_checked": False,
+            "arm": arm,
+            "object_id": obj_id,
+            "ik_ok": True,
+            "collision_free": False,
+            "lifted_mm": 0.0,
+            "reason": "mujoco unavailable; physics not checked",
+        }
+        if preview_png is not None:
+            out["preview_png"] = preview_png
+        return out
+
+    _, width_m, q_hover, q_grasp, q_lift = solved
+    g_open = jaw.angle_for_gap_clipped(min(max(width_m + 0.012, 0.036), max_gap))
+    g_close = jaw.angle_for_gap_clipped(max(width_m - jaw.SQUEEZE_M, 0.012))
+    world = omx_two_arm_world.World(layout=layout, ad_hoc_objects=[ad_hoc_obj])
+    try:
+        data = world.reset()
+        body_name = f"adhoc-{obj_id}"
+        idle = {other: layout.sim_arms[other].wait.copy() for other in inputs.ARMS if other != arm}
+        collisions = set()
+
+        def step_to(q_from, q_to, frames, grip_from, grip_to=None, j1_lead=False):
+            grip_to = grip_from if grip_to is None else grip_to
+            for i in range(1, frames + 1):
+                s = i / frames
+                if j1_lead:
+                    u1 = min(1.0, s / 0.55)
+                    ur = max(0.0, (s - 0.35) / 0.65)
+                    q5 = q_from[:5] + (ur * ur * (3.0 - 2.0 * ur)) * (q_to[:5] - q_from[:5])
+                    q5[0] = q_from[0] + (u1 * u1 * (3.0 - 2.0 * u1)) * (q_to[0] - q_from[0])
+                else:
+                    u = s * s * (3.0 - 2.0 * s)
+                    q5 = q_from[:5] + u * (q_to[:5] - q_from[:5])
+                g = grip_from + s * (grip_to - grip_from)
+                world.advance(data, {arm: np.append(q5, g), **idle}, frames=1)
+                rep = world.contact_report(data, carried=body_name)
+                collisions.update(rep["arm_other"])
+                collisions.update(rep["arm_arm"])
+
+        q0 = data.qpos[world.q[arm]].copy()
+        step_to(q0, q_hover, 22, g_open, j1_lead=True)
+        step_to(q_hover, q_hover, 8, g_open)
+        step_to(q_hover, q_grasp, 15, g_open)
+        step_to(q_grasp, q_grasp, 8, g_open)
+        z_before = float(world.pose(data, body_name)[0][2])
+        step_to(q_grasp, q_grasp, 15, g_open, g_close)
+        step_to(q_grasp, q_grasp, 10, g_close)
+        step_to(q_grasp, q_lift, 18, g_close)
+        step_to(q_lift, q_lift, 12, g_close)
+        z_after = float(world.pose(data, body_name)[0][2])
+    finally:
+        world.meshes.cleanup()
+
+    lifted_mm = (z_after - z_before) * 1000.0
+    collision_free = not collisions
+    ok = bool(collision_free and lifted_mm >= 10.0)
+    out = {
+        "ok": ok,
+        "backend": "mujoco",
+        "sim_checked": True,
+        "arm": arm,
+        "object_id": obj_id,
+        "ik_ok": True,
+        "collision_free": collision_free,
+        "lifted_mm": round(lifted_mm, 1),
+        "collisions": sorted(map(list, collisions)),
+    }
+    if not ok:
+        reasons = []
+        if not collision_free:
+            reasons.append(f"collisions: {out['collisions']}")
+        if lifted_mm < 10.0:
+            reasons.append(f"lifted {lifted_mm:.1f} mm < 10.0 mm")
+        out["reason"] = "; ".join(reasons)
+    if preview_png is not None:
+        out["preview_png"] = preview_png
+    return out
 
 
 def _pairs(values, what) -> dict:

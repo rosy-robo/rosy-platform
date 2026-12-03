@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools/sim"), str(ROOT / "deploy/robot/omx"), str(ROOT / "test")]
 import omx_loop as loop  # noqa: E402
 
-SCRIPTS = [loop.R2S, loop.SWEEP, loop.TWIN, loop.JOIN]
+SCRIPTS = [loop.R2S, loop.SWEEP, loop.TWIN, loop.FEEDBACK, loop.JOIN]
 REAL_JOIN = (ROOT / loop.JOIN).exists()  # read before the fixture swaps loop.ROOT
 
 
@@ -276,3 +276,24 @@ def test_the_remote_guard_allows_sim_roles_only_never_a_cell_or_site_host(host):
 def test_twin_plan_prints_the_remote_command_and_ships_nothing(remote, capsys):
     loop.main(["twin", "--run-dir", str(remote["tmp"] / "run"), "--cell", "c.json", "--attempts", str(remote["att"])], runner=remote["runner"])
     assert remote["staged"] == [] and remote["runs"] == [] and "remote_sim.py --host ai" in capsys.readouterr().out
+
+
+def test_feedback_stage_plans_and_runs_real_feedback_cli(fake, capsys):
+    with pytest.raises(SystemExit):
+        loop.main(args(fake, "feedback"), runner=fake["runner"])
+
+    loop.main(args(fake, "feedback", "--attempts", str(fake["att"])), runner=fake["runner"])
+    assert fake["calls"] == [] and not (fake["tmp"] / "run").exists()
+    assert "omx_real_feedback.py" in capsys.readouterr().out
+
+    loop.main(args(fake, "feedback", "--run", "--attempts", str(fake["att"])), runner=fake["runner"])
+    c = fake["calls"][0]
+    assert Path(c[1]).name == "omx_real_feedback.py" and c[2] == str(fake["att"])
+    assert "--twin-dir" not in c and c[c.index("--out-dir") + 1] == str(fake["tmp"] / "run/01-feedback")
+    assert json.loads((fake["tmp"] / "run/01-feedback/manifest.json").read_text())["stage"] == "feedback"
+
+    twin = fake["tmp"] / "twin_out"
+    twin.mkdir()
+    loop.main(args(fake, "feedback", "--run", "--attempts", str(fake["att"]), "--twin", str(twin)), runner=fake["runner"])
+    c2 = fake["calls"][1]
+    assert c2[c2.index("--twin-dir") + 1] == str(twin) and c2[c2.index("--out-dir") + 1] == str(fake["tmp"] / "run/01-feedback")

@@ -1,9 +1,12 @@
 """D-996 5: an arrived trip with an object_ref becomes one supply-arm ARM_TRANSFER proposal, never an admission."""
+import asyncio
 import json
 import sqlite3
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import test_arm_transfer_job_api as arm_api
 
 from contextlib import closing
 
@@ -12,6 +15,33 @@ from fleet.server.intake_transfer import (INTAKE_PRINCIPAL, declared_object_ref,
 from fleet.server.port_event_store import PortEventStore
 from test_physical_transfer_store import admit, installation, rig  # noqa: F401 - pytest fixtures
 from test_physical_transfer_evidence import geometry, policy  # noqa: F401 - pytest fixtures
+
+arm_http_rig = arm_api.rig
+
+
+def test_fleet_lifespan_starts_and_cancels_intake(request, monkeypatch):
+    installed = request.getfixturevalue("installation")
+    create_app = arm_api.create_app
+    intake = {"supply_place": "SUPPLY", "instance_id": installed.policy.primary[1], "intake_point": "intake-A"}
+
+    def create_intake_app(*args, **kwargs):
+        return create_app(*args, **kwargs, intake_supply=intake)
+
+    monkeypatch.setattr(arm_api, "create_app", create_intake_app)
+    client, *_ = request.getfixturevalue("arm_http_rig")
+    with client:
+        task = client.app.state.intake_task
+        assert isinstance(task, asyncio.Task) and not task.done()
+    assert task.cancelled()
+
+
+def test_fleet_server_has_no_new_on_event_hooks():
+    server = Path(__file__).resolve().parents[1] / "fleet" / "server"
+    # The lifespan app ignores on_event; the two dormant policy loops are issue #50.
+    allowed = {"missions/policy_admission_routes.py", "work/arm_transfer_job_routes.py"}
+    registered = {path.relative_to(server).as_posix() for path in server.rglob("*.py")
+                  if any(s in path.read_text(encoding="utf-8") for s in (".on_event(", "add_event_handler("))}
+    assert registered <= allowed, sorted(registered - allowed)
 
 
 def _trips(tmp_path, rows):

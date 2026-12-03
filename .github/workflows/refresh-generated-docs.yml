@@ -1,11 +1,9 @@
 name: Refresh Generated Docs
 
-# D-1061 records bot: on every main push (and twice a day) number API fragments, fold log shards,
+# D-1061 records bot: twice a day (D-1092; no longer on every main push) number API fragments, fold log shards,
 # add missing ADR Log rows and regenerate index/STATUS in ONE PR from a bot/records-* branch.
 # One run at a time (concurrency group), so numbers never collide.
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "0 3,15 * * *"
   workflow_dispatch: {}
@@ -24,7 +22,7 @@ jobs:
     timeout-minutes: 15
     env:
       # D-1061: a GitHub App installation token or fine-grained token (contents, pull requests: write).
-      # PRs opened with it run every pull_request workflow (ci-result, review-gate). GITHUB_TOKEN PRs
+      # PRs opened with it run every pull_request workflow (ci-result). GITHUB_TOKEN PRs
       # start none, so without a token the bot only reports what is pending and pushes nothing.
       # The rosy-records-bot App (variable RECORDS_BOT_CLIENT_ID, secret RECORDS_BOT_PRIVATE_KEY) mints a
       # one-hour token for this repository only; a static RECORDS_BOT_TOKEN secret still works as a fallback.
@@ -103,7 +101,7 @@ jobs:
               --body "$body"
             pr="$(gh pr list --head bot/records-refresh --state open --json number --jq '.[0].number')"
           fi
-          # the token is not GITHUB_TOKEN, so pull_request CI and review-gate run; queue as tools/pr_land.py does
+          # the token is not GITHUB_TOKEN, so pull_request CI runs; queue as tools/pr_land.py does
           gh pr merge "$pr" --auto --merge --match-head-commit "$head"
 
       # Strict: stale index.md or an ADR without its Log row is an error here (warnings on PR and queue runs).

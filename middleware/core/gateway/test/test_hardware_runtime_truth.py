@@ -117,10 +117,19 @@ def test_required_readiness_hold_withholds_teleop_despite_ready_motor(core_clien
     })
     svc.readiness.required = True
     svc.state.set_velocity(0.0, 0.0)
+    # Without motor_adapter ready, teleop is withheld.
+    assert _caps(tc)["teleop"] is False
+
     svc.readiness.observe("motor_adapter", True, lease=True)
     caps = _caps(tc)
-    assert caps["teleop"] is False
-    assert caps["withheld"]["reasons"]["teleop"].startswith("readiness_hold:")
+    assert caps["teleop"] is True
+    assert caps["navigation"]["goal_navigation"] is False
+    assert caps["withheld"]["reasons"]["swarm.follow"].startswith("readiness_hold:")
+    assert tc.post("/api/v1/mode", json={"mode": "MANUAL"}, headers=OPERATOR).status_code == 200
+    assert tc.post("/api/v1/teleop", json={"linear": 0.02, "angular": 0.0}, headers=OPERATOR).status_code == 200
+
+    svc.readiness.observe("motor_adapter", False, lease=True)
+    assert _caps(tc)["teleop"] is False
 
 
 def test_wall_clock_step_does_not_expire_live_odometry(core_client):

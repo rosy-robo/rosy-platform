@@ -9,11 +9,11 @@ registered sub-unit) by folder and file-name prefix and lists the largest groups
 split candidates. It also counts the frozen exception lists that should only shrink (known import
 violations, known safety violations, Fleet ledger writers). Read-only; it changes nothing.
 
---issue prints the weekly GitHub issue body (the task issue form's sections) and --picks-json the
+--issue prints the monthly GitHub issue body (the task issue form's sections) and --picks-json the
 split candidates chosen by fixed rules (``pick``): one per unit, at most three, largest excess
 first; a group must hold several files and at least 1,000 lines (a new unit's floor), touch no
 safety file (``platform_parts.yaml``) and no file whose fate an ADR left open (``PENDING``).
-.github/workflows/structure-report.yml runs both every Monday; whether a group is one
+.github/workflows/structure-report.yml runs both on the 1st of each month; whether a group is one
 responsibility stays a person's call when the issue is triaged.
 """
 from __future__ import annotations
@@ -44,15 +44,6 @@ PENDING = {
     "operations/fleet/fleet/server/traffic_reservations.py": "D-517: move or retire at the M4 re-judge",
     "operations/fleet/fleet/server/segment_store.py": "D-517: move or retire at the M4 re-judge",
 }
-#: path prefix -> Jira Epic (team-guide 5.1); first match wins, no match = Epic undecided.
-EPICS = (
-    ("middleware/devices/omx", "KAN-21"), ("integrations/robots/omx", "KAN-21"),
-    ("learning/curation/omx", "KAN-21"), ("learning/training/omx", "KAN-21"),
-    ("operations/fleet", "KAN-19"), ("applications/fleet/web", "KAN-19"),
-    ("operations/site_devices", "KAN-19"),
-    ("middleware/drive", "KAN-20"), ("middleware/devices/pinky", "KAN-20"),
-    ("middleware/perception/front_camera", "KAN-22"), ("learning", "KAN-22"),
-)
 
 
 def _load(name: str):
@@ -112,10 +103,6 @@ def _safety_paths() -> tuple[set[str], tuple[str, ...]]:
     return set(parts.get("safety_modules", [])), roots
 
 
-def epic_for(path: str) -> str | None:
-    return next((epic for prefix, epic in EPICS if path == prefix or path.startswith(prefix + "/")), None)
-
-
 def _skip_reason(files: list[str], lines: int, modules: set[str], roots: tuple[str, ...]) -> str | None:
     if len(files) < 2:
         return "one file: split the file, not a holder move"
@@ -129,7 +116,7 @@ def _skip_reason(files: list[str], lines: int, modules: set[str], roots: tuple[s
 
 
 def pick(data: dict) -> tuple[list[dict], list[dict]]:
-    """(picks, skipped): the fixed weekly rules; each skip names its reason."""
+    """(picks, skipped): the fixed rules; each skip names its reason."""
     modules, roots = _safety_paths()
     picks, skipped = [], []
     for unit in sorted(data["units_over_limit"], key=lambda u: -u["excess"]):
@@ -141,7 +128,7 @@ def pick(data: dict) -> tuple[list[dict], list[dict]]:
                 skipped.append({"unit": unit["unit"], "group": cand["group"], "reason": reason})
                 continue
             picks.append({"unit": unit["unit"], "group": cand["group"], "lines": cand["lines"],
-                          "files": cand["files"], "epic": epic_for(cand["files"][0])})
+                          "files": cand["files"]})
             break
     return picks, skipped
 
@@ -152,9 +139,9 @@ def issue(data: dict) -> str:
     out = ["### 문제와 원하는 결과", "",
            f"크기 단위 한도({size_limits.UNIT_LIMIT:,}줄)를 넘은 단위가 {len(data['units_over_limit'])}개입니다. "
            "아래는 `python tools/harness/structure_report.py`의 측정이며 `size_ratchet.txt`와 같은 counter입니다.",
-           "", table, "", "### 담당자와 수정 경로", "", "담당: 미정(리드 배정, team-guide 5.1)", ""]
+           "", table, "", "### 수정 경로", ""]
     for p in picks:
-        out.append(f"- `{p['unit']}` / `{p['group']}` {p['lines']}줄, Epic {p['epic'] or '미정'}: "
+        out.append(f"- `{p['unit']}` / `{p['group']}` {p['lines']}줄: "
                    + ", ".join(f"`{f}`" for f in p["files"]))
     out += ["", "### 완료 조건과 검증 방법", ""]
     out += [f"- [ ] `{p['group']}` 분리: import 이름을 바꾸지 않는 순수 이동, 새 단위 등록, `size_ratchet.txt` 행 낮춤, "
@@ -183,7 +170,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--json", action="store_true", help="machine-readable output")
-    mode.add_argument("--issue", action="store_true", help="the weekly GitHub issue body")
+    mode.add_argument("--issue", action="store_true", help="the monthly GitHub issue body")
     mode.add_argument("--picks-json", action="store_true", help="the chosen split candidates as JSON")
     ap.add_argument("--top", type=int, default=5, help="candidates and files to list per section")
     args = ap.parse_args(argv)

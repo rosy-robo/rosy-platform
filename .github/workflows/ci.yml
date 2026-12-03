@@ -10,7 +10,7 @@ on:
   # `merge_group`, `push`, `schedule`, `workflow_dispatch`, and `workflow_call` each key on `github.run_id`
   # with `cancel-in-progress: false` so a queue or main push run is never cancelled.
   merge_group:
-  # D-436: PR 은 affected 티어, main push·주간·수동 실행은 풀 티어를 GitHub 러너에서
+  # D-436: PR·merge_group·main push 는 affected 티어(선택기가 FULL 로 올릴 수 있음), 주간·수동 실행은 풀 티어를 GitHub 러너에서
   # 병렬 matrix 로 돈다. 로컬 PC 는 affected 티어와 pre-push 패스트 게이트만 돈다.
   # 2026-11-08: 매일 밤 FULL 은 land.py FULL·land_nightly 가 이미 증명한 main 을 다시 돌아
   # 주 1회로 줄였다. 남은 몫은 러너·이미지 변화 감지다.
@@ -31,7 +31,8 @@ concurrency:
 jobs:
   # D-436: 시험 범위와 병렬 matrix 를 정한다. pull_request 는 변경 범위(affected) 티어 —
   # 선택기가 공용 기반·CI/시험 설정·미분류 파일 때문에 FULL 로 올리면 풀 matrix 다.
-  # main push·merge_group·schedule·workflow_dispatch·workflow_call(PR 이 아닌 호출)은 항상 풀이다.
+  # merge_group 도 merge_group.base_sha 기준 변경 범위다(D-1059 켜면 guard 만). schedule·workflow_dispatch·
+  # workflow_call 은 항상 풀, main push 는 직전 커밋 기준 범위(base 를 못 찾으면 풀)다.
   # D-430 Safety-Review 도 여기서 한 번만 돈다(전체 이력이 필요한 유일한 선행 검사).
   scope:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
@@ -175,7 +176,7 @@ jobs:
     name: test (${{ matrix.name }})
     runs-on: ${{ inputs.runs_on || 'ubuntu-26.04' }}
     container:
-      image: ghcr.io/robotics-team-1213/rosy-ci@sha256:8d4c773c166b46ccdaad27a891cdf2aed429b6b42644b8b33696ca36da9b25af
+      image: ghcr.io/rosy-robo/rosy-ci@sha256:96c4303993280bfc358363e5c28944b20f2ffcc1d0c910b375fff54fa8bd2879
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -270,7 +271,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 (pinned commit)
         with:
           path: /tmp/rosy-pinky-torch
-          key: ${{ runner.os }}-${{ runner.arch }}-8d4c773c166b-pinky-torch-2.7.1
+          key: ${{ runner.os }}-${{ runner.arch }}-96c430399328-pinky-torch-2.7.1
 
       - name: Install Pinky CPU model comparison tools
         if: contains(toJSON(matrix.invocations), 'learning/training/pinky')
@@ -286,7 +287,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0 (pinned commit)
         with:
           path: /tmp/rosy-omx-act-cpu
-          key: ${{ runner.os }}-${{ runner.arch }}-8d4c773c166b-omx-act-cpu-${{ hashFiles('deploy/robot/omx/requirements-lerobot-export.txt') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-96c430399328-omx-act-cpu-${{ hashFiles('deploy/robot/omx/requirements-lerobot-export.txt') }}
 
       - name: Install OMX ACT CPU verification tools
         if: matrix.name == 'omx-act-cpu'
@@ -351,7 +352,7 @@ jobs:
           path: |
             build/interfaces
             install/interfaces
-          key: ${{ runner.os }}-${{ runner.arch }}-8d4c773c166b-rosidl-${{ hashFiles('contracts/ros_idl/**') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-96c430399328-rosidl-${{ hashFiles('contracts/ros_idl/**') }}
 
       - name: Build (colcon)
         if: matrix.kind == 'smoke' || (matrix.ros == 'overlay' && toJSON(matrix.colcon) != 'false')

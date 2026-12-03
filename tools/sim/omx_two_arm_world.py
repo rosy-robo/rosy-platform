@@ -7,21 +7,15 @@ capacity, D-947). Contact and friction numbers are not results.
 
     MUJOCO_GL=egl python tools/sim/omx_two_arm_world.py render OUT_DIR      # scene PNGs to compare with reality
 """
-import functools
-import json
-import math
-import os
+import functools, json, math, os, re, shutil, sys, tempfile
 from pathlib import Path
-import re
-import shutil
-import sys
-import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 os.environ.setdefault("MUJOCO_GL", "egl")
 import mujoco  # noqa: E402
 import numpy as np  # noqa: E402
 import omx_physics as physics  # noqa: E402
+import omx_sim_real_mirror as mirror  # noqa: E402
 import omx_two_arm_kin as kin  # noqa: E402
 import omx_two_arm_sites as sites  # noqa: E402
 import omx_two_arm_stand  # noqa: E402
@@ -86,7 +80,7 @@ def camera_axes(eye, focus, up):
 
 
 class World:
-    def __init__(self, layout=None, wrist=None, cone="elliptic", *, fixture_only=False, **choices):
+    def __init__(self, layout=None, wrist=None, cone="elliptic", *, fixture_only=False, ad_hoc_objects=None, **choices):
         self.layout = layout or sites.Layout(**choices)
         self.physics = physics.Physics(self.layout.choices["physics"])
         self.wrist = wrist or self.layout.choices["wrist_camera"]
@@ -99,6 +93,7 @@ class World:
             self._fixture_geoms(spec)
             self.model = spec.compile()
             return
+        self.ad_hoc_objects = mirror.normalize_ad_hoc_list(ad_hoc_objects, self.layout.table_z)
         spec = self._spec()
         self.model = spec.compile()
         self.renderers = {}
@@ -185,6 +180,7 @@ class World:
             if r08:  # the printed body with its doors, drawn over the collision box (body x 0..90, the box centre at 45, 14.99, 16.2 mm)
                 body.add_geom(type=mujoco.mjtGeom.mjGEOM_MESH, meshname="container", pos=[-L.box[0] / 2, -L.box[1] / 2, -L.box[2] / 2],
                               contype=0, conaffinity=0, density=0, rgba=rgba)
+        mirror.add_ad_hoc_bodies(world, self.ad_hoc_objects, held)
         for arm, p in PREFIX.items():
             for part in spec.body(p + "link0").geoms:  # follower_01_base.stl duplicates PR33_C02_BASE un-mirrored; keep only m11 housing
                 part.contype = part.conaffinity = 0
@@ -230,7 +226,7 @@ class World:
         elif self.wrist == "photo-20261110":
             base.update(sites.WRIST_PHOTO_A if p == "a_" else sites.WRIST_PHOTO)
         link5 = spec.body(p + "link5")
-        if self.wrist in ("v21-b", "photo-20261108", "photo-20261110"):  # the printed D holder: link5 is the team's parts, not the stock mesh with ROBOTIS frame F9 (both see and collide)
+        if self.wrist in ("v21-b", "photo-20261108", "photo-20261110"):  # the printed D holder: link5 is ROSY's printed parts, not the stock mesh with ROBOTIS frame F9 (both see and collide)
             for part in link5.geoms:
                 part.contype = part.conaffinity = 0
                 part.rgba = [0, 0, 0, 0]
@@ -411,6 +407,7 @@ class World:
             data.ctrl[self.act[arm]] = q
         for k, (cid, _) in enumerate(self.layout.containers()):
             self.put(data, cid, None, k)
+        mirror.reset_ad_hoc(self.model, data, self.ad_hoc_objects)
         mujoco.mj_forward(self.model, data)
         return data
 
@@ -462,7 +459,7 @@ class World:
             for k in (0, 1):
                 if arms[k] and not arms[1 - k]:
                     other = names[1 - k] or bodies[1 - k]
-                    if "pad" in names[k] and other.startswith("bar-"):
+                    if "pad" in names[k] and other.startswith(("bar-", "adhoc-")):
                         if other not in carried:
                             out["pad_neighbour"].add((arms[k], other) if by_arm else other)
                     else:

@@ -308,3 +308,84 @@ def test_free_source_needs_the_arms_own_depth_camera(tmp_path, monkeypatch):
     assert real(config, 3) == (None, "no depth camera for this arm")
     config["cameras"]["top"]["url"] = "http://127.0.0.1:8767/frame/top.jpg"  # arm_a / arm_b
     assert cfs.top_has_depth(config)
+
+
+def test_free_source_generic_rigid_off_catalog_opt_in_and_bounds(tmp_path, monkeypatch):
+    off_box = {"x": 0.072, "y": 0.120, "long": 30.0, "length": 44, "width": 19}
+    cell = Cell([off_box])
+    depth(monkeypatch, cell, top_mm=28.0)
+    path = biased_map(tmp_path)
+    data = cal.load(path)
+    data["sites"]["plate"] = data["sites"]["pinky"]
+
+    # Refused by default when allow_generic_rigid is missing or False
+    for flag in (None, False):
+        cfg_in = clipped_config(tmp_path)
+        if flag is not None:
+            cfg_in["allow_generic_rigid"] = flag
+        out = {}
+        _, _, _, err = cfs.prepare(cell, cfg_in, data, "plate", ROI, CATALOG, out)
+        assert err and err.startswith("refused: free source: no catalogue match")
+        assert "ad_hoc_object" not in out["free_source"]
+
+    # Accepted with ad_hoc_object + _ad_hoc_catalog_entry when allow_generic_rigid=True
+    cfg_in = clipped_config(tmp_path)
+    cfg_in["allow_generic_rigid"] = True
+    out = {}
+    cfg_out, _, _, err = cfs.prepare(cell, cfg_in, data, "plate", ROI, CATALOG, out)
+    assert err is None
+    entry = cfg_out["_ad_hoc_catalog_entry"]
+    ad_hoc = out["free_source"]["ad_hoc_object"]
+    assert entry["id"] == "generic_rigid" and ad_hoc["id"] == "generic_rigid"
+    assert entry["top_height_mm"] == pytest.approx(28.0, abs=0.2)
+    assert ad_hoc["height_mm"] == pytest.approx(28.0, abs=0.2)
+    assert ad_hoc["size_mm"][0] == pytest.approx(44.0, abs=3.0)
+    assert ad_hoc["size_mm"][1] == pytest.approx(19.0, abs=3.0)
+    assert ad_hoc["grasp"] == {"close_across": "short_side", "jaw_axis_deg_from_long": 90}
+    assert cfg_out["sites"]["free:plate"]["free_object"] == "generic_rigid"
+
+    # Refused when box width > 48 mm even with allow_generic_rigid=True
+    wide_cell = Cell([{"x": 0.025, "y": 0.120, "long": 0.0, "length": 62, "width": 56}])
+    depth(monkeypatch, wide_cell, top_mm=28.0)
+    out_wide = {}
+    cfg_wide, _, _, err_wide = cfs.prepare(wide_cell, cfg_in, data, "plate", ROI, CATALOG, out_wide)
+    assert err_wide and err_wide.startswith("refused: free source: generic_rigid rejected:")
+    assert "_ad_hoc_catalog_entry" not in cfg_wide and "ad_hoc_object" not in out_wide["free_source"]
+
+
+def test_run_auto_free_source_generic_rigid_plans_end_to_end(tmp_path, monkeypatch):
+    off_box = {"x": 0.072, "y": 0.120, "long": 30.0, "length": 44, "width": 19}
+    cell = Cell([off_box])
+    depth(monkeypatch, cell, top_mm=28.0)
+    cfg = clipped_config(tmp_path)
+    cfg["allow_generic_rigid"] = True
+    result = run(tmp_path, cell, cfg, "free:plate")
+    assert result["result"] == "planned"
+    assert result["free_source"]["object"] == "generic_rigid"
+
+
+def test_run_auto_drift_reference_frames_holds_when_camera_shifted(tmp_path, monkeypatch):
+    cell = Cell([CONT])
+    rng = np.random.default_rng(7)
+    live_bgr = rng.integers(0, 256, (480, 640, 3), dtype=np.uint8)
+    ref_bgr = np.roll(live_bgr, 10, axis=1)
+    monkeypatch.setattr(cell, "frame", lambda cam: live_bgr)
+    cfg = clipped_config(tmp_path)
+    cfg["drift_reference_frames"] = {"top": ref_bgr}
+    result = run(tmp_path, cell, cfg, "free:plate")
+    assert "calibration_invalid" in result["result"]
+    assert result["camera_drift_gate"]["allow_motion"] is False
+
+    # Empty drift_reference_frames, unreadable spec, and live .frame() OSError must all fail closed
+    for bad_refs in ({}, {"top": {"path": 123}}):
+        cfg_bad = clipped_config(tmp_path)
+        cfg_bad["drift_reference_frames"] = bad_refs
+        res_bad = run(tmp_path, cell, cfg_bad, "free:plate")
+        assert "calibration_invalid" in res_bad["result"]
+
+    def raise_os(_cam):
+        raise OSError("camera disconnected")
+
+    monkeypatch.setattr(cell, "frame", raise_os)
+    res_err = run(tmp_path, cell, cfg, "free:plate")
+    assert "calibration_invalid" in res_err["result"]

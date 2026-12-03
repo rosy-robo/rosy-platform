@@ -68,7 +68,7 @@ FULL_TRIGGERS = (
     # What land.py and remote_pytest import or read (2026-10-26: browser_scope, xdist_plan's serial_suites.txt);
     # a new gate import belongs here.
     *((gate, "harness configuration or the selector itself") for gate in (
-        "tools/land*.py", "tools/worktrees.py", "tools/worktree_rules.py", "tools/hooks/**",
+        "tools/land*.py", "tools/worktrees.py", "tools/worktree_rules.py", "tools/worktree_overlap.py", "tools/hooks/**",
         "test/known_failures.py", "test/browser_scope.py", "tools/remote/serial_suites.txt",
         *(f"tools/remote/{name}.py" for name in (
             "remote_pytest", "remote_job", "host_probe", "lab_hosts", "memory_history",
@@ -290,8 +290,6 @@ def select(repo: Repo, changed: list[str], moved: list[str] = (),
             trigger = None
         elif safety_review.is_safety(path, repo.safety_roots, repo.safety_modules):
             trigger = SAFETY_TRIGGER
-        elif path in ("tools/land_goal.py", "tools/land_stats.py"):
-            trigger = None  # Read-only reports use the existing reader mapping, rather than the landing gate glob.
         else:
             trigger = next((why for pattern, why in FULL_TRIGGERS if _match(path, pattern)), None)
         if trigger and trigger != SAFETY_TRIGGER:

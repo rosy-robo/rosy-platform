@@ -292,19 +292,44 @@ def prepare(cell, config, calibration, anchor, roi, catalog, out):
                 cands.append((h0, base, o))
     heights = sorted({c[0] for c in cands})
     info["candidates"] = [{"object": c[2]["object"], "top_height_mm": c[0]} for c in cands]
+    synthetic_entry = None
     if not cands:
-        return config, calibration, roi, (f"refused: free source: no catalogue match for the blob at top z {round(z_top * 1000, 1)} mm "
-                                     "(unmatched or tangled, nothing is picked)")
-    if len(heights) > 1 or len(cands) > 1:
-        return config, calibration, roi, (f"refused: free source: the blob matches {len(cands)} catalogue candidates at heights {heights} mm "
-                                     f"({[c[2]['object'] for c in cands]}): the height of what is picked is not unique")
-    h0, base, o = cands[0]
-    rival = cell_objects.match(o, [e for e in catalog if e["top_height_mm"] != h0], colour=o.get("colour"))
-    if rival:  # the same footprint also fits an entry of another height: the footprint does not say how tall it is
-        return config, calibration, roi, (f"refused: free source: the blob matches {o['object']} ({h0} mm) and also {rival['id']} "
-                                     f"({rival['top_height_mm']} mm): the height of what is picked is not unique")
-    if not inside(o, poly):
-        return config, calibration, roi, "refused: free source: the one catalogue object found is not the measured blob"
+        if not bool(config.get("allow_generic_rigid")):
+            return config, calibration, roi, (f"refused: free source: no catalogue match for the blob at top z {round(z_top * 1000, 1)} mm "
+                                         "(unmatched or tangled, nothing is picked)")
+        h_meas = float(m["top_above_anchor_mm"])
+        px = np.column_stack(np.nonzero(mask))[:, ::-1] + [roi[0], roi[1]]
+        top = cell_objects.top_face(px.astype(float), h_meas, cam, surface_z(config, anchor), config.get("params"))
+        mm = cell_objects.to_mm(top, record, cam, z_top)
+        measured = {**cell_objects.measure(mm), **cell_objects.colour_tag(img, top)}
+        cand, rej = cell_objects.generic_rigid_candidate(measured, top_height_mm=h_meas)
+        if cand is None:
+            return config, calibration, roi, f"refused: free source: generic_rigid rejected: {rej}"
+        cand["hull_px"] = cv2.convexHull(px.astype(np.float32)).reshape(-1, 2).tolist()
+        if not inside(cand, poly):
+            return config, calibration, roi, "refused: free source: the generic rigid object found is not the measured blob"
+        h0, base, o = h_meas, surface_z(config, anchor), cand
+        synthetic_entry = {
+            "id": "generic_rigid",
+            "kind": f"{o.get('colour', 'generic')} rigid object",
+            "length_mm": o["length_mm"],
+            "width_mm": o["width_mm"],
+            "top_height_mm": round(h0, 1),
+            "tolerance_mm": 9.0,
+            "length_tolerance_mm": round(max(9.0, 0.2 * o["length_mm"]), 1),
+            "grasp": o["grasp"],
+        }
+    else:
+        if len(heights) > 1 or len(cands) > 1:
+            return config, calibration, roi, (f"refused: free source: the blob matches {len(cands)} catalogue candidates at heights {heights} mm "
+                                         f"({[c[2]['object'] for c in cands]}): the height of what is picked is not unique")
+        h0, base, o = cands[0]
+        rival = cell_objects.match(o, [e for e in catalog if e["top_height_mm"] != h0], colour=o.get("colour"))
+        if rival:  # the same footprint also fits an entry of another height: the footprint does not say how tall it is
+            return config, calibration, roi, (f"refused: free source: the blob matches {o['object']} ({h0} mm) and also {rival['id']} "
+                                         f"({rival['top_height_mm']} mm): the height of what is picked is not unique")
+        if not inside(o, poly):
+            return config, calibration, roi, "refused: free source: the one catalogue object found is not the measured blob"
     err_mm = max(Z_ERR_MM, m["frame_spread_mm"])
     c_px = m["blob_centre_px"]
     lo_mm, hi_mm = (cell_objects.to_mm([c_px], record, cam, z_top + s * err_mm / 1000.0)[0] for s in (-1, 1))
@@ -325,4 +350,17 @@ def prepare(cell, config, calibration, anchor, roi, catalog, out):
         "xy_from_height_error_mm": round(float(np.hypot(*(hi_mm - lo_mm)) / 2), 1),
         "xy_error_note": "plus the anchor map's own error; from height alone it is the parallax of the height error at this pixel",
     })
+    if synthetic_entry is not None:
+        out_cfg["_ad_hoc_catalog_entry"] = synthetic_entry
+        info["ad_hoc_object"] = {
+            "id": "generic_rigid",
+            "centre_mm": [round(float(v), 1) for v in o["centre_mm"]],
+            "size_mm": [o["length_mm"], o["width_mm"]],
+            "height_mm": round(h0, 1),
+            "top_z_m": round(z_top, 4),
+            "surface_z_m": round(base, 4),
+            "yaw_deg": round(float(o["long_axis_deg"]), 1),
+            "colour": o.get("colour"),
+            "grasp": o["grasp"],
+        }
     return out_cfg, {**calibration, "sites": {**calibration["sites"], record_key(name, "top"): record}}, roi, None

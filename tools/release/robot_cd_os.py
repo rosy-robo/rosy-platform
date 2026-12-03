@@ -16,7 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 WORKFLOW = "build-pinky-image.yml"
-REPO = "robotics-team-1213/rosy-platform"
+REPO = "rosy-robo/rosy-platform"
 
 
 def approved_image_run(run, *, sha, ref, repo_id, workflow_id):

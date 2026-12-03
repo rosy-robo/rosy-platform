@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-REPO = "robotics-team-1213/rosy-platform"
+REPO = "rosy-robo/rosy-platform"
 KEY_ID = "rosy-site-bench-20261003"
 PUBLIC_KEY = Path("/etc/rosy/cell-a/trust/site-release-ed25519.pub.pem")
 VERIFIER = Path("/usr/local/lib/rosy-cell/verify_candidate.py")

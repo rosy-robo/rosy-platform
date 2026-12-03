@@ -1,0 +1,63 @@
+name: golden-g1
+
+# G1 golden path, stage 1: the real Fleet app beside the virtual CORE fleet (tools/sim/golden_g1.py).
+# Daily, by hand, and on a PR that changes the checker. GAP (no path yet) passes; FAIL fails the job.
+on:
+  schedule:
+    - cron: "0 19 * * *"   # 04:00 KST daily
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tools/sim/golden_g1*.py
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  golden-g1:
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/rosy-robo/rosy-ci@sha256:96c4303993280bfc358363e5c28944b20f2ffcc1d0c910b375fff54fa8bd2879
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0 (pinned commit)
+        with:
+          fetch-depth: 1
+          fetch-tags: false
+
+      - name: Fix git safe directory (container)
+        run: |
+          git config --system --add safe.directory "${GITHUB_WORKSPACE}"
+          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+
+      - name: Build and install ROS-free platform API wheels
+        run: |
+          wheelhouse=/tmp/rosy-platform-wheelhouse
+          mkdir -p "$wheelhouse"
+          pip3 wheel --no-deps --no-build-isolation \
+            --wheel-dir "$wheelhouse" \
+            contracts/foundation contracts/skill contracts/motion contracts/learning operations/account operations/world operations/monitoring operations/notifications middleware/skills/api middleware/skills/manipulation operations/site_execution middleware/robot_execution/local operations/processes/palletizing integrations/robots/omx middleware/devices/omx/agent applications/fleet/gateway
+          pip3 install --break-system-packages --no-cache-dir --no-index \
+            --find-links "$wheelhouse" \
+            core_common==0.0.3 rosy-contracts-skill==0.1.1 rosy-contracts-motion==0.1.0 rosy-contracts-learning==0.1.17 rosy-account==0.1.0 rosy-world==0.1.1 rosy-monitoring==0.1.0 rosy-notifications==0.1.0 rosy-skill-api==0.1.0 rosy-skill-manipulation==0.1.0 rosy-execution==0.1.2 rosy-execution-local==0.1.7 rosy-palletizing==0.1.2 rosy-integration-robot-omx==0.1.2 rosy-app-agent==0.1.3 rosy-app-gateway==0.1.2
+
+      - name: Run G1 (virtual devices)
+        shell: bash
+        run: |
+          set -eo pipefail
+          mkdir -p golden-g1-out
+          python3 tools/sim/golden_g1.py --out golden-g1-out/golden-g1.json | tee golden-g1-out/stdout.txt
+          echo "### $(tail -n 1 golden-g1-out/stdout.txt)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload G1 result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2 (pinned commit)
+        with:
+          name: golden-g1
+          path: golden-g1-out/
+          retention-days: 30

@@ -12,8 +12,9 @@ import tempfile
 import time
 from pathlib import Path
 
+import worktree_overlap as overlap
 import worktree_rules as rules
-from land_async import Busy, locked
+from os_lock import Busy, locked
 
 CAP = 14  # everything under .worktrees/, orphan directories included; with main, the 15-slot budget (D-886)
 IDLE_HOURS = 72.0
@@ -462,6 +463,7 @@ def _attach(cwd: Path, root: Path, name: str, branch: str, target: list[str], pr
         print(problem, file=sys.stderr)
         return 1
     if mode != "silent":
+        overlap.hint(root, branch)  # new and adopt: someone may already be on this topic
         try:
             sweep(cwd, apply=mode == "apply", now=now)  # lossless only; never --snapshot from here
         except (RuntimeError, OSError) as exc:
