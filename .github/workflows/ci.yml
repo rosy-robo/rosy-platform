@@ -297,6 +297,7 @@ jobs:
           # uv stays off the image's system path, like the other per-job tool sets.
           pip3 install --no-cache-dir --break-system-packages --target /tmp/rosy-uv uv
           PATH="/tmp/rosy-uv/bin:$PATH" bash tools/remote/provision_learner_venv.sh
+          echo "ROSY_LEARNER_PYTHON=$HOME/.local/share/rosy-learning-center/venv-cpu/bin/python" >> "$GITHUB_ENV"
 
       - name: Cache OMX ACT CPU verification tools
         if: matrix.name == 'omx-act-cpu'

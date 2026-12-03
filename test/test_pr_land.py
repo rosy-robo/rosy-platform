@@ -224,7 +224,10 @@ def test_mixed_ci_entries_need_no_lab_but_omx_and_browser_parts_stay(monkeypatch
     omx = ["middleware/devices/omx/adapter/test"]
     assert _required(monkeypatch, [mixed + omx]) == [omx]
     brow = "test/learning/perception/test_learning_workflow_pipeline_browser.py"
-    assert _required(monkeypatch, [mixed + [brow]]) == [[brow]]
+    assert _required(monkeypatch, [mixed + [brow]]) == [], "D-1066: browser-* jobs run every browser file"
+    gz = "integrations/simulation/gazebo/test/test_lane_live_view_browser.py"
+    assert _required(monkeypatch, [[gz], ["ROSY_RUN_BROWSER_TESTS=1", gz]]) == []
+    assert _required(monkeypatch, [["ROSY_JOB_ALONE=1", gz]]) != [], "another env word stays lab"
     assert _required(monkeypatch, [["ROSY_RUN_BROWSER_TESTS=1"] + mixed]) == [], "D-1092 3: the opt-in runs in the PR's CI run"
 
 

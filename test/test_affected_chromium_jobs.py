@@ -53,7 +53,7 @@ def test_former_lab_browser_files_run_in_ci(repo, on):
     assert set(FORMER_LAB) <= set(ran), sorted(set(FORMER_LAB) - set(ran))
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "contains(toJSON(matrix.invocations), 'test_learning_workflow_pipeline_browser.py')" in workflow
-    assert "bash tools/remote/provision_learner_venv.sh" in workflow
+    assert "bash tools/remote/provision_learner_venv.sh" in workflow and "ROSY_LEARNER_PYTHON=" in workflow
 
 
 def test_ci_browser_roots_match_the_workflow():

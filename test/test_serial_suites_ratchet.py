@@ -40,8 +40,5 @@ def test_each_xdist_worker_gets_its_own_home_xdg_and_tmp(tmp_path):
     for env in (a, b, serial):
         mod.isolate_worker(env, str(tmp_path))
     assert serial == {}, "a serial run keeps the host's HOME"
-    real = {"PYTEST_XDIST_WORKER": "gw2", "HOME": "/home/x"}
-    mod.isolate_worker(real, str(tmp_path))
-    assert real["ROSY_REAL_HOME"] == "/home/x" and real["HOME"] != "/home/x"
     keys = ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "TMPDIR")
     assert all(Path(a[k]).is_dir() and a[k] != b[k] for k in keys)

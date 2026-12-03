@@ -72,6 +72,9 @@ def ci_runnable(inv: list[str], selected: bool = False) -> bool:
     browser = work_queue.BROWSER_ENV in inv
     bare = [w for w in inv if not work_queue.ENV_WORD.match(w)]
     paths = [w.replace("\\", "/") for w in bare if not w.startswith("-")]
+    if paths and all(p.split("::")[0].endswith("_browser.py") for p in paths) and all(
+            w == work_queue.BROWSER_ENV for w in inv if work_queue.ENV_WORD.match(w)):
+        return True  # D-1066 (2026-12-04): the PR's browser-* jobs run every browser file, sim/OMX/lab-only ones too
     return bool(paths) and not (
         any(work_queue.ENV_WORD.match(w) and w != work_queue.BROWSER_ENV for w in inv)
         # without the opt-in a folder above the lab-only file is CI's root-test; with it, that file would run on CI

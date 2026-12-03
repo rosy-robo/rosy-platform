@@ -29,7 +29,6 @@ def isolate_worker(env, base: str) -> None:
     if not worker:
         return
     root = Path(base) / f"rosy-{worker}-{os.getpid()}"
-    env.setdefault("ROSY_REAL_HOME", env.get("HOME", ""))  # host-provisioned tools (pinned learner venv) live under it
     for key, sub in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
                      ("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state"), ("TMPDIR", "tmp")):
         (root / sub).mkdir(parents=True, exist_ok=True)
