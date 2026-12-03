@@ -259,14 +259,11 @@ def test_required_lab_invocations_deduplicates_browser_files_already_in_lab(monk
 
     result = _required(
         monkeypatch,
-        [[bare], ["ROSY_RUN_BROWSER_TESTS=1", chunked]],
+        [[bare], ["ROSY_RUN_BROWSER_TESTS=1", chunked], ["ROSY_RUN_BROWSER_TESTS=1", extra_only]],
         changed=["shared/web/ui.js"],
     )
-    assert result[:2] == [[bare], ["ROSY_RUN_BROWSER_TESTS=1", chunked]]
-    assert sorted(result[2:]) == sorted([
-        ["ROSY_RUN_BROWSER_TESTS=1", bare],
-        ["ROSY_RUN_BROWSER_TESTS=1", extra_only],
-    ])
+    # D-1092 3: chunked runs in the PR's CI run; extra_only is already lab with the opt-in, so only bare is added.
+    assert result == [[bare], ["ROSY_RUN_BROWSER_TESTS=1", extra_only], ["ROSY_RUN_BROWSER_TESTS=1", bare]]
 
 
 def test_preflight_runs_the_trailer_and_size_checks_and_stops_on_either(monkeypatch):
