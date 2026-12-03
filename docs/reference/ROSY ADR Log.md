@@ -10,6 +10,8 @@
 
 | ID | 제목 | Status |
 |---|---|---|
+| D-1096 | OMX Track B는 7단계·단계별 산출물 하나로 나누고, 계산은 작업 명세로만 요청한다. [전문](../adr/D-1096-omx-trackb-seven-stages-and-compute-jobs.md) | Proposed (2026-12-04, 사용자 지시). 시뮬·학습 실행과 실물 수용은 별도다(계산은 NVIDIA 장비가 들어온 뒤). |
+| D-1095 | ROSY World 목표: 가상 커미셔닝과 이기종 로봇 플랫폼 전환. [전문](../adr/D-1095-rosy-world-virtual-commissioning-and-heterogeneous-robot-platform.md) | Accepted (2026-12-04, 사용자 지시 및 3자 병렬 패널 합의). 신규 기종 구현·온보딩과 실물(`DEVICE`/`FIELD`) 수용은 별도다. |
 | D-1094 | ROSY World R2S→S2R 왕복 파이프라인. [전문](../adr/D-1094-rosy-world-r2s-s2r-roundtrip-pipeline.md) | Accepted (2026-12-01, 사용자 지시 및 3자 병렬 패널 합의) |
 | D-1093 | ADR 수명: Proposed 30일 만료와 대체 관계 표기. [전문](../adr/D-1093-adr-proposed-lapse-and-relations.md) | Accepted (2026-11-30, 사용자 승인 "추천안대로"; 구조 보고서 2026-11-29 3번 권고) |
 | D-1092 | 1인 개발 게이트 정리 (review-gate 은퇴·기록 봇 주기·원격 시험 완화). [전문](../adr/D-1092-solo-developer-gates.md) | Accepted (2026-11-29, 사용자 승인 "추천안대로", "지금 팀원들이 아니라 너와 내가 다 같이 해야 해서"). 1·2항은 이 ADR과 같은 PR에서 구현한다. 3항은 다음 PR에서 구현한다. |
