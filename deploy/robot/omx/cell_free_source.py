@@ -13,6 +13,7 @@ import copy
 import json
 import math
 import tempfile
+import warnings
 from pathlib import Path
 
 import cv2
@@ -22,6 +23,7 @@ import cell_calibration as cal
 import cell_depth_lock
 import cell_depth_pose
 import cell_depth_slots
+import cell_object_model
 import cell_objects
 import cell_pivot
 from cell_job_validators import _is_amr_bed_site
@@ -117,6 +119,16 @@ def _sample(heights, to_depth, pts):
     return v[np.isfinite(v)]
 
 
+def _grid(heights, to_depth, roi):
+    """Heights (mm, NaN = no return) at every colour pixel of the ROI: the grid the object model segments."""
+    xs, ys = np.meshgrid(np.arange(roi[0], roi[2]), np.arange(roi[1], roi[3]))
+    d = np.rint(np.c_[xs.ravel(), ys.ravel(), np.ones(xs.size)] @ np.asarray(to_depth, float).T)[:, :2].astype(int)
+    ok = (d[:, 0] >= 0) & (d[:, 0] < heights.shape[1]) & (d[:, 1] >= 0) & (d[:, 1] < heights.shape[0])
+    g = np.full(xs.size, np.nan)
+    g[ok] = heights[d[ok, 1], d[ok, 0]]
+    return g.reshape(xs.shape)
+
+
 def _mode(v):
     """The most common height (1 mm bins, 5 mm window): the surface under whatever stands on it, and its share."""
     if len(v) < MIN_SITE_PX:
@@ -199,7 +211,7 @@ def measure(config, calibration, anchor, roi, at_px, img, frames, refs=None):
                                                       and not s.get("tier_of") and not s.get("layer") and "-l" not in k
                                                       and not s.get("track") and not _is_amr_bed_site(k)))}
     per, face = {k: [] for k in names}, []
-    top_h = []
+    top_h, grids = [], []
     for frame in frames:
         heights, to_depth, flags, cam_mm = _frame_heights(frame, img, cam)
         if heights is None or "missing_depth" in flags or cam_mm is None:
@@ -208,6 +220,7 @@ def measure(config, calibration, anchor, roi, at_px, img, frames, refs=None):
         if len(t) < MIN_FACE_PX:
             return {}, f"depth has no return on the top face ({len(t)} of {len(pts)} px)"
         top_h.append(float(np.median(t)))
+        grids.append(_grid(heights, to_depth, roi))
         face.append(float(np.percentile(t, 90) - np.percentile(t, 10)))
         for k in names:
             h, share = _mode(_sample(heights, to_depth, _polygon_pts(sites[k]["surface_px"], img.shape)))
@@ -222,6 +235,9 @@ def measure(config, calibration, anchor, roi, at_px, img, frames, refs=None):
     dz = [t - per[anchor][i][0] for i, t in enumerate(top_h) if per[anchor][i][0] is not None]
     if len(dz) < MIN_FRAMES:
         return {}, f"only {len(dz)} of {len(frames)} depth frames have an anchor height, at least {MIN_FRAMES} needed"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # a pixel with no return in any frame stays NaN
+        grid = np.nanmedian(np.stack(grids), axis=0)
     c_px = [float(xs.mean() + roi[0]), float(ys.mean() + roi[1])]
     near = min(ref, key=lambda k: (max(0.0, -cv2.pointPolygonTest(np.asarray(sites[k]["surface_px"], np.float32).reshape(-1, 1, 2), tuple(c_px), True)), k != anchor))
     # the camera's height over each site's surface by depth, against the configured camera height and the site's surface_z
@@ -232,7 +248,7 @@ def measure(config, calibration, anchor, roi, at_px, img, frames, refs=None):
         "anchor_surface_z_m": surface_z(config, anchor), "anchor_surface_rel_mm": round(ref[anchor][0], 1),
         "camera_height_diff_mm": diff, "anchor_ref_diff_mm": diff[anchor], "n_blobs_in_roi": blob["n_blobs"], "blob_centre_px": [round(v, 1) for v in c_px],
         "nearest_site": near, "nearest_ref_diff_mm": diff[near],
-        "mask": blob["mask"],
+        "mask": blob["mask"], "grid": grid - ref[anchor][0],  # mm above the anchor surface, per ROI pixel
     }, None
 
 
@@ -271,15 +287,24 @@ def prepare(cell, config, calibration, anchor, roi, catalog, out):
     if frames is None:
         return config, calibration, roi, f"refused: free source needs depth, none available: {receipt}"
     m, err = measure(config, calibration, anchor, roi, at_px, img, frames)
-    mask = m.pop("mask", None)
+    mask, grid = m.pop("mask", None), m.pop("grid", None)
     info.update(m)
     if err:
         return config, calibration, roi, f"refused: free source: {err}"
     if (why := _verdict(m)):
         return config, calibration, roi, f"refused: free source: {why}"
     z_top = surface_z(config, anchor) + m["top_above_anchor_mm"] / 1000.0
-    tight = _tight_roi(roi, mask, 25, img.shape)  # selects the target only; the caller's roi stays for the finger room, scene guard and verify
     cam = config["cameras"]["top"]
+    arm_id = str(config.get("arm_id") or "")
+    try:
+        model = cell_object_model.object_model(  # the blob as depth sees it: any rigid shape, not only a flat-topped box
+            grid, lambda p, z: cell_objects.to_mm(p, record, cam, z), surface_z(config, anchor) * 1000.0, origin=(roi[0], roi[1]),
+            arm=arm_id, camera="top")
+    except Exception as exc:  # the model is extra evidence: it never aborts the catalogue / box path
+        model = cell_object_model._refuse([f"model_error: {type(exc).__name__}"], arm=arm_id, surface_z_mm=None, catalog_match=None,
+                                          source={"observation_id": None, "calibration_digest": None, "camera": "top"})
+    info["object_model"] = model
+    tight = _tight_roi(roi, mask, 25, img.shape)  # selects the target only; the caller's roi stays for the finger room, scene guard and verify
     hsv = (config.get("objects") or {}).get("hsv")
     cnts, _ = cv2.findContours(cv2.dilate(mask, np.ones((7, 7), np.uint8)), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     poly = (cv2.approxPolyDP(max(cnts, key=cv2.contourArea), 1.0, True).reshape(-1, 2) + [roi[0], roi[1]]).tolist()  # the measured blob, a few px wider
@@ -297,6 +322,9 @@ def prepare(cell, config, calibration, anchor, roi, catalog, out):
         if not bool(config.get("allow_generic_rigid")):
             return config, calibration, roi, (f"refused: free source: no catalogue match for the blob at top z {round(z_top * 1000, 1)} mm "
                                          "(unmatched or tangled, nothing is picked)")
+        if model["issues"]:  # only the generic path trusts the colour blob alone: depth must agree it is one clean object
+            return config, calibration, roi, f"refused: free source: object model: {', '.join(model['issues'])}"
+        model["catalog_match"] = None
         h_meas = float(m["top_above_anchor_mm"])
         px = np.column_stack(np.nonzero(mask))[:, ::-1] + [roi[0], roi[1]]
         top = cell_objects.top_face(px.astype(float), h_meas, cam, surface_z(config, anchor), config.get("params"))
@@ -330,6 +358,7 @@ def prepare(cell, config, calibration, anchor, roi, catalog, out):
                                          f"({rival['top_height_mm']} mm): the height of what is picked is not unique")
         if not inside(o, poly):
             return config, calibration, roi, "refused: free source: the one catalogue object found is not the measured blob"
+        model["catalog_match"] = o["object"]  # a prior only: the model's numbers are depth's, not the catalogue's
     err_mm = max(Z_ERR_MM, m["frame_spread_mm"])
     c_px = m["blob_centre_px"]
     lo_mm, hi_mm = (cell_objects.to_mm([c_px], record, cam, z_top + s * err_mm / 1000.0)[0] for s in (-1, 1))

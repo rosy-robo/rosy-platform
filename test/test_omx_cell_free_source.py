@@ -70,6 +70,51 @@ def test_free_source_finds_the_box_outside_the_polygon_and_plans_at_the_measured
     assert result["free_source"]["top_above_anchor_mm"] == pytest.approx(5.0, abs=0.1)
 
 
+def test_free_source_box_also_gets_a_depth_object_model_that_agrees(tmp_path, monkeypatch):
+    cell = Cell([CONT])
+    depth(monkeypatch, cell, top_mm=30.0)
+    free = run(tmp_path, cell, clipped_config(tmp_path), "free:plate")["free_source"]
+    m = free["object_model"]
+    assert m["issues"] == [] and m["shape"] == "box" and m["catalog_match"] == "container-2"
+    assert m["obb"]["size_mm"][:2] == pytest.approx(free["size_mm"], abs=4.0)
+    assert m["obb"]["center_mm"][:2] == pytest.approx(free["centre_mm"], abs=4.0)
+    assert (m["obb"]["yaw_deg"] - free["long_axis_deg"] + 90) % 180 - 90 == pytest.approx(0, abs=3.0)
+    assert m["top_z_mm"] == pytest.approx(free["top_z_m"] * 1000, abs=1.0)
+
+
+def _model_variants(monkeypatch):
+    refused = {"issues": ["too_many_holes"], "catalog_match": None}
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+
+    return {"issues": lambda *a, **k: dict(refused), "raises": boom}
+
+
+@pytest.mark.parametrize("variant,reason", [("issues", "too_many_holes"), ("raises", "model_error: RuntimeError")])
+def test_object_model_trouble_refuses_generic_rigid_but_not_the_catalogue_path(tmp_path, monkeypatch, variant, reason):
+    fake = _model_variants(monkeypatch)[variant]
+    path = biased_map(tmp_path)
+    data = cal.load(path)
+    data["sites"]["plate"] = data["sites"]["pinky"]
+    # generic rigid (off catalogue, opt-in): refused with the model's issues
+    off = Cell([{"x": 0.072, "y": 0.120, "long": 30.0, "length": 44, "width": 19}])
+    depth(monkeypatch, off, top_mm=28.0)
+    monkeypatch.setattr(cfs.cell_object_model, "object_model", fake)
+    cfg = clipped_config(tmp_path)
+    cfg["allow_generic_rigid"] = True
+    out = {}
+    _, _, _, err = cfs.prepare(off, cfg, data, "plate", ROI, CATALOG, out)
+    assert err.startswith("refused: free source: object model:") and reason in err
+    # catalogue box: proceeds, the issues only ride along in the free_source numbers
+    box = Cell([CONT])
+    depth(monkeypatch, box, top_mm=30.0)
+    out = {}
+    _, _, _, err = cfs.prepare(box, clipped_config(tmp_path), data, "plate", ROI, CATALOG, out)
+    assert err is None and out["free_source"]["object"] == "container-2"
+    assert reason in out["free_source"]["object_model"]["issues"][0]
+
+
 def test_free_source_refuses_without_depth_and_never_guesses_z(tmp_path, monkeypatch):
     cell = Cell([CONT])
     monkeypatch.setattr(cfs, "_depth_frames", lambda config, n: (None, "depth device missing"))
