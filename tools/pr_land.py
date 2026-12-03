@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
-import itertools
 import json
 import os
 import re
@@ -23,7 +22,6 @@ for _extra in (str(TOOLS), str(TOOLS / "remote"), str(TOOLS / "harness"), str(TO
     if _extra not in sys.path:
         sys.path.insert(0, _extra)
 
-import affected_browser  # noqa: E402
 import affected_ci  # noqa: E402
 import affected_exclusive  # noqa: E402
 import land_cache  # noqa: E402
@@ -173,36 +171,31 @@ def check_coexistence(cwd: Path, head: str, *, allow_backlog: bool = False) -> s
     return base
 
 
+def _in_browser_jobs(inv: list[str], ci_browsers: set[str]) -> bool:
+    """D-1066: browser files only, each one the PR's browser-* jobs run (affected_browser.entries), no other env word."""
+    paths = [w.replace("\\", "/").split("::")[0] for w in inv if not w.startswith("-") and not work_queue.ENV_WORD.match(w)]
+    return bool(paths) and set(paths) <= ci_browsers and all(
+        w == work_queue.BROWSER_ENV for w in inv if work_queue.ENV_WORD.match(w))
+
+
 def required_lab_invocations(cwd: Path, base: str, head: str) -> list[list[str]]:
-    """Return non-CI-runnable invocations touched by base..head (OMX adapter, browser, host_alone, LAB_ONLY, sim)."""
+    """Return non-CI-runnable invocations touched by base..head (OMX adapter, host_alone, LAB_ONLY, sim).
+
+    Browser files ask nothing of the lab: the PR's own CI run executes every one its change needs (D-1066)."""
     sel = json.loads(_run([sys.executable, "tools/harness/rosy_harness.py", "affected", "--base", base, "--head", head, "--json"], cwd))
     affected = sel.get("mode") != "full"  # CI runs an affected selection one runner per invocation; a FULL one by matrix
     invs = list(sel.get("invocations" if affected else "local_invocations") or [])
-    lab = [part for inv in invs for part in split_by_ci_entry(inv) if not ci_runnable(part, selected=affected)]
-    extra: list[list[str]] = []
     changed = _run(["git", "diff", "--name-only", f"{base}...{head}"], cwd, check=False).splitlines()
+    import browser_scope  # lazy: test/ on sys.path above
+
+    ci_browsers = set(browser_scope.targets(changed)) if changed else set()
+    lab = [part for inv in invs for part in split_by_ci_entry(inv)
+           if not ci_runnable(part, selected=affected) and not _in_browser_jobs(part, ci_browsers)]
+    extra: list[list[str]] = []
     if any(p.startswith("middleware/devices/omx/adapter/") for p in changed):
         omx_suite = ["middleware/devices/omx/adapter/test"]
         if omx_suite not in invs:
             extra.append(omx_suite)
-    if changed and (cwd / "test/browser_scope.py").is_file() and (cwd / "tools/land_browser.py").is_file():
-        import browser_scope
-        import land_browser
-        import land_selection
-        covered_browsers = {
-            w.replace("\\", "/").removeprefix("./")
-            for inv in lab
-            if work_queue.BROWSER_ENV in itertools.takewhile(work_queue.ENV_WORD.match, inv)
-            and not any(w.startswith(("--ignore", "--deselect", "-k")) for w in inv)
-            for w in inv
-            if not w.startswith("-") and not work_queue.ENV_WORD.match(w) and "::" not in w and w.endswith("_browser.py")
-        }
-        b_paths = [
-            p for p in affected_browser.split(browser_scope.targets(changed))[1]
-            if p not in covered_browsers
-        ]  # the rest runs in the PR's CI run (D-1066)
-        for group in land_selection.pack(cwd, b_paths):
-            extra.extend(land_browser.chunks(cwd, group))
     return lab + [part for inv in extra for part in split_by_ci_entry(inv) if not ci_runnable(part)]
 
 

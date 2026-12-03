@@ -1,6 +1,6 @@
 ## D-1066 브라우저 증거는 PR의 CI 실행이 맡고 랩은 러너가 못 돌리는 것만 남긴다
 
-**Status:** Accepted (2026-11-21, 사용자 결정: "merge 로직 다시 보고 gha로 옮겨 개선", "바로 다 처리해"). [D-1055](D-1055-pr-merge-queue-only-merge-path-land-retired.md) 7항과 [D-1052](D-1052-self-review-and-zero-full-ci.md)가 브라우저 표면을 랩 증거로 정한 부분을 바꾼다. 켜는 것은 `ci.yml` scope 작업의 `ROSY_BROWSER_CI`다.
+**Status:** Accepted (2026-11-21, 사용자 결정: "merge 로직 다시 보고 gha로 옮겨 개선", "바로 다 처리해"). [D-1055](D-1055-pr-merge-queue-only-merge-path-land-retired.md) 7항과 [D-1052](D-1052-self-review-and-zero-full-ci.md)가 브라우저 표면을 랩 증거로 정한 부분을 바꾼다. 켜는 것은 `ci.yml` scope 작업의 `ROSY_BROWSER_CI`다. 2026-12-04 개정(사용자 "브라우저 시험 자체를 gh로 이관"): 실험실 PC가 모두 꺼져 랩 몫으로 남았던 브라우저 파일 3개(Gazebo 뷰어, OMX pilot sim, 학습 venv 파이프라인)도 PR의 CI 실행으로 옮겼다. 아래 표 「랩에 남는 것」의 브라우저 몫은 없어지고 `affected_browser.split`도 지웠다. 학습 venv는 `ci.yml`이 `tools/remote/provision_learner_venv.sh`로 만들어 캐시한다.
 
 잇는 결정: [D-1055](D-1055-pr-merge-queue-only-merge-path-land-retired.md) · [D-1052](D-1052-self-review-and-zero-full-ci.md) · [D-1064](D-1064-main-push-run-on-a-commit-the-queue-run-passed.md).
 
