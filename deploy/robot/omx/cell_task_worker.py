@@ -98,13 +98,15 @@ _REAL_EMERGENCY_STOP_ARMS = emergency_stop_arms
 _LAST_SAFETY_ERROR: list[Exception | None] = [None]
 _SAFETY_LISTING_TIMEOUT_S = 0.5
 _SAFETY_LISTING_RETRY_S = 1.5
+_ACTIVE_SAFETY_RETRY_S = 0.2
 _BACKGROUND_SAFETY_MISSES = 3
 
 
 def _bounded_safety_status(request_fn, *, cell_id: str | None = None, task_id: str | None = None) -> tuple[str, dict | None]:
     """Return (SAFETY_OK | SAFETY_EXPLICIT_STOP | SAFETY_FEED_UNAVAILABLE, listing_or_none)."""
-    attempts = _BACKGROUND_SAFETY_MISSES if cell_id is None else 1
-    # Background feed loss can delay a Fleet stop by ~4.5 s over three deadlines; a received stop and leased tasks still hold on the first failed check.
+    attempts = _BACKGROUND_SAFETY_MISSES if cell_id is None else 2
+    retry_s = _SAFETY_LISTING_RETRY_S if cell_id is None else _ACTIVE_SAFETY_RETRY_S
+    # Background: 3 misses (~4.5 s); active task: 2 misses (<=1.2 s) on transient feed loss; explicit stops break at once.
     listing = None
     for attempt in range(attempts):
         listing, error = query_safety_listing(request_fn, _SAFETY_LISTING_TIMEOUT_S)
@@ -114,7 +116,7 @@ def _bounded_safety_status(request_fn, *, cell_id: str | None = None, task_id: s
                            and isinstance(error.reason, OSError) and not isinstance(error.reason, ssl.SSLError)))
         if listing is not None or not no_response or attempt == attempts - 1:
             break
-        time.sleep(_SAFETY_LISTING_RETRY_S)
+        time.sleep(retry_s)
     return classify_safety_listing(listing, cell_id=cell_id, task_id=task_id)
 
 
