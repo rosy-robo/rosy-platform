@@ -15,9 +15,12 @@ for _p in (SIM_DIR, OMX_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+import cell_attempt_record  # noqa: E402
 import cell_camera_drift_gate  # noqa: E402
 import cell_camera_sources  # noqa: E402
 import cell_free_source  # noqa: E402
+import cell_grasp_candidates  # noqa: E402
+import omx_loop  # noqa: E402
 import omx_real_feedback  # noqa: E402
 import omx_sim_real_mirror  # noqa: E402
 
@@ -34,6 +37,35 @@ def _json_default(obj: Any) -> Any:
 def _write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, default=_json_default), encoding="utf-8")
+
+
+def tool_yaw(close_dir_deg: float, offset_deg: float, base_yaw_deg: float) -> float:
+    """Same convention as cell_pick_geom.grasp_yaw: the jaws close along tool yaw + offset, yaw and yaw + 180 are one grasp, take the one nearest the site yaw."""
+    return round(base_yaw_deg + (close_dir_deg - offset_deg - base_yaw_deg + 90.0) % 180.0 - 90.0, 1)
+
+
+def candidates_for_arm(model: dict, config: dict, anchor: str, reach_fn=None, top_n: int | None = None) -> dict:
+    """Stage 3 with this arm's jaw-axis offset: grasp_candidates assumes offset 90 (yaw = close_dir - 90); re-express every yaw as plan_pick's tool yaw.
+    shortcut: an unmeasured closing_axis_offset_deg is taken as 90 (theory), flagged offset_assumed; measure it with cell_jaw_axis."""
+    measured = config.get("closing_axis_offset_deg")
+    offset, base = float(90.0 if measured is None else measured), float(config.get("sites", {}).get(anchor, {}).get("yaw_deg", 0.0))
+    inner = None if reach_fn is None else (lambda x, y, z, yaw: reach_fn(x, y, z, tool_yaw(yaw + 90.0, offset, base)))
+    out = cell_grasp_candidates.grasp_candidates(model, {"top_n": top_n} if top_n else None, inner)
+    for c in out["candidates"] + out["rejected"]:
+        c["yaw_deg"] = tool_yaw(c["close_dir_deg"], offset, base)
+    return {**out, "closing_axis_offset_deg": offset, "offset_assumed": measured is None, "site_yaw_deg": base}
+
+
+def _verify_job(out_dir: Path, sha: str, caps_by_host) -> tuple[dict, list]:
+    """Stage 4 as a job file only (D-793): never executed here; state waiting_for_host unless a probed host has every capability."""
+    cmd = "MUJOCO_GL=egl python tools/sim/omx_two_arm_teacher.py validate plan --plan grasp_candidates.json --out verify"
+    # shortcut: the teacher's plan input is a task JSON, a candidates-to-task adapter belongs with the GPU host PR; the job is waiting_for_host until then
+    argv = [sys.executable, omx_loop.REMOTE_SIM, "--needs", "mujoco_egl,nvidia_gpu", "--sha", sha, "cmd", "--", cmd]
+    job = omx_loop.compute_job("sim_verify", sha, [out_dir / "grasp_candidates.json"], argv, ["mujoco_egl", "nvidia_gpu"], ["verify/report.md"])
+    placed = omx_loop.placed_job(job, caps_by_host or {})
+    job["state"] = placed["state"]
+    omx_loop.write_job(out_dir / "verify_job.json", job)
+    return job, placed["hosts"]
 
 
 def _normalize_adapter(sources: Any) -> Any:
@@ -57,8 +89,15 @@ def run_plan_and_preflight(
     preset: str | None = None,
     drift_limits_px=None,
     out_dir=None,
+    reach_fn=None,
+    run_preflight: bool = True,
+    caps_by_host=None,
+    code_sha: str | None = None,
 ) -> dict:
-    """Run drift gate, depth+vision object measurement, and virtual sim pre-flight; never commands hardware."""
+    """Track B stages, proposal only: 1 drift gate -> 2 object model -> 3 grasp candidates -> 4 sim_verify job file -> 6 attempt record.
+
+    reach_fn defaults to the cell planner's IK when config has a plan block. run_preflight keeps the legacy in-process virtual preflight
+    (superseded by the stage 4 job; it needs no host but may import MuJoCo): False skips it and the proposal is ok once candidates exist."""
     adapter = _normalize_adapter(sources)
 
     drift_gate = None
@@ -92,6 +131,21 @@ def run_plan_and_preflight(
         }
 
     fs = out["free_source"]
+    model = fs.get("object_model")
+    if not isinstance(model, dict) or model.get("issues"):
+        return {"schema": PROPOSAL_SCHEMA, "ok": False, "stage": "object_model", "arm": arm, "drift_gate": drift_gate, "object_model": model,
+                "reason": f"object model refused: {(model or {}).get('issues') or 'missing'}"}
+    if reach_fn is None and config.get("plan"):
+        reach_fn = cell_grasp_candidates.planner_reach(config["plan"])
+    cands = candidates_for_arm(model, config, anchor, reach_fn)
+    if not cands["candidates"]:
+        return {"schema": PROPOSAL_SCHEMA, "ok": False, "stage": "grasp_candidates", "arm": arm, "drift_gate": drift_gate, "object_model": model,
+                "grasp_candidates": cands, "reason": f"no grasp candidate: {cands['refuse_reasons'] or sorted({r for c in cands['rejected'] for r in c['reasons']})}"}
+    job, hosts = None, []
+    if out_dir is not None:
+        _write_json(Path(out_dir) / "object_model.json", model)
+        _write_json(Path(out_dir) / "grasp_candidates.json", cands)
+        job, hosts = _verify_job(Path(out_dir), (code_sha or omx_loop.code_sha()).split("+")[0], caps_by_host)
     ad_hoc_obj = fs.get("ad_hoc_object") or {
         "id": fs.get("object") or "target",
         "centre_mm": fs["centre_mm"],
@@ -107,14 +161,23 @@ def run_plan_and_preflight(
         preset=preset or omx_sim_real_mirror.PRESET,
         top_frame=top_bgr,
         out_dir=out_dir,
-    )
+    ) if run_preflight else {"ok": True, "skipped": "superseded_by_verify_job", "backend": None}
+    frames = {r: adapter.frame(r) for r in (adapter.roles() if hasattr(adapter, "roles") else ["top"])}
+    record = cell_attempt_record.build(
+        arm=arm, camera_digests={r: cell_attempt_record.digest(f.tobytes()) for r, f in frames.items()}, drift=drift_gate, object_model=model,
+        candidates=cands, chosen=cands["candidates"][0], job=job, job_hosts=hosts, preflight_ok=bool(preflight["ok"]) if run_preflight else None)
 
     is_generic = bool(fs.get("object") == "generic_rigid")
     roles = list(adapter.roles()) if hasattr(adapter, "roles") else ["top"]
     proposal = {
         "schema": PROPOSAL_SCHEMA,
         "ok": bool(preflight["ok"]),
-        "stage": "ready" if preflight["ok"] else "preflight",
+        "stage": ("ready" if run_preflight else "awaiting_verify") if preflight["ok"] else "preflight",
+        "object_model": model,
+        "grasp_candidates": cands,
+        "chosen_candidate": cands["candidates"][0],
+        "verify_job": job,
+        "attempt_record": record,
         "arm": arm,
         "drift_gate": drift_gate,
         "free_source": fs,
@@ -129,12 +192,13 @@ def run_plan_and_preflight(
             "object_id": fs.get("object"),
             "generic_rigid": is_generic,
             "ad_hoc_object": ad_hoc_obj,
-            "sim_preflight_ok": bool(preflight["ok"]),
+            "sim_preflight_ok": bool(preflight["ok"]) and run_preflight,
             "sim_backend": preflight.get("backend"),
             "skill": "grasp",
         },
     }
     if out_dir is not None:
+        _write_json(Path(out_dir) / "attempt_record.json", record)
         _write_json(Path(out_dir) / "proposal.json", proposal)
     return proposal
 
