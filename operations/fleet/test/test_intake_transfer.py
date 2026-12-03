@@ -37,11 +37,10 @@ def test_fleet_lifespan_starts_and_cancels_intake(request, monkeypatch):
 
 def test_fleet_server_has_no_new_on_event_hooks():
     server = Path(__file__).resolve().parents[1] / "fleet" / "server"
-    # The lifespan app ignores on_event; the two dormant policy loops are issue #50.
-    allowed = {"missions/policy_admission_routes.py", "work/arm_transfer_job_routes.py"}
-    registered = {path.relative_to(server).as_posix() for path in server.rglob("*.py")
-                  if any(s in path.read_text(encoding="utf-8") for s in (".on_event(", "add_event_handler("))}
-    assert registered <= allowed, sorted(registered - allowed)
+    # The lifespan app ignores on_event (#50): loops hand a starter to app.state for create_app's lifespan.
+    registered = sorted(path.relative_to(server).as_posix() for path in server.rglob("*.py")
+                        if any(s in path.read_text(encoding="utf-8") for s in (".on_event(", "add_event_handler(")))
+    assert registered == []
 
 
 def _trips(tmp_path, rows):
