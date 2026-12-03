@@ -20,12 +20,17 @@ def model(shape="box", size=(60.0, 30.0, 30.0), center=(150.0, 0.0), yaw=0.0, **
     return {**d, **kw}
 
 
+def reach(x, y, z, yaw_deg):
+    """Stand-in cell IK: inside a 0.28 m radius in front of the base."""
+    return x > 0 and (x * x + y * y) ** 0.5 < 0.28
+
+
 def test_box_gives_both_axes_and_flags():
-    out = gc.grasp_candidates(model())
+    out = gc.grasp_candidates(model(), reach_fn=reach)
     assert out["schema"] == gc.SCHEMA_OUT and out["allow_direct_actuation"] is False and out["needs_sim_verify"] is True
     assert sorted(c["width_mm"] for c in out["candidates"]) == [30.0, 60.0]
     best = out["candidates"][0]
-    assert best["width_mm"] == 30.0 and best["approach"] == "top" and best["reach_ok"] and best["collision_ok"] is None
+    assert best["width_mm"] == 30.0 and best["approach"] == "top" and best["reach_ok"] is True and best["collision_ok"] is None
     assert "collision_unchecked" in best["reasons"] and best["tcp_mm"][:2] == pytest.approx([150.0, 0.0], abs=0.1)
     assert best["jaw_width_mm"] == pytest.approx(30.0 + 2 * gc.default_config()["preferred_margin_mm"])
 
@@ -45,8 +50,13 @@ def test_too_wide_rejected():
 
 
 def test_out_of_reach_rejected():
-    out = gc.grasp_candidates(model(center=(1500.0, 0.0)))
+    out = gc.grasp_candidates(model(center=(1500.0, 0.0)), reach_fn=reach)
     assert not out["candidates"] and all("out_of_reach" in c["reasons"] for c in out["rejected"])
+
+
+def test_reach_unchecked_without_reach_fn():
+    out = gc.grasp_candidates(model(center=(1500.0, 0.0)))
+    assert out["candidates"] and all(c["reach_ok"] is None and "reach_unchecked" in c["reasons"] for c in out["candidates"])
 
 
 def test_model_with_issues_refused():
@@ -56,7 +66,7 @@ def test_model_with_issues_refused():
 
 def test_fixed_box_collision_rejects_candidate():
     near = [120.0, -60.0, 0.0, 180.0, -20.0, 50.0]  # beside the 60 mm axis grasp's finger on -y, clear of the 60 mm-wide closing along x
-    out = gc.grasp_candidates(model(), {"fixed_boxes_mm": [near]})
+    out = gc.grasp_candidates(model(), {"fixed_boxes_mm": [near]}, reach)
     assert all(c["collision_ok"] is True for c in out["candidates"]) and any("collision_fixed_box_0" in c["reasons"] for c in out["rejected"])
 
 

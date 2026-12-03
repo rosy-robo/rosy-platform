@@ -2,14 +2,13 @@
 
 Proposal only: pure Python plus numpy, no simulator, no arm access. The output always carries allow_direct_actuation=false and
 needs_sim_verify=true; a later compute job (stage 4) checks the top candidates, and a real pick still goes through cell-job-api (D-793, D-911).
-Reach is the tool-down IK of tools/sim/omx_two_arm_kin (the solver the teacher and plan validator use). Side approach has no pure-Python
-IK in the repo, so only "top" candidates are made (approaches_supported says so).
+Reach is an injected callable reach_fn(x_m, y_m, z_m, yaw_deg) -> bool; planner_reach(plan) builds one from the cell's own grasp_planner IK
+(the solver behind plan_pick). tools/sim is not shipped to the cell, so it is never imported. Without reach_fn, reach_ok is None
+("reach_unchecked"), never true. Side approach has no cell-side IK, so only "top" candidates are made (approaches_supported says so).
 """
 from __future__ import annotations
 
 import math
-import sys
-from pathlib import Path
 
 import numpy as np
 
@@ -90,8 +89,24 @@ def _pad_blocked(boxes, tcp, theta, jaw_mm) -> str | None:
     return None
 
 
-def grasp_candidates(model: dict, config: dict | None = None, arm=None) -> dict:
-    """Ranked top-down parallel-jaw candidates for the object; config overrides default_config(); arm is a kin.Arm (default: base at the frame origin)."""
+def planner_reach(plan: dict, reference_q5: float = 0.0):
+    """reach_fn from the cell's grasp_planner.Planner (plan = the config's plan block): True when its tool-down IK solves and passes its FK check."""
+    from grasp_planner import Planner
+
+    planner = Planner(plan)
+
+    def reach(x, y, z, yaw_deg) -> bool:
+        try:
+            planner.solve(x, y, z, yaw_deg, reference_q5)
+            return True
+        except SystemExit:  # Planner.solve reports an IK or FK failure this way
+            return False
+
+    return reach
+
+
+def grasp_candidates(model: dict, config: dict | None = None, reach_fn=None) -> dict:
+    """Ranked top-down parallel-jaw candidates for the object; config overrides default_config(); reach_fn as in the module doc (None = unchecked)."""
     cfg = {**default_config(), **(config or {})}
     out = dict(schema=SCHEMA_OUT, arm=(model or {}).get("arm") if isinstance(model, dict) else None, frame=FRAME, approaches_supported=["top"],
                allow_direct_actuation=False, needs_sim_verify=True, refused=False, refuse_reasons=[], candidates=[], rejected=[],
@@ -100,10 +115,6 @@ def grasp_candidates(model: dict, config: dict | None = None, arm=None) -> dict:
     if out["refuse_reasons"]:
         out["refused"] = True
         return out
-    if arm is None:
-        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "sim"))
-        import omx_two_arm_kin as kin
-        arm = kin.Arm(str(model.get("arm") or "arm"), (0.0, 0.0, 0.0), 0.0, tcp_x=cfg["tcp_x_m"])
     top, base, conf = float(model["top_z_mm"]), float(model["base_z_mm"]), float(model.get("confidence", 0.0))
     z = max(top - cfg["grasp_depth_mm"], base + cfg["min_tcp_above_base_mm"])
     hull = np.asarray(model["hull_xy_mm"], float)
@@ -117,15 +128,17 @@ def grasp_candidates(model: dict, config: dict | None = None, arm=None) -> dict:
         per_side = (cfg["jaw_open_max_mm"] - width) / 2
         yaw = round(_wrap90(deg - 90.0), 1)  # the Arm.reach yaw: the jaws close along yaw + 90
         c = dict(approach="top", tcp_mm=tcp, yaw_deg=yaw, close_dir_deg=round(deg, 1), jaw_width_mm=round(min(cfg["jaw_open_max_mm"], width + 2 * cfg["preferred_margin_mm"]), 1),
-                 width_mm=round(width, 1), width_margin_mm=round(per_side, 1), reach_ok=False, collision_ok=None, score=0.0, reasons=[])
+                 width_mm=round(width, 1), width_margin_mm=round(per_side, 1), reach_ok=None, collision_ok=None, score=0.0, reasons=[])
         if per_side < cfg["margin_mm"]:
             c["reasons"].append("width_beyond_jaw_opening")
             out["rejected"].append(c)
             continue
-        ok, _, err = arm.reach(arm.home, np.array(tcp) / 1000.0, math.radians(yaw))
-        c["reach_ok"], c["tcp_error_mm"] = bool(ok), round(float(err) * 1000, 2)
-        if not ok:
-            c["reasons"].append("out_of_reach")
+        if reach_fn is None:
+            c["reasons"].append("reach_unchecked")
+        else:
+            c["reach_ok"] = bool(reach_fn(tcp[0] / 1000.0, tcp[1] / 1000.0, tcp[2] / 1000.0, yaw))
+            if not c["reach_ok"]:
+                c["reasons"].append("out_of_reach")
         if cfg["fixed_boxes_mm"] is None:
             c["reasons"].append("collision_unchecked")
         else:
@@ -133,8 +146,8 @@ def grasp_candidates(model: dict, config: dict | None = None, arm=None) -> dict:
             c["collision_ok"] = hit is None
             if hit:
                 c["reasons"].append("collision_" + hit)
-        c["score"] = round(conf * (0.5 + 0.5 * min(per_side / cfg["preferred_margin_mm"], 1.0)) - 0.001 * c["tcp_error_mm"], 4)
-        (out["candidates"] if c["reach_ok"] and c["collision_ok"] is not False else out["rejected"]).append(c)
+        c["score"] = round(conf * (0.5 + 0.5 * min(per_side / cfg["preferred_margin_mm"], 1.0)), 4)
+        (out["candidates"] if c["reach_ok"] is not False and c["collision_ok"] is not False else out["rejected"]).append(c)
     key = lambda c: (-c["score"], c["width_mm"], c["yaw_deg"])  # noqa: E731
     out["candidates"].sort(key=key)
     out["rejected"].sort(key=key)
