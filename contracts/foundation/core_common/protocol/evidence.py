@@ -49,6 +49,7 @@ class ValueEvidence(BaseModel):
     sampled_at: Optional[str] = None
     evidence: EvidenceState = EvidenceState.UNAVAILABLE
     stale_after_s: float = 0.0
+    sample_age_s: Optional[float] = None
 
 
 def _iso(unix_s: float) -> str:
@@ -68,10 +69,13 @@ def judge(
     if received_at is None:
         return ValueEvidence(evidence=EvidenceState.DISCONNECTED, stale_after_s=stale_after_s)
     stamp = _iso(received_at)
-    if now - received_at <= stale_after_s:
+    if 0 <= now - received_at <= stale_after_s:
+        valid_sample = sampled_at is not None and 0 <= now - sampled_at <= stale_after_s
+        ref = sampled_at if valid_sample else received_at
         return ValueEvidence(
             received_at=stamp, evidence=EvidenceState.FRESH, stale_after_s=stale_after_s,
-            sampled_at=(_iso(sampled_at) if sampled_at is not None and 0 <= now - sampled_at <= stale_after_s else None),
+            sampled_at=(_iso(sampled_at) if valid_sample else None),
+            sample_age_s=round(now - ref, 4),
         )
     return ValueEvidence(
         received_at=stamp, evidence=EvidenceState.DELAYED, stale_after_s=stale_after_s

@@ -15,6 +15,8 @@ TRAVEL_RUN_CEILING_M = 0.25  # approval_trials.TRAVEL_RUN_CEILING_M; test_speed_
 SETTINGS = {
     "manual_linear": ("manual_linear", "max_linear", True),
     "manual_angular": ("manual_angular", "max_angular", True),
+    "fleet_linear": ("fleet_linear", "max_linear", False),
+    "fleet_angular": ("fleet_angular", "max_angular", False),
     "trial_linear": ("approval_linear", "max_linear", False),
     "trial_angular": ("approval_angular", "max_angular", False),
     "trial_travel_m": ("approval_travel_m", TRAVEL_RUN_CEILING_M, False),

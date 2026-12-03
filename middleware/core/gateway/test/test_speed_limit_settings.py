@@ -324,3 +324,18 @@ def test_the_limits_route_lets_an_operator_set_only_the_manual_speeds(client, ov
     assert tc.put("/api/v1/safety/limits", headers=OPERATOR, json={"fleet_loss_policy": "HOLD"}).status_code == 403
     event = [e for e in svc.events.history() if e.type == "config.changed"][-1]
     assert event.data["changes"] == {"manual_linear": 0.1} and event.data["by"]
+
+
+def test_operator_sets_fleet_speeds_within_ceiling_and_effective_caps_obey_approval(client, overlay):
+    tc, svc = client
+    res = tc.put("/api/v1/safety/speed-limits", headers=OPERATOR, json={"fleet_linear": 0.16, "fleet_angular": 0.65})
+    assert res.status_code == 200, res.text
+    limits = res.json()["limits"]
+    assert (limits["fleet_linear"], limits["fleet_angular"]) == (0.16, 0.65)
+    assert (limits["effective_fleet_linear"], limits["effective_fleet_angular"]) == (0.16, 0.65)
+    svc.safety.limits.approved_linear, svc.safety.limits.approved_angular = 0.09, 0.40
+    bounded = tc.get("/api/v1/safety/state", headers=VIEWER).json()["limits"]
+    assert (bounded["effective_fleet_linear"], bounded["effective_fleet_angular"]) == (0.09, 0.40)
+    assert tc.put("/api/v1/safety/speed-limits", headers=OPERATOR, json={"fleet_linear": 0}).status_code == 400
+    assert tc.put("/api/v1/safety/speed-limits", headers=OPERATOR, json={"fleet_linear": 0.25}).status_code == 400
+    assert tc.put("/api/v1/safety/speed-limits", headers=OPERATOR, json={"fleet_angular": 0.90}).status_code == 400

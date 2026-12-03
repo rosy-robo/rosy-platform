@@ -62,9 +62,6 @@ class TrippableFence(StopFence, Protocol):
     def snapshot(self, *, workcell_id: str, instance_id: str) -> LocalStopSnapshot: ...
 
 
-
-
-
 Planner = Callable[[ActionGrant], Sequence[Mapping[str, object]]]
 _SCALAR_TYPES = (int, float)
 _VALID_GRIP_VALUES = frozenset({"open", "close"})
@@ -84,7 +81,7 @@ class DynamixelPort(_DynamixelMotion):
                  kinematics: OmxKinematics | None = None,
                  sleep: Callable[[float], None] | None = None,
                  start: Callable[[Callable[[], None]], None] | None = None,
-                 claims: _BusClaims = BUS_CLAIMS) -> None:
+                 claims: _BusClaims = BUS_CLAIMS, clock: Callable[[], float] | None = None) -> None:
         if not config.enabled or config.velocity_limits is None:
             raise ValueError("real port needs an enabled owner policy with velocity limits")
         if len(config.joint_names) != len(hardware.joint_ids):
@@ -106,7 +103,7 @@ class DynamixelPort(_DynamixelMotion):
             self.tracking = tracking
             self._vel = config.velocity_limits  # capped only while a stop test runs
             self.kinematics = kinematics or OmxKinematics.load()
-            self.sleep = sleep or time.sleep
+            self.sleep, self.clock = sleep or time.sleep, clock or time.monotonic
             self.start = start or (lambda fn: threading.Thread(target=fn, daemon=True).start())
             self._bus_lock = threading.Lock()
             self._state_lock = threading.RLock()

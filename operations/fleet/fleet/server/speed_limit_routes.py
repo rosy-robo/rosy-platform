@@ -17,6 +17,8 @@ class ManualSpeedRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     manual_linear: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     manual_angular: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    fleet_linear: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    fleet_angular: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
 
 def install_speed_limit_routes(app, *, console, require_operator, named_guard) -> None:

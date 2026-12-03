@@ -155,11 +155,15 @@ def _safety_payload(svc: CoreServicesLike) -> dict:
             "max_angular": svc.safety.limits.max_angular,
             "manual_linear": svc.safety.limits.manual_linear,
             "manual_angular": svc.safety.limits.manual_angular,
+            "fleet_linear": svc.safety.limits.fleet_linear,
+            "fleet_angular": svc.safety.limits.fleet_angular,
             # D-1005: sealed measured speeds (null: nothing binds), what drives now, the trial settings.
             "approved_linear": svc.safety.limits.approved_linear,
             "approved_angular": svc.safety.limits.approved_angular,
             "effective_manual_linear": min(svc.safety.limits.manual_linear, svc.safety.limits.approved_caps()[0]),
             "effective_manual_angular": min(svc.safety.limits.manual_angular, svc.safety.limits.approved_caps()[1]),
+            "effective_fleet_linear": min(svc.safety.limits.fleet_linear, svc.safety.limits.approved_caps()[0]),
+            "effective_fleet_angular": min(svc.safety.limits.fleet_angular, svc.safety.limits.approved_caps()[1]),
             "trial_linear": svc.safety.limits.approval_linear,
             "trial_angular": svc.safety.limits.approval_angular,
             "trial_travel_m": svc.safety.limits.approval_travel_m,
@@ -229,6 +233,8 @@ class SpeedLimitsRequest(BaseModel):
     model_config = {"extra": "forbid"}
     manual_linear: float | None = None
     manual_angular: float | None = None
+    fleet_linear: float | None = None
+    fleet_angular: float | None = None
     trial_linear: float | None = None
     trial_angular: float | None = None
     trial_travel_m: float | None = None

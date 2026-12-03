@@ -494,7 +494,8 @@ async def _planned_stop_goal(self, robot_id, client, caps, target, attempt_id, s
                 if any(current.get(key) != scope[key] for key in ("lease_id", "trip_id", "job_id")):
                     raise HubError("COMMAND_REJECTED", "LINE_HANDOFF_LEASE_CHANGED")
             _check_stop_binding(self, robot_id, state, binding, lane_trip=scope is not None)
-            site_corridor(self, robot_id, state, binding, scope, target[:2], peers, route=route)
+            site_corridor(self, robot_id, state, binding, scope, target[:2], peers,
+                          route=route, peer_elapsed_s=self._clock() - observed_at)
 
         check_binding()
         with dispatch_guard(check_binding, paths={endpoint}):

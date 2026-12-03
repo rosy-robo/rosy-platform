@@ -61,3 +61,12 @@ def test_unknown_robot_and_non_operator_are_refused():
     client = Client()
     assert _app(client, allowed=False).put("/api/fleet/robots/rosy_45/speed-limits",
                                            json={"manual_linear": 0.1}).status_code == 403 and client.calls == []
+
+
+def test_fleet_speeds_forward_to_core_and_reject_non_positive():
+    client = Client()
+    res = _app(client).put("/api/fleet/robots/rosy_45/speed-limits", json={"fleet_linear": 0.18, "fleet_angular": 0.7})
+    assert res.status_code == 200
+    assert client.calls == [{"fleet_linear": 0.18, "fleet_angular": 0.7, "operator_name": "person-a"}]
+    assert _app(Client()).put("/api/fleet/robots/rosy_45/speed-limits", json={"fleet_linear": 0}).status_code in (400, 422)
+    assert _app(Client()).put("/api/fleet/robots/rosy_45/speed-limits", json={"fleet_angular": -0.1}).status_code in (400, 422)

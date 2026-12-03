@@ -99,3 +99,16 @@ def test_pass_through_stop_keeps_no_stripe_but_the_terminal_stop_does():
     default = speed_table(SiteMap.model_validate(site_map), [("lower", True, 0.0, 1.0)], start_mps=math.inf,
                           stop_at_end=False)
     assert {"S4", "S3"} <= {r["place"] for r in default["stripes"]}
+
+
+def test_custom_kinematic_and_stripe_kwargs_override_nominal_profile_and_validate():
+    import pytest
+    base = speed_table(site(), [("lower", True, 0.0, 1.0)], start_mps=0.15)
+    faster = speed_table(site(), [("lower", True, 0.0, 1.0)], start_mps=0.15, decel_mps2=0.6, accel_mps2=0.6)
+    assert at(faster, 0.92) > at(base, 0.92)
+    milder = speed_table(site(), [("lower", True, 0.0, 1.0)], start_mps=math.inf, stop_at_end=False,
+                         stripe_half_m=0.04, stripe_mps=0.08)
+    assert at(milder, 1.0) == pytest.approx(0.08, abs=0.002)
+    for bad in ({"decel_mps2": 0.0}, {"accel_mps2": -0.1}, {"stripe_mps": float("nan")}, {"stripe_half_m": True}):
+        with pytest.raises(ValueError):
+            speed_table(site(), [("lower", True, 0.0, 1.0)], **bad)

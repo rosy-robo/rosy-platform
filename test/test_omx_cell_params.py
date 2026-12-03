@@ -155,3 +155,17 @@ def test_live_bench_cell_params_keys_validate():
     bad_flag["params"]["calibrate.remap_depth_veto"]["value"] = 2
     with pytest.raises(ValueError, match="outside"):
         prm.validate(bad_flag)
+
+
+def test_operational_cycle_timing_params_validate_and_stay_locked():
+    import cell_params_web as web
+    data = {"schema": prm.SCHEMA, "params": {
+        "worker.poll_interval_s": {"value": 0.8, "unit": "s", "source": "tuned", "evidence": "2026-12-01 poll tuning"},
+        "runner.settle_s": {"value": 2.0, "unit": "s", "source": "measured", "evidence": "2026-12-01 settle trace"},
+        "transfer.shed_retry_s": {"value": 0.5, "unit": "s", "source": "tuned", "evidence": "2026-12-01 backoff"},
+        "cycle.tick_s": {"value": 0.25, "unit": "s", "source": "tuned", "evidence": "2026-12-01 cycle rate"},
+    }}
+    vals = prm.validate(data)
+    assert vals == {"worker.poll_interval_s": 0.8, "runner.settle_s": 2.0, "transfer.shed_retry_s": 0.5, "cycle.tick_s": 0.25}
+    for name in vals:
+        assert web.lock_reason(name)

@@ -180,12 +180,12 @@ def _grant(workcell="omx-1", instance="omx-1-control", generation=8):
 
 
 def _port(bus=None, *, plan=None, rec=PASSED, claims=None, config=None,
-          device="/dev/serial/by-id/usb-FAKE-ARM-0", fence=None, tracking=Tracking()):
+          device="/dev/serial/by-id/usb-FAKE-ARM-0", fence=None, tracking=Tracking(), clock=None):
     plan = plan if plan is not None else [{"pose": [0.1, 0.0, 0.0, 0.0, 0.0]}]
     return DynamixelPort(
         bus or FakeBus(), device=device, config=config or _config(), store=FakeStore(rec),
         planner=lambda grant: plan, stop_fence=fence or Fence(), tracking=tracking,
-        sleep=lambda s: None, start=lambda fn: fn(), claims=claims or _BusClaims())
+        sleep=lambda s: None, start=lambda fn: fn(), claims=claims or _BusClaims(), clock=clock)
 
 
 def _armed(bus=None, *, fence=None, **kwargs):
@@ -883,3 +883,42 @@ def test_hold_after_an_operator_stop_keeps_the_operator_stop_record(tmp_path):
     snap = controller.snapshot(workcell_id="omx-1", instance_id="omx-1-control")
     assert snap.reason == "OPERATOR_STOP" and snap.source == StopRequestSource.FLEET
     assert snap.state == "LOCAL_LATCHED"
+
+
+def test_dynamixel_motion_sleeps_only_residual_period_and_skips_overrun():
+    now, sleeps = [100.0], []
+    bus = FakeBus()
+    orig_sync_read = bus.sync_read
+
+    def slow_read(ids, addr, size):
+        if addr == ADDR_PRESENT:
+            now[0] += 0.008
+        return orig_sync_read(ids, addr, size)
+
+    bus.sync_read = slow_read
+    fence = Fence((2, 7), open_=False)
+    port = _armed(bus, fence=fence, tracking=Tracking(period_s=0.02, arrive_s=0.04, arrive_rad=0.05),
+                  clock=lambda: now[0])
+    port.sleep = lambda s: (sleeps.append(s), now.__setitem__(0, now[0] + s))
+    assert port.submit(_grant()).accepted is True
+    assert len(sleeps) == 3 and sleeps[0] == pytest.approx(0.004, abs=1e-6) and all(
+        s == pytest.approx(0.012, abs=1e-6) for s in sleeps[1:]
+    )
+
+    # Overrun (> period_s) skips sleep completely.
+    now2, sleeps2 = [200.0], []
+    bus2 = FakeBus()
+    orig_sr2 = bus2.sync_read
+
+    def very_slow_read(ids, addr, size):
+        if addr == ADDR_PRESENT:
+            now2[0] += 0.025
+        return orig_sr2(ids, addr, size)
+
+    bus2.sync_read = very_slow_read
+    fence2 = Fence((2, 7), open_=False)
+    port2 = _armed(bus2, fence=fence2, plan=[{"pose": [0.05, 0.0, 0.0, 0.0, 0.0]}],
+                   tracking=Tracking(period_s=0.02, arrive_s=0.04, arrive_rad=0.1), clock=lambda: now2[0])
+    port2.sleep = lambda s: sleeps2.append(s)
+    assert port2.submit(_grant()).accepted is True
+    assert sleeps2 == []

@@ -30,10 +30,16 @@ class CurveCap:
 
 def speed_table(site_map, segments: Sequence[tuple[str, bool, float, float]], *,
                 curve_caps: Sequence[CurveCap] = (), start_mps: float = 0.0, closed: bool = False,
-                stop_at_end: bool = True, stop_place_ids=None) -> dict:
+                stop_at_end: bool = True, stop_place_ids=None,
+                decel_mps2: float = DECEL_MPS2, accel_mps2: float = ACCEL_MPS2,
+                stripe_half_m: float = STRIPE_HALF_M, stripe_mps: float = STRIPE_MPS) -> dict:
     """``closed``: the segments form a loop, so nothing stops at the end and braking wraps around.
     ``stop_place_ids``: when given, only these ``stop`` places get the stripe cap (a pass-through stop line would
     dip 0.15 -> 0.05 -> 0.15 and collapse the Nav2 lookahead); ``slow`` places always do. None: every stop place."""
+    for name, val in (("decel_mps2", decel_mps2), ("accel_mps2", accel_mps2),
+                      ("stripe_half_m", stripe_half_m), ("stripe_mps", stripe_mps)):
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val <= 0:
+            raise ValueError(f"{name} must be a positive finite number")
     edges = {e.id: e for e in site_map.edges}
     stops = [(p.id, p.x, p.y) for p in site_map.places if p.kind == "slow" or (p.kind == "stop" and (stop_place_ids is None or p.id in stop_place_ids))]   # slow: stripe, no stop
     caps = sorted(curve_caps, key=lambda c: c.radius_m)
@@ -69,18 +75,18 @@ def speed_table(site_map, segments: Sequence[tuple[str, bool, float, float]], *,
             stripes.append({"place": stop_id, "s_m": round(crossing, 3)})
             for i, distance in enumerate(s):
                 d = abs(distance - crossing)
-                if (min(d, s[-1] - d) if closed else d) <= STRIPE_HALF_M + 1e-9:
-                    limit[i] = min(limit[i], STRIPE_MPS)
+                if (min(d, s[-1] - d) if closed else d) <= stripe_half_m + 1e-9:
+                    limit[i] = min(limit[i], stripe_mps)
     n = len(limit)
     if not closed and stop_at_end:
         limit[-1] = 0.0
     for k in range(2 * n - 2 if closed else n - 1, 0, -1):    # brake before what comes next; twice round a loop
         i, j = (k - 1) % n, k % n
-        limit[i] = min(limit[i], math.sqrt(limit[j] ** 2 + 2 * DECEL_MPS2 * max(0.0, s[j] - s[i])))
+        limit[i] = min(limit[i], math.sqrt(limit[j] ** 2 + 2 * decel_mps2 * max(0.0, s[j] - s[i])))
     v = list(limit) if closed else [min(limit[0], start_mps)] + limit[1:]
     for k in range(1, 2 * n if closed else n):     # cannot be faster than the start allows
         i, j = (k - 1) % n, k % n
-        v[j] = min(v[j], math.sqrt(v[i] ** 2 + 2 * ACCEL_MPS2 * max(0.0, s[j] - s[i])))
+        v[j] = min(v[j], math.sqrt(v[i] ** 2 + 2 * accel_mps2 * max(0.0, s[j] - s[i])))
     rows = [(0.0, v[0])]
     for i in range(1, len(v)):
         if abs(v[i] - rows[-1][1]) >= CHANGE_MPS or i == len(v) - 1:
