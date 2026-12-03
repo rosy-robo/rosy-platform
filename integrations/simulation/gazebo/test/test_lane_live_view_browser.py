@@ -166,3 +166,4 @@ def test_route_progress_waits_for_data_and_clears_last_measurement(viewer_url):
         assert page.locator('#progressBar').evaluate('node=>node.style.width') == '0%'
         expect(page.locator('#curKey')).to_have_text('')
         browser.close()
+# CI proof only (draft PR, never merged)

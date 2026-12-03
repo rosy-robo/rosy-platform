@@ -218,3 +218,4 @@ def test_sim_gripper_presets_slider_and_badge_through_the_real_api():
         assert [goal.position for goal in runtime.gripper_goals] == [0.5, 1.0, 0.1, 0.0]
         assert runtime.refused == []
         assert errors == [], errors
+# CI proof only (draft PR, never merged)

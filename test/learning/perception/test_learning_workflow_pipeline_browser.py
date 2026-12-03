@@ -134,3 +134,4 @@ collection_intake.prepare_native(collections,tmp/'prepared','local/synthetic-bro
         server.shutdown()
         server.server_close()
         thread.join(timeout=5)
+# CI proof only (draft PR, never merged)
