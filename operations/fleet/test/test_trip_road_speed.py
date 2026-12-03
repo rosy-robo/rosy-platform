@@ -189,5 +189,29 @@ def test_renew_builds_the_profile_with_only_the_request_terminal_stop_striped():
     rows = profile({"to": "B"}, False)
     assert slowest(rows, .4, .6) is None or slowest(rows, .4, .6) >= .15   # pass-through P: no stripe
     assert min(v for _, v in rows) <= .05                                    # terminal B keeps its stripe
-    rows = profile({"to": "B"}, True)                                        # repeat: every stripe stays
-    assert slowest(rows, .4, .6) <= .05
+    rows = profile({"to": "B"}, True)                                        # B-3: repeat drops stop stripes
+    assert min(v for _, v in rows) >= .15
+
+
+def test_repeat_keeps_slow_place_stripes_while_dropping_stop_place_stripes():
+    site = SiteMap.model_validate({"schema": "rosy.site_map/1", "map_id": "road",
+        "places": [
+            dict(id="A", name="A", x=0.0, y=0.0, kind="stop"),
+            dict(id="S_slow", name="S_slow", x=0.4, y=0.0, kind="slow"),
+            dict(id="P_stop", name="P_stop", x=0.7, y=0.0, kind="stop"),
+            dict(id="B", name="B", x=1.0, y=0.0, kind="stop"),
+        ],
+        "edges": [{"id": "AB", "from": "A", "to": "B", "polyline": [[0, 0], [1, 0]], "direction": "one_way",
+                   "width_m": .1, "speed_cap_mps": .15}]})
+    pose = NS(x=.1, y=0., map_id="road", state="LOCALIZED", odom_stamp=9.8)
+    live = NS(request={"to": "B"}, repeat=True, open=True, active_route={"road_speed_owner": "run"},
+              view={"robot_id": "first", "detail": {}}, route_rev=0, trim_m=0.,
+              segments=[dict(edge_id="AB", forward=True, s_from=0., s_to=1.)], progress=lambda idx, s: s)
+    async def update(_rid, cid, _grant):
+        return {"renewed": True, "correlation_id": cid}
+    runner = NS(_clock=lambda: 10., _roster=lambda: ["first"], _live={}, _call=lambda coro: coro,
+                _store=NS(active=lambda: (1, site), rules=NS(active_rules=lambda: None)))
+    asyncio.run(RoadSpeed(NS(arbitrated_pose=lambda _rid: None), update).renew(runner, live, (1, site), 0, .1, pose))
+    rows = live.road_profile
+    assert min(v for d, v in rows if .30 <= d <= .50) <= .05                 # slow place keeps its stripe
+    assert min(v for d, v in rows if .65 <= d <= 1.0) >= .15                 # stop places have no stripe on repeat

@@ -127,3 +127,67 @@ def test_a_charge_bay_parking_trip_starts_at_critical_battery_as_charge_return_b
                       request=row["request"], result=row["result"])
     view = run(runner.start("p2", "bob"))
     assert view["purpose"] == "charge_return"
+
+
+def test_cached_battery_forces_refresh_when_cache_age_pushes_reading_past_stale_limit():
+    """B-4: sample_age_s=3.5 + cache_age=2.0 > 5.0 must refresh from the robot instead of failing as evidence_old."""
+    import asyncio
+    from fakes import FakeClock
+    from fleet.server.console_view import CapabilityDisplay
+    from fleet.server.trip_start_checks import cached_battery
+
+    class Robot:
+        def __init__(self, clock):
+            self.clock = clock
+            self.replies = []
+            self.calls = 0
+
+        async def power_health(self):
+            self.calls += 1
+            return {"battery": self.replies.pop(0)}
+
+    async def exercise():
+        clock = FakeClock()
+        robot = Robot(clock)
+        display = CapabilityDisplay({"rosy_60": robot}, clock, read_method="power_health",
+                                    refresh_s=1.0, max_age_s=5.0, age_from_request=True)
+        read = cached_battery(SimpleNamespace(power_health_display=display))
+
+        robot.replies.append({"evidence": "fresh", "sample_age_s": 3.5, "stale_after_s": 5.0,
+                              "level": "ok", "percent": 80.0})
+        first = await read("rosy_60")
+        assert battery_refusal(first) is None and robot.calls == 1
+
+        # 2.0 s later: cached reading would compute 3.5 + 2.0 = 5.5 > 5.0 (evidence_old), so it must wait for refresh.
+        clock.advance(2.0)
+        robot.replies.append({"evidence": "fresh", "sample_age_s": 0.5, "stale_after_s": 5.0,
+                              "level": "ok", "percent": 80.0})
+        refreshed = await read("rosy_60")
+        assert robot.calls == 2
+        assert battery_refusal(refreshed) is None and refreshed["age_s"] == 0.0
+
+        # Even below refresh_s (0.5 s < 1.0 s), sample_age_s=4.6 + 0.5 = 5.1 > 5.0 forces a refresh.
+        display.cache["rosy_60"] = (clock() - 0.5, {"battery": {"evidence": "fresh", "sample_age_s": 4.6,
+                                                                 "stale_after_s": 5.0, "level": "ok", "percent": 80.0}})
+        robot.replies.append({"evidence": "fresh", "sample_age_s": 0.2, "stale_after_s": 5.0,
+                              "level": "ok", "percent": 80.0})
+        below_refresh = await read("rosy_60")
+        assert robot.calls == 3
+        assert battery_refusal(below_refresh) is None and below_refresh["age_s"] == 0.0
+
+        # Critical level or genuinely stale robot still refuses fail-closed without bypassing battery_refusal.
+        clock.advance(0.5)
+        calls_before = robot.calls
+        display.cache["rosy_60"] = (clock() - 0.5, {"battery": {"evidence": "fresh", "sample_age_s": 0.5,
+                                                                 "stale_after_s": 5.0, "level": "critical", "percent": 8.0}})
+        assert battery_refusal(await read("rosy_60")) == "level_critical"
+        assert robot.calls == calls_before
+
+        robot.replies.append({"evidence": "stale", "sample_age_s": 6.0, "stale_after_s": 5.0,
+                              "level": "ok", "percent": 100.0})
+        display.cache["rosy_60"] = (clock() - 0.5, {"battery": {"evidence": "stale", "sample_age_s": 5.5,
+                                                                 "stale_after_s": 5.0, "level": "ok", "percent": 100.0}})
+        assert battery_refusal(await read("rosy_60")) == "evidence_stale"
+        await display.aclose()
+
+    asyncio.run(exercise())

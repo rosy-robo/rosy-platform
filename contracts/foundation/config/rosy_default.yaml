@@ -99,8 +99,8 @@ line_follow:                       # D-143 selected-source, fail-closed policy
   cruise_speed: 0.08               # straight-line target; reduced by curve/confidence
   max_linear: 0.10                 # conservative Pinky Pro host default (m/s)
   steering_gain: 0.80
-  max_angular: 0.70                # ceiling; the live cap is min(this, safety.manual_angular)
-  max_angular_follows_manual: true # D-344 §13: follow the D-342 manual-limit ladder; false = max_angular only
+  max_angular: 0.70                # ceiling; when max_angular_follows_manual is true, clipped by safety.manual_angular
+  max_angular_follows_manual: false # A-2: decoupled from manual-limit ladder; true = clip by safety.manual_angular
   lane_auto_min_manual_angular: 0.30  # D-344 §13: lane auto only at ladder L1+ (else HOLD limit_level_too_low).
                                    # 0 disables this floor; max_angular_follows_manual: false does NOT bypass it
   min_confidence: 0.35

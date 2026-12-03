@@ -145,7 +145,7 @@ def test_stale_heartbeat_falls_back_to_rest():
     row = console.hub.registry.record("rosy_01")
     row.online = True
     row.snapshot = StateSnapshot(robot_id="rosy_01")
-    row.last_heartbeat_monotonic = clock() - 3.0  # 기본 3.0 s 지나서 stale
+    row.last_heartbeat_monotonic = clock() - 1.5  # 기본 1.5 s 지나서 stale (STALE_POSE_S=2.0 s 이전 갱신)
 
     snap = run(console.snapshot())
 
@@ -215,11 +215,11 @@ def test_snapshot_marks_when_each_state_was_observed():
     console = _console(hub_robot, rest_robot, down, clock=clock)
     row = console.hub.registry.record("rosy_01")
     row.online, row.snapshot = True, StateSnapshot(robot_id="rosy_01")
-    row.last_heartbeat_monotonic = clock() - 2.0
+    row.last_heartbeat_monotonic = clock() - 1.0
 
     rows = {r["robot_id"]: r for r in run(console.snapshot())["robots"]}
 
-    assert rows["rosy_01"]["_state_mono"] == clock() - 2.0   # heartbeat time, not gather time
+    assert rows["rosy_01"]["_state_mono"] == clock() - 1.0   # heartbeat time, not gather time
     assert rows["rosy_02"]["_state_mono"] == clock()          # REST: read just now
     assert "_state_mono" not in rows["rosy_03"]
 
@@ -230,7 +230,7 @@ def test_snapshot_refreshes_hub_state_updated_during_slow_rest_gather():
     console = _console(hub_robot, slow_rest, clock=clock)
     row = console.hub.registry.record("rosy_01")
     row.online, row.snapshot = True, StateSnapshot(robot_id="rosy_01", seq=1)
-    row.last_heartbeat_monotonic = clock() - 2.5
+    row.last_heartbeat_monotonic = clock() - 1.0
 
     orig_state = slow_rest.state
 
@@ -255,16 +255,16 @@ def test_state_route_ages_a_cached_hub_row_and_hides_the_internal_stamp(tmp_path
     console = _stuck_console(robot, clock=clock)
     row = console.hub.registry.record("rosy_01")
     row.online, row.snapshot = True, StateSnapshot(robot_id="rosy_01")
-    row.last_heartbeat_monotonic = clock() - 2.0
+    row.last_heartbeat_monotonic = clock() - 1.0
     client, _ = _named_app(console, tmp_path)
 
     first = client.get("/api/fleet/state", headers=_auth(VIEWER))
     clock.advance(0.5)                                        # still inside SharedGather's 1 s
     second = client.get("/api/fleet/state", headers=_auth(VIEWER))
 
-    assert first.json()["robots"][0]["state_age_s"] == 2.0
+    assert first.json()["robots"][0]["state_age_s"] == 1.0
     body = second.json()
-    assert body["robots"][0]["state_age_s"] == 2.5
+    assert body["robots"][0]["state_age_s"] == 1.5
     assert body["gathered_at"] == first.json()["gathered_at"] > 0  # gather time, not response time
     assert "_state_mono" not in first.text and "_state_mono" not in second.text
 
