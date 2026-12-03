@@ -994,7 +994,8 @@ def test_harness_yaml_module_added_only_selects_its_suites_not_full():
                    "    functional: [*p]\n"), "anchor, alias or merge key"),
     (_harness_with("  - name: zz_added\n    path: operations/zz_added\n    <<: {tests: [test/architecture]}\n"),
      "anchor, alias or merge key"),
-    (_harness_with("  - name: zz_added\n    path: operations/zz_added\n    tests: [middleware/perception/test]\n"),
+    # a suite the full tier --ignores (CI_FULL_EXCLUDED); sensing gates since 2026-12-04
+    (_harness_with("  - name: zz_added\n    path: operations/zz_added\n    tests: [middleware/devices/pinky/bringup/test]\n"),
      "not in CI's gating full matrix"),
 ], ids=["modified", "overlap", "duplicate", "anchor", "no-tests", "other-key", "unparsable",
         "duplicate-key", "alias", "merge-key", "not-ci-gated"])
