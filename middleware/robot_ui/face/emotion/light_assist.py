@@ -2,13 +2,14 @@
 
 from PIL import Image, ImageDraw
 
+from .lcd_primitives import _fit
+from .rosy_lcd_tokens import LIGHT_ASSIST_BG, _BG
+
 
 def render_light_assist(size=(320, 240)):
     """White fill and a bulb symbol; no claim of camera recognition."""
-    from .info_screen import _BG, _fit
-
     width, height = size
-    image = Image.new("RGB", size, (255, 255, 255))
+    image = Image.new("RGB", size, LIGHT_ASSIST_BG)
     draw = ImageDraw.Draw(image)
     cx, cy = width // 2, height // 2 - 24
     draw.ellipse((cx - 25, cy - 30, cx + 25, cy + 20), outline=_BG, width=4)

@@ -37,7 +37,7 @@ def test_native_export_tracks_canonical_tokens_and_rejects_non_scalar_roles(tmp_
     colours = (folder / "RosyTokenColors.kt").read_text()
     assert "TextLabel = 14.0f" in metrics and "TargetSecondary = 48.0f" in metrics
     assert "InsetButton = 12.0f" in metrics and "Line14Alpha = 0.14f" in metrics
-    assert "Ground = 0xFF101214.toInt()" in colours
+    assert "Ground = 0xFF111113.toInt()" in colours
     canonical.write_text(css.replace("--space-3: 12px;", "--space-3: 16px;"), encoding="utf-8")
     second = run()
     assert second.returncode == 0, second.stdout + second.stderr

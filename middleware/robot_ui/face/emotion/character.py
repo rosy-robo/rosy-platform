@@ -13,13 +13,11 @@ from math import cos, pi, sin
 
 from PIL import Image, ImageDraw
 
+from .rosy_lcd_tokens import BLACK, BLUSH, CATCH, PINK
+
 
 SIZE = (320, 240)
 SCALE = 3
-PINK = (238, 79, 203)  # #ee4fcb
-BLUSH = (132, 36, 108)  # warm rose cheek accent (luma ~73, below 32x24 threshold)
-BLACK = (0, 0, 0)
-CATCH = (255, 236, 248)
 NAMES = ("hello", "basic", "angry", "bored", "fun", "happy", "interest", "sad",
          # Situation faces: face_screen.situation_face picks them; cheer is a group greeting.
          "doze", "scan", "lost", "worry", "lowbat", "cheer", "thinking", "searching")
