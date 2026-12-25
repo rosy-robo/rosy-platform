@@ -2,15 +2,13 @@
  * Fleet cockpit C23 right robot dock + C24 left push/sheet robot panel adapter.
  * Connects the shared selection store (C18) with mobile robots and observed OMX arms.
  */
-import { html, render as renderDom } from "/common/vendor/htm-preact.esm.min.js";
-import { UiButton } from "/common/preact-ui.js";
 import { createRobotDock } from "/console/assets/robot-dock.js";
 import { createRobotPanel } from "/console/assets/robot-panel.js";
-import { Robot3dHost, TelemetryChartHost, PanelKvList } from "/console/assets/cockpit-hosts.js";
+import { createRobot3dHost, createTelemetryChartHost, renderPanelKvList } from "/console/assets/cockpit-hosts.js";
 import { createMotorHealthState, renderMotorHealth } from "/common/motor-health.js";
 import { robotProfile, armEffectivePose, armPositionLine, armCameraChannels, mobileCameraChannels } from "/console/assets/robot-profile.js";
-import { EVIDENCE_LABEL } from "/common/core_ui_logic.js";
-import { node } from "/common/control-dom.js";
+import { setOff } from "/common/cause-line.js";
+import { action, node, patchAttr, patchText, reconcileChildren } from "/common/control-dom.js";
 import { armIncidentAlertRows } from "/console/assets/arm-incident-clear.js";
 import { createArmCommandSection, createCellObjectStager, syncArmCameraOverlay } from "/console/assets/arm-cell-controls.js";
 import { cardTripLine } from "./card-trip.js";
@@ -18,7 +16,7 @@ import { createCellFrameFeed } from "/console/assets/cell-frames.js";
 import { robotMapPose, robotPoseText, sitePoseText } from "./localization-badge.js";
 import { createLocalizationPanel } from "./localization-panel.js";
 import { OMX_CELL_DEFS, createFrontCamera } from "./roster-cards.js";
-import { rosterPower } from "./roster-presentation.js";
+import { buildTelemetryProps, rosterPower } from "./roster-presentation.js";
 import { staleAgeS } from "./state-age.js";
 
 export function createRosterWorkspace({ scope, el, view, auth, selection, call, render, roster, manualControl, log, confirmedAction, objectHighlight = null, onCellChanged = null, isOperator = () => false, namedReason = () => "", openQueueRow = null }) {
@@ -28,31 +26,30 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   const camFeed = createCellFrameFeed({ call, scope, intervalMs: 2000 });
   camFeed.setRunning(false);
   const armHealthState = createMotorHealthState();
-  const faultsBox = document.createElement("ul");
-  faultsBox.className = "robot-fault-list";
-  const statusWrap = document.createElement("div");
-  statusWrap.className = "robot-panel-status-wrap";
-  const twinSlot = document.createElement("div");
-  const telemetrySlot = document.createElement("div");
-  const workspaceBox = document.createElement("div");
+  const faultsBox = node("ul", "", "robot-fault-list");
+  const statusWrap = node("div", "", "robot-panel-status-wrap");
+  const twinHost = createRobot3dHost();
+  const telemetryHost = createTelemetryChartHost();
+  const workspaceBox = node("div", "", "");
   workspaceBox.id = "robot-workspace";
   workspaceBox.setAttribute("aria-label", "선택한 로봇의 작업");
 
-  const cameraBox = document.createElement("div");
-  cameraBox.className = "robot-panel-camera-box";
-  const cameraToggleSlot = document.createElement("div");
-  const camFrame = document.createElement("div");
-  camFrame.className = "omx-inspector-cam-frame";
-  const camImg = document.createElement("img");
-  camImg.className = "omx-inspector-main-cam omx-inspector-cam";
+  const cameraBox = node("div", "", "robot-panel-camera-box");
+  const cameraToggleSlot = node("div");
+  const camButtons = new Map();
+  const camGroup = node("div", "", "omx-inspector-tabs");
+  camGroup.setAttribute("role", "group");
+  cameraToggleSlot.append(camGroup);
+  const camFrame = node("div", "", "omx-inspector-cam-frame");
+  const camImg = node("img", "", "omx-inspector-main-cam omx-inspector-cam");
   camImg.alt = "선택한 로봇 카메라 실시간 영상";
   const camStandby = node("span", "영상 대기", "omx-inspector-cam-standby");
   camStandby.setAttribute("role", "status");
   const camBadge = node("small", "영상 대기 · 클릭하여 연결", "omx-inspector-cam-badge");
-  const camStagingHost = document.createElement("div");
+  const camStagingHost = node("div");
   camFrame.append(camImg, camStandby);
-  const armStatusBox = document.createElement("div");
-  const armHealthBox = document.createElement("section");
+  const armStatusBox = node("div");
+  const armHealthBox = node("section");
   const armCommands = createArmCommandSection({ call, confirmedAction, isOperator, namedReason, log, onChanged: () => { onCellChanged?.(); render(); } });
   const armStager = createCellObjectStager({ scope, call, auth, objectHighlight, confirmedAction, isOperator, namedReason, log, onChange: () => { if (openId) sync(); render(); }, onDispatched: () => onCellChanged?.() });
   const settingsBox = document.createElement("div");
@@ -86,45 +83,8 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
     lastArmStatusSig = "";
     lastSettingsSig = "";
     lastCamToggleSig = "";
-    renderDom(null, twinSlot);
-    renderDom(html`<${TelemetryChartHost} active=${false} />`, telemetrySlot);
-  }
-
-  function buildTelemetryProps(profile, detail) {
-    if (profile.kind === "arm") {
-      const ma = typeof detail?.currentMa === "number" ? detail.currentMa : null;
-      const pwmPct = typeof detail?.pwmPct === "number" ? detail.pwmPct : null;
-      const temp = typeof detail?.tempC === "number" ? detail.tempC : null;
-      const tone = detail?.obsArm?.held || detail?.anc?.held ? "warn" : detail?.obsArm?.hwFaultMotors ? "crit" : "primary";
-      if (ma !== null) {
-        return { id: `arm:${profile.id}:ma`, title: "SERVO · LOAD", readout: `${ma} mA${temp !== null ? ` · ${temp} °C` : ""}`, value: ma, unit: "mA", minBound: null, maxBound: null, tone };
-      }
-      if (pwmPct !== null) {
-        return { id: `arm:${profile.id}:pwm`, title: "SERVO · PWM", readout: `${pwmPct}%${temp !== null ? ` · ${temp} °C` : ""}`, value: pwmPct, unit: "%", minBound: 0, maxBound: 100, tone };
-      }
-      if (temp !== null) {
-        return { id: `arm:${profile.id}:temp`, title: "SERVO · TEMP", readout: `${temp} °C`, value: temp, unit: "°C", minBound: 0, maxBound: 85, tone };
-      }
-      return { id: `arm:${profile.id}`, title: "SERVO · LOAD", readout: "—", value: null, unit: "mA", minBound: null, maxBound: null, tone };
-    }
-    const robot = detail?.robot || {};
-    const power = rosterPower(view, robot, Date.now());
-    const pct = robot.online && !view.stateUnavailable ? power.percent : null;
-    const readout = pct !== null
-      ? `${pct}%${typeof power.voltage === "number" ? ` · ${power.voltage.toFixed(1)}V` : ""}`
-      : !robot.online ? "오프라인"
-      : power.note ? `확인 불가 · ${power.note}` : "확인 불가";
-    return {
-      id: `batt:${profile.id}`,
-      title: "POWER · BATT",
-      readout,
-      value: pct,
-      battery: { percent: pct, charging: power.chargingConfirmed, online: robot.online && !view.stateUnavailable },
-      unit: "%",
-      minBound: 0,
-      maxBound: 100,
-      tone: pct === null ? (robot.online && !view.stateUnavailable ? "warn" : "neutral") : pct <= 15 ? "crit" : pct <= 25 ? "warn" : "primary",
-    };
+    twinHost.dispose();
+    telemetryHost.clear();
   }
 
   function syncTwin(profile, detail) {
@@ -135,21 +95,17 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
       lastSampleStamp = stamp;
       sampleSeq += 1;
     }
-    renderDom(
-      html`<${Robot3dHost}
-        kind=${profile.kind}
-        robotId=${profile.id}
-        selection=${selection}
-        profile=${profile}
-        name=${profile.name}
-        selected=${true}
-        pose=${pose}
-        joints=${joints}
-      />`,
-      twinSlot,
-    );
-    const trace = buildTelemetryProps(profile, detail);
-    renderDom(html`<${TelemetryChartHost} active=${true} ...${trace} sampleSeq=${sampleSeq} />`, telemetrySlot);
+    twinHost.update({
+      kind: profile.kind,
+      robotId: profile.id,
+      selection,
+      profile,
+      name: profile.name,
+      selected: true,
+      pose,
+      joints,
+    });
+    telemetryHost.update({ active: true, ...buildTelemetryProps(view, profile, detail), sampleSeq });
   }
 
   const isWide = () => typeof matchMedia !== "function" || matchMedia("(min-width: 64rem)").matches;
@@ -275,12 +231,25 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   });
 
   function renderCamTabs(label, channels, activeId, kind, optsFor) {
-    renderDom(html`<div class="omx-inspector-tabs" role="group" aria-label=${label}>
-      ${channels.map((ch) => {
-        const extra = optsFor ? optsFor(ch) : {};
-        return html`<${UiButton} key=${ch.id} kind="segment" data-work-read="" aria-pressed=${activeId === ch.id ? "true" : "false"} disabled=${Boolean(extra.disabled)} reason=${extra.reason || ""} onClick=${() => selectCamChannel(kind, ch.id)}>${ch.label}</${UiButton}>`;
-      })}
-    </div>`, cameraToggleSlot);
+    patchAttr(camGroup, "aria-label", label);
+    const keep = new Set();
+    const btns = channels.map((ch) => {
+      const key = `${kind}:${ch.id}`;
+      keep.add(key);
+      let btn = camButtons.get(key);
+      if (!btn) {
+        btn = action(ch.label, () => selectCamChannel(kind, ch.id), "segment");
+        btn.dataset.workRead = "";
+        camButtons.set(key, btn);
+      } else patchText(btn, ch.label);
+      const extra = optsFor ? optsFor(ch) : {};
+      patchAttr(btn, "aria-pressed", activeId === ch.id ? "true" : "false");
+      setOff(btn, Boolean(extra.disabled || extra.reason), extra.reason || "");
+      return btn;
+    });
+    for (const k of camButtons.keys()) if (!keep.has(k)) camButtons.delete(k);
+    reconcileChildren(camGroup, btns);
+    if (cameraToggleSlot.firstElementChild !== camGroup) cameraToggleSlot.replaceChildren(camGroup);
   }
 
   function syncCameraBox(children, visionSpec, overlayCb = null) {
@@ -368,30 +337,20 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
             ? `(${effectivePose.x.toFixed(2)}, ${effectivePose.y.toFixed(2)} m)${typeof def?.reach_m === "number" ? ` · 도달 ${def.reach_m.toFixed(2)} m` : ""}`
             : null;
           const rows = [
-            ["셀", cellId],
-            ["연계 정류장", def?.stationName || profile.place.text],
-            ["위치 · 반경", posReach],
-            ["상태", anc?.cell_status || obsStatus],
-            ["관절", obsArm?.jointsText || anc?.joints_summary],
-            ["서보", motorTxt],
+            ["셀", cellId], ["연계 정류장", def?.stationName || profile.place.text], ["위치 · 반경", posReach],
+            ["상태", anc?.cell_status || obsStatus], ["관절", obsArm?.jointsText || anc?.joints_summary], ["서보", motorTxt],
           ];
           const armSig = `${profile.id}:${JSON.stringify(rows)}`;
           if (armSig !== lastArmStatusSig) {
             lastArmStatusSig = armSig;
-            renderDom(html`<${PanelKvList} rows=${rows} />`, armStatusBox);
+            renderPanelKvList(armStatusBox, rows);
           }
-          const desired = [twinSlot, telemetrySlot, armStatusBox];
-          if (statusWrap.childElementCount !== desired.length || desired.some((n, i) => statusWrap.children[i] !== n)) {
-            statusWrap.replaceChildren(...desired);
-          }
+          reconcileChildren(statusWrap, [twinHost.root, telemetryHost.root, armStatusBox]);
           return statusWrap;
         }
         const index = view.robots.findIndex((r) => r.robot_id === profile.id);
         roster.place(workspaceBox, index >= 0 ? [roster.card(view.robots[index], index)] : []);
-        const desired = [twinSlot, telemetrySlot, workspaceBox];
-        if (statusWrap.childElementCount !== desired.length || desired.some((n, i) => statusWrap.children[i] !== n)) {
-          statusWrap.replaceChildren(...desired);
-        }
+        reconcileChildren(statusWrap, [twinHost.root, telemetryHost.root, workspaceBox]);
         return statusWrap;
       },
       camera(profile, detail) {
@@ -444,21 +403,13 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
         return manualControl.root;
       },
       settings(profile, detail) {
-        const rows = profile.kind === "arm" ? [
-          ["ID", profile.id],
-          ["종류", profile.kindLabel],
-          ["연결", profile.link.text],
-          ["정류장", detail?.def?.stationName || profile.place.text],
-        ] : [
-          ["ID", profile.id],
-          ["이름", profile.name],
-          ["연결", profile.link.text],
-          ["위치", profile.place.text],
-        ];
+        const rows = profile.kind === "arm"
+          ? [["ID", profile.id], ["종류", profile.kindLabel], ["연결", profile.link.text], ["정류장", detail?.def?.stationName || profile.place.text]]
+          : [["ID", profile.id], ["이름", profile.name], ["연결", profile.link.text], ["위치", profile.place.text]];
         const sig = `${profile.id}:${JSON.stringify(rows)}`;
         if (sig !== lastSettingsSig) {
           lastSettingsSig = sig;
-          renderDom(html`<${PanelKvList} rows=${rows} />`, settingsBox);
+          renderPanelKvList(settingsBox, rows);
         }
         return settingsBox;
       },
@@ -472,21 +423,28 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   });
   panel.root.id = "robot-panel";
 
+  function resetPanelSession({ clearHosts = true } = {}) {
+    manualControl.stop();
+    stopAllCameras();
+    if (clearHosts) clearInspectorHosts();
+    openId = null;
+    dock.setOpen(null);
+    panel.setRobot(null);
+  }
+
   const dock = createRobotDock({
     selection,
     onToggle: (id) => {
       yieldedForGoal = false;
-      manualControl.stop();
-      stopAllCameras();
       if (!id) {
-        openId = null;
-        dock.setOpen(null);
-        panel.setRobot(null);
+        resetPanelSession({ clearHosts: false });
         roster.openCard(null, { fromSelection: true });
         selection?.set?.(null, { source: "dock" });
         render();
         return;
       }
+      manualControl.stop();
+      stopAllCameras();
       open(id);
     },
   });
@@ -517,12 +475,7 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
 
   function close() {
     yieldedForGoal = false;
-    manualControl.stop();
-    stopAllCameras();
-    clearInspectorHosts();
-    openId = null;
-    dock.setOpen(null);
-    panel.setRobot(null);
+    resetPanelSession();
     roster.openCard(null, { fromSelection: true });
     selection?.set?.(null, { source: "lock" });
   }
@@ -538,12 +491,7 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
         dock.setOpen(openId);
         panel.setRobot(found.profile, found.detail);
       } else {
-        manualControl.stop();
-        stopAllCameras();
-        clearInspectorHosts();
-        openId = null;
-        dock.setOpen(null);
-        panel.setRobot(null);
+        resetPanelSession();
       }
     }
   }
@@ -578,11 +526,13 @@ export function createRosterWorkspace({ scope, el, view, auth, selection, call, 
   });
   scope.onDispose?.(() => {
     offSelection?.();
-    renderDom(null, twinSlot);
-    renderDom(null, telemetrySlot);
-    renderDom(null, armStatusBox);
-    renderDom(null, settingsBox);
-    renderDom(null, cameraToggleSlot);
+    twinHost.dispose();
+    telemetryHost.dispose();
+    armStatusBox.replaceChildren();
+    settingsBox.replaceChildren();
+    camButtons.clear();
+    camGroup.replaceChildren();
+    cameraToggleSlot.replaceChildren();
     dock.dispose();
     panel.dispose();
   });

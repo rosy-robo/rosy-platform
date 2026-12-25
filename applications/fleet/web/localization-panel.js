@@ -1,7 +1,6 @@
 // Pinky localization & D-1022 map-binding monitoring + command controls inside the C24 robot panel.
 import { OPERATOR_REASON } from "/console/assets/authorization.js";
-import { html, render as renderDom } from "/common/vendor/htm-preact.esm.min.js";
-import { PanelKvList } from "/console/assets/cockpit-hosts.js";
+import { renderPanelKvList } from "/console/assets/cockpit-hosts.js";
 import { node, patchHidden, patchText } from "/common/control-dom.js";
 import { setOffBy } from "/common/cause-line.js";
 import {
@@ -106,7 +105,7 @@ export function createLocalizationPanel({
     const kvSig = `${id}:${JSON.stringify(summary.kvRows)}`;
     if (kvSig !== lastKvSig) {
       lastKvSig = kvSig;
-      renderDom(html`<${PanelKvList} rows=${summary.kvRows} />`, kvHost);
+      renderPanelKvList(kvHost, summary.kvRows);
     }
 
     if (entry.candIdx >= summary.candidates.length) entry.candIdx = 0;
@@ -270,7 +269,7 @@ export function createLocalizationPanel({
     clear() {
       activeId = lastRobot = null;
       lastKvSig = lastCandSig = "";
-      renderDom(null, kvHost);
+      kvHost.replaceChildren();
     },
   };
 }

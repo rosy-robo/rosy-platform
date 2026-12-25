@@ -68,7 +68,60 @@ test("a refusal is shown as the cell said it", () => {
   assert.match(jobErrorText({ status: 403 }), /이름 있는 운영자/);
 });
 
-test("the panel polls a started dry run and then unlocks the same real run", async () => {
+test("the panel polls a started dry run and then unlocks the same real run", async (t) => {
+  const prevDoc = globalThis.document;
+  const mkNode = (tag) => {
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      nodeType: 1,
+      className: "",
+      childNodes: [],
+      attrs: {},
+      dataset: {},
+      listeners: {},
+      value: "",
+      checked: false,
+      disabled: false,
+      parentNode: null,
+      get children() { return this.childNodes.filter((c) => c && c.nodeType === 1); },
+      get firstChild() { return this.childNodes[0] || null; },
+      get textContent() { return this.childNodes.map((c) => (c.nodeType === 3 ? c.data : c.textContent)).join(""); },
+      set textContent(v) {
+        for (const c of this.childNodes) if (c.nodeType === 1) c.parentNode = null;
+        this.childNodes = v === "" || v == null ? [] : [{ nodeType: 3, data: String(v) }];
+      },
+      _insert(c, before = null) {
+        const n = typeof c === "string" || typeof c === "number" ? { nodeType: 3, data: String(c) } : c;
+        if (n.parentNode) n.parentNode.removeChild(n);
+        if (n.nodeType === 1) n.parentNode = this;
+        const idx = before ? this.childNodes.indexOf(before) : -1;
+        if (idx >= 0) this.childNodes.splice(idx, 0, n);
+        else this.childNodes.push(n);
+        return n;
+      },
+      append(...nodes) { for (const n of nodes) this._insert(n); },
+      insertBefore(n, before) { return this._insert(n, before || null); },
+      removeChild(n) {
+        const idx = this.childNodes.indexOf(n);
+        if (idx >= 0) { this.childNodes.splice(idx, 1); if (n.nodeType === 1) n.parentNode = null; }
+        return n;
+      },
+      replaceChildren(...nodes) {
+        for (const c of this.childNodes) if (c.nodeType === 1) c.parentNode = null;
+        this.childNodes = [];
+        this.append(...nodes);
+      },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      getAttribute(k) { return Object.hasOwn(this.attrs, k) ? this.attrs[k] : null; },
+      hasAttribute(k) { return Object.hasOwn(this.attrs, k); },
+      removeAttribute(k) { delete this.attrs[k]; },
+      addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); },
+    };
+    return el;
+  };
+  globalThis.document = { createElement: mkNode };
+  t.after(() => { globalThis.document = prevDoc; });
+
   const calls = [];
   let job = { id: "j1", job: "cell_policy_drive", running: true, exit: null };
   const call = async (path, opts = {}) => {

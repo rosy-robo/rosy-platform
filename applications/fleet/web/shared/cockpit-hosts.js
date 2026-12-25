@@ -1,9 +1,9 @@
 /**
- * Preact leaf host wrappers around imperative Three.js C15 3D view, uPlot telemetry trace,
- * and declarative panel key/value lists (D-220, D-766).
+ * Pure-DOM host helpers around imperative Three.js C15 3D view, uPlot telemetry trace,
+ * and panel key/value definition lists (D-220, D-766).
  */
-import { html, useLayoutEffect, useRef } from "/common/vendor/htm-preact.esm.min.js";
 import { EVIDENCE_LABEL } from "/common/core_ui_logic.js";
+import { node } from "/common/control-dom.js";
 import { createRobotView } from "/console/assets/robot-3d.js";
 import { createTelemetryTrace } from "/console/assets/cockpit-telemetry.js";
 
@@ -21,28 +21,10 @@ function roundJoints(joints) {
     .join(",");
 }
 
-/** Mount createRobotView once per robot identity and push state updates without WebGL churn. */
-export function Robot3dHost({
-  kind,
-  robotId,
-  selection,
-  profile,
-  name,
-  selected = true,
-  pose,
-  joints,
-  skill,
-  preset = "iso",
-  className = "robot-panel-twin",
-}) {
-  const hostRef = useRef(null);
-  const viewRef = useRef(null);
-  const skipFirstStateRef = useRef(false);
-  const lastStateSigRef = useRef("");
-
+function buildRobotStateSig({ profile, name, selected, pose, joints, skill }) {
   const linkState = profile?.link?.state || "";
   const linkText = linkState && linkState !== "fresh" ? (profile?.link?.text || "") : "";
-  const stateSig = JSON.stringify([
+  return JSON.stringify([
     name || profile?.name || "",
     Boolean(selected),
     linkState,
@@ -51,94 +33,142 @@ export function Robot3dHost({
     roundJoints(joints),
     skill || "",
   ]);
+}
 
-  useLayoutEffect(() => {
-    const host = hostRef.current;
-    if (!host || !kind) return undefined;
-    const instance = createRobotView(host, {
-      kind,
-      robotId,
-      selection,
-      profile,
-      name,
-      selected,
-      pose,
-      joints,
-      skill,
-      preset,
-    });
-    viewRef.current = instance;
-    skipFirstStateRef.current = true;
-    lastStateSigRef.current = stateSig;
-    return () => {
-      skipFirstStateRef.current = false;
-      lastStateSigRef.current = "";
-      viewRef.current = null;
-      instance.dispose?.();
-      host.replaceChildren();
-    };
-  }, [kind, robotId, selection]);
+/** Mount createRobotView once per robot identity and push state updates without WebGL churn. */
+export function createRobot3dHost({ className = "robot-panel-twin" } = {}) {
+  const root = document.createElement("div");
+  root.className = className;
+  let instance = null;
+  let curKind;
+  let curRobotId;
+  let curSelection;
+  let lastStateSig = "";
 
-  useLayoutEffect(() => {
-    if (skipFirstStateRef.current) {
-      skipFirstStateRef.current = false;
+  function dispose() {
+    instance?.dispose?.();
+    instance = null;
+    curKind = undefined;
+    curRobotId = undefined;
+    curSelection = undefined;
+    lastStateSig = "";
+    root.replaceChildren();
+  }
+
+  function update({
+    kind,
+    robotId,
+    selection,
+    profile,
+    name,
+    selected = true,
+    pose,
+    joints,
+    skill,
+    preset = "iso",
+    className: nextClass,
+  } = {}) {
+    if (nextClass && root.className !== nextClass) root.className = nextClass;
+    if (!kind) {
+      dispose();
       return;
     }
-    if (lastStateSigRef.current === stateSig) return;
-    lastStateSigRef.current = stateSig;
-    viewRef.current?.setState({ profile, name, selected, pose, joints, skill });
-  }, [stateSig]);
+    const stateSig = buildRobotStateSig({ profile, name, selected, pose, joints, skill });
+    if (!instance || kind !== curKind || robotId !== curRobotId || selection !== curSelection) {
+      instance?.dispose?.();
+      root.replaceChildren();
+      curKind = kind;
+      curRobotId = robotId;
+      curSelection = selection;
+      lastStateSig = stateSig;
+      instance = createRobotView(root, {
+        kind,
+        robotId,
+        selection,
+        profile,
+        name,
+        selected,
+        pose,
+        joints,
+        skill,
+        preset,
+      });
+      return;
+    }
+    if (stateSig === lastStateSig) return;
+    lastStateSig = stateSig;
+    instance.setState({ profile, name, selected, pose, joints, skill });
+  }
 
-  return html`<div class=${className} ref=${hostRef} />`;
+  return { root, update, dispose };
 }
 
 /** Mount createTelemetryTrace once per panel session and keep uPlot size synced across drawer opens. */
-export function TelemetryChartHost({
-  active = false,
-  id = null,
-  title = "TELEMETRY",
-  readout = "—",
-  value = null,
-  unit = "",
-  minBound = null,
-  maxBound = null,
-  tone = "primary",
-  battery = null,
-  sampleSeq = 0,
-}) {
-  const hostRef = useRef(null);
-  const traceRef = useRef(null);
+export function createTelemetryChartHost() {
+  const root = document.createElement("div");
+  let trace = null;
+  let lastUpdateSig = "";
 
-  useLayoutEffect(() => {
-    const host = hostRef.current;
-    if (!host) return undefined;
-    const trace = createTelemetryTrace();
-    traceRef.current = trace;
-    host.replaceChildren(trace.root);
-    return () => {
-      traceRef.current = null;
-      trace.dispose();
-      host.replaceChildren();
-    };
-  }, []);
+  function clear() {
+    lastUpdateSig = "";
+    trace?.clear();
+  }
 
-  const batterySig = battery ? `${battery.percent}:${battery.charging}:${battery.online}` : "";
-  useLayoutEffect(() => {
-    const trace = traceRef.current;
-    if (!trace) return;
+  function dispose() {
+    lastUpdateSig = "";
+    trace?.dispose();
+    trace = null;
+    root.replaceChildren();
+  }
+
+  function update({
+    active = false,
+    id = null,
+    title = "TELEMETRY",
+    readout = "—",
+    value = null,
+    unit = "",
+    minBound = null,
+    maxBound = null,
+    tone = "primary",
+    battery = null,
+    sampleSeq = 0,
+  } = {}) {
     if (!active || !id) {
-      trace.clear();
+      clear();
       return;
     }
+    const batterySig = battery ? `${battery.percent}:${battery.charging}:${battery.online}` : "";
+    const sig = JSON.stringify([id, title, readout, value, unit, minBound, maxBound, tone, batterySig, sampleSeq]);
+    if (sig === lastUpdateSig) return;
+    lastUpdateSig = sig;
+    if (!trace) {
+      trace = createTelemetryTrace();
+      root.replaceChildren(trace.root);
+    }
     trace.update({ id, title, readout, value, unit, minBound, maxBound, tone, battery });
-  }, [active, id, title, readout, value, unit, minBound, maxBound, tone, batterySig, sampleSeq]);
+  }
 
-  return html`<div ref=${hostRef} />`;
+  return { root, update, clear, dispose };
 }
 
-/** Render a two-column inspector definition list cleanly via Preact. */
-export function PanelKvList({ rows = [], className = "robot-panel-kv" }) {
-  return html`<dl class=${className}>
-    ${rows.map(([label, value]) => html`<dt key=${label}>${label}</dt><dd>${value || EVIDENCE_LABEL.unavailable}</dd>`)}
-  </dl>`;
+/** Render a two-column inspector definition list via pure DOM. */
+export function renderPanelKvList(container, rows = [], className = "robot-panel-kv") {
+  if (!container) return null;
+  if (rows === null) {
+    container.replaceChildren();
+    return null;
+  }
+  let dl = container.firstElementChild;
+  if (!dl || dl.tagName !== "DL") {
+    dl = document.createElement("dl");
+    container.replaceChildren(dl);
+  }
+  if (dl.className !== className) dl.className = className;
+  const items = [];
+  for (const [label, value] of rows) {
+    items.push(node("dt", label ?? ""), node("dd", value || EVIDENCE_LABEL.unavailable));
+  }
+  dl.replaceChildren(...items);
+  return dl;
 }
