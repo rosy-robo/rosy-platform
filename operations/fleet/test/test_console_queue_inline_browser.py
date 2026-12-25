@@ -522,9 +522,9 @@ def test_inbox_marks_read_without_resolving_and_shows_message_stages(site):
         expect(messages).to_contain_text("CORE 수락 · 복구 완료는 별도 확인")
         expect(messages.locator("pre")).not_to_be_visible()
         assert "situation-inquiry-v1" not in messages.inner_text()
-        messages.locator("li > details > summary").click()
+        messages.locator("li > details > summary", has_text="판단 근거").click()
         expect(messages.locator("pre")).not_to_be_visible()
-        messages.locator("details details > summary").click()
+        messages.locator("li > details > summary", has_text="개발 진단").click()
         expect(messages.locator("pre")).to_contain_text("situation-inquiry-v1")
         page.get_by_role("tab", name="로봇·작업").click()
         page.clock.run_for(6000)
@@ -533,8 +533,8 @@ def test_inbox_marks_read_without_resolving_and_shows_message_stages(site):
         page.clock.run_for(3000)
         page.get_by_role("tab", name="기록·근거").click()
         expect(messages).to_contain_text("CORE 거절 (EMERGENCY_ACTIVE)")
-        assert messages.locator("li > details").get_attribute("open") is not None
-        assert messages.locator("details details").get_attribute("open") is not None
+        assert messages.locator("li > details > summary", has_text="판단 근거").locator("..").get_attribute("open") is not None
+        assert messages.locator("li > details > summary", has_text="개발 진단").locator("..").get_attribute("open") is not None
         snapshot = api.pop("/api/fleet/state")
         page.clock.run_for(4000)
         expect(messages).to_contain_text("상태 갱신 실패")

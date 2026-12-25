@@ -301,13 +301,13 @@
               <span id="top-checked" class="quiet">마지막 확인: 미확인</span>
               <p id="stop-note" class="quiet" hidden>정상 종료 요청(SIGTERM)입니다. 물리 비상 정지는 follower 전원 스위치를 사용하세요.</p>
             </div>
-            <details class="card acc-card sb-sub-acc" id="sec-telemetry" data-tabs="prepare recording" open aria-labelledby="h-tel">
-              <summary class="acc-sum"><h3 id="h-tel" style="margin:0">관절 동기화 · 모터 부하</h3><span id="tel-lat" class="badge mono">-- ms</span></summary>
+            <section class="card acc-card sb-sub-acc" id="sec-telemetry" data-tabs="prepare recording" aria-labelledby="h-tel">
+              <div class="acc-sum"><h3 id="h-tel" style="margin:0">관절 동기화 · 모터 부하</h3><span id="tel-lat" class="badge mono">-- ms</span></div>
               <div class="acc-body">
                 <div id="tel-note" class="quiet" style="font-size:.82rem;margin-bottom:6px">녹화/구동 중 0.4초 주기로 관절 동기화(Δ°)와 루프 지연을 표시합니다.</div>
                 <div id="tel-grid" class="tel-grid mono" hidden></div>
               </div>
-            </details>
+            </section>
             <div class="sb-links-row">
               <div class="footer-links">
                 <a href="/status.json" target="_blank" rel="noopener">status</a>
@@ -364,17 +364,16 @@
               </div>
               <div id="sb-grip-span" class="mono quiet" style="font-size:.8rem">확인 중...</div>
             </div>
-            <details id="sb-joint-caps-box" class="sb-param-block">
-              <summary class="sb-param-head" style="cursor:pointer;list-style:none">
+            <section id="sb-joint-caps-box" class="sb-param-block" aria-label="관절 한계 · 동기화">
+              <div class="sb-param-head">
                 <span>관절 한계 · 동기화 (11~16)</span>
-                <span class="quiet">펼치기 ▾</span>
-              </summary>
+              </div>
               <div class="sb-param-actions" style="margin:4px 0">
                 <button type="button" id="sb-caps-save-btn" class="btn-primary btn-xs">값 저장</button>
                 <button type="button" id="sb-caps-drawer-btn" class="btn-tool btn-xs">막대 편집</button>
               </div>
               <div id="sb-joint-caps-table" class="joint-caps-table mono"></div>
-            </details>
+            </section>
           </div>
         </details>
 
@@ -452,11 +451,11 @@
       <form id="bench-form" class="drawer-stack" novalidate>
         <fieldset id="setup-fieldset" class="drawer-fieldset">
           <div id="drawer-setup" class="drawer-pane" data-drawer-pane="setup" hidden>
-            <details class="card acc-card" id="sec-setup" open aria-labelledby="h-setup">
-              <summary class="acc-sum">
+            <section class="card acc-card" id="sec-setup" aria-labelledby="h-setup">
+              <div class="acc-sum">
                 <div class="acc-head"><h3 id="h-setup" style="margin:0">A · 작업 카드 검색 · 목록</h3></div>
                 <span id="rail-1" class="rail-step">입력</span>
-              </summary>
+              </div>
               <div class="acc-body">
                 <div class="grid-2">
                   <div class="field" style="grid-column:1/-1">팔 선택 (복수 선택 시 양팔 동시 · 체크박스)
@@ -502,15 +501,15 @@
                 </div>
                 <div id="task-error" class="alert crit" role="alert" hidden></div>
               </div>
-            </details>
+            </section>
           </div>
 
           <div id="drawer-bindings" class="drawer-pane" data-drawer-pane="bindings" hidden>
-            <details class="card acc-card" id="sec-bindings" open aria-labelledby="h-bind">
-              <summary class="acc-sum">
+            <section class="card acc-card" id="sec-bindings" aria-labelledby="h-bind">
+              <div class="acc-sum">
                 <div class="acc-head"><h3 id="h-bind" style="margin:0">B · 수집 · 연결 설정</h3><span id="sum-bind-drawer" class="sum-line quiet mono">미선택 · 미선택 · 보정 0개</span></div>
                 <span id="rail-2" class="rail-step">선택</span>
-              </summary>
+              </div>
               <div class="acc-body">
                 <div class="grid-2" style="margin-bottom:12px">
                   <label class="field">수집명 (소문자·숫자·-)
@@ -596,15 +595,15 @@
                 </details>
                 <div id="binding-issues" class="alert warn" role="status" hidden></div>
               </div>
-            </details>
+            </section>
           </div>
 
           <div id="drawer-start" class="drawer-pane" data-drawer-pane="start" hidden>
-            <details class="card acc-card" id="sec-start" open aria-labelledby="h-start">
-              <summary class="acc-sum">
+            <section class="card acc-card" id="sec-start" aria-labelledby="h-start">
+              <div class="acc-sum">
                 <div class="acc-head"><h3 id="h-start" style="margin:0">C · 포즈 저장 · 리더 정렬 · 카메라 기준</h3><span id="sum-pose-drawer" class="sum-line quiet mono">팔로워 미확인 · 리더 미확인</span></div>
                 <span id="rail-3" class="rail-step">대기</span>
-              </summary>
+              </div>
               <div class="acc-body">
                 <div class="start-bar">
                   <label class="check-row">
@@ -632,21 +631,21 @@
                   <div id="lock-conflict-list" style="display:flex;flex-direction:column;gap:6px"></div>
                 </div>
               </div>
-            </details>
+            </section>
           </div>
         </fieldset>
       </form>
 
       <div id="drawer-records" class="drawer-pane" data-drawer-pane="records" hidden>
         <fieldset id="records-fieldset" class="drawer-fieldset">
-        <details class="card acc-card" id="sec-recent" open aria-labelledby="h-recent">
-          <summary class="acc-sum">
+        <section class="card acc-card" id="sec-recent" aria-labelledby="h-recent">
+          <div class="acc-sum">
             <div class="acc-head"><h3 id="h-recent" style="margin:0">최근 수집 · LeRobot 인코딩 · HF 현황</h3><span id="sum-recent-drawer" class="sum-line quiet mono">최근 0건 · LeRobot 0개</span></div>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
               <span id="hf-sync-badge" class="badge" data-tone="warn">대기</span>
               <span id="hf-login-badge" class="badge" data-tone="warn">HF 확인 중</span>
             </div>
-          </summary>
+          </div>
           <div class="acc-body">
             <ul id="recent-list" class="sess-list"></ul>
             <p id="recent-empty" class="quiet">아직 기록된 세션이 없습니다.</p>
@@ -668,13 +667,13 @@
             <ul id="lerobot-list" class="sess-list"></ul>
             <p id="lerobot-empty" class="quiet">저장된 LeRobot 데이터셋이 없습니다.</p>
           </div>
-        </details>
+        </section>
 
-        <details class="card acc-card" id="sec-pipeline" open aria-labelledby="h-pipeline" style="margin-top:12px">
-          <summary class="acc-sum">
+        <section class="card acc-card" id="sec-pipeline" aria-labelledby="h-pipeline" style="margin-top:12px">
+          <div class="acc-sum">
             <div class="acc-head"><h3 id="h-pipeline" style="margin:0">D · 시뮬 · 수집 · 봉인 · 모델 PC 전달</h3><span id="sum-pipe-drawer" class="sum-line quiet mono">대기 · 전달 0회</span></div>
             <span id="pipe-job-badge" class="badge" data-tone="warn">대기</span>
-          </summary>
+          </div>
           <div class="acc-body">
             <ol id="pipe-stepper" class="pipe-stepper" aria-label="5단계 전달 루프">
               <li class="pipe-step" data-stage="sim" data-state="idle"><span class="pipe-idx">1</span><span>시뮬/궤적</span></li>
@@ -721,7 +720,7 @@
             </div>
             <pre id="pipe-log" class="pipe-log mono quiet" hidden></pre>
           </div>
-        </details>
+        </section>
         </fieldset>
       </div>
     </div>
