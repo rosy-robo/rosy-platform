@@ -205,3 +205,17 @@ def test_folded_transit_keeps_the_reviewed_waypoints_and_blend_flags(jaws_open, 
         assert chunks.transit_path(home, goal, 46.6, fps) == flow(
             waypoints, fps, 0.85 * chunks.PARK_SPEED, blend=blend, blend_s=0.6, rise_speed=chunks.RISE_SPEED
         )
+
+
+def test_near_home_folded_park_path_runs_at_full_speed_without_half_cut():
+    chunks = importlib.import_module("omx_adapter.chunk_library")
+    flow = importlib.import_module("omx_adapter.motion_profile").flow
+    home = [0.0, -60.0, 50.0, 45.0, 10.0, 46.6]
+    start = [10.0, -60.0, 50.0, 45.0, 10.0, 46.6]  # folded, abs(start[0] - home[0]) <= 12.0
+    frames = chunks.park_path(start, home, 46.6, 30, speed=0.85)
+    expected = flow([start, home], 30, 0.85 * chunks.PARK_SPEED, blend=[False, False], blend_s=0.2,
+                    rise_speed=chunks.RISE_SPEED)
+    assert frames == expected
+    peak_speed = max(abs(b[0] - a[0]) * 30 for a, b in zip([start, *frames], frames))
+    assert 0.55 * 0.85 * chunks.PARK_SPEED < peak_speed <= 0.85 * chunks.PARK_SPEED + 1e-6
+

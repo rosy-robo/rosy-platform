@@ -362,35 +362,32 @@ def run_launch_command(
 ) -> dict[str, Any] | None:
     """Invoke auto-fold subprocess with lock retries; return early skip/failure payload or None once `out` exists."""
     req_exp = bool(require_expiry or (stage != "full") or (safety_fence is not None) or (stop_generation is not None))
-    exp_err = expiry_error(expires_at, required=req_exp, now_t=now())
-    if exp_err is not None:
+    if (exp_err := expiry_error(expires_at, required=req_exp, now_t=now())) is not None:
         marker.unlink(missing_ok=True)
         return {"result": "skipped", "why": exp_err}
-    command = [
-        conf["wrapper"], sys.executable, str(script_path), "--arm", arm, "--config", conf["config"],
-        "--library", conf["library"], "--site", conf["site"], "--roi", *map(str, conf["roi"]),
-        "--stage", stage, "--out", str(out),
-    ]
-    if expected_incident_id is not None:
-        command += [BOUND_INCIDENT_OPTION, expected_incident_id]
-    if expires_at is not None:
-        command += ["--expires-at", f"{float(expires_at):.3f}"]
-    if stop_generation is not None:
-        command += ["--stop-generation", str(int(stop_generation))]
-    if safety_fence:
-        command += ["--safety-fence", str(safety_fence)]
+    command = [conf["wrapper"], sys.executable, str(script_path), "--arm", arm, "--config", conf["config"],
+               "--library", conf["library"], "--site", conf["site"], "--roi", *map(str, conf["roi"]),
+               "--stage", stage, "--out", str(out)]
+    for flag, val in ((BOUND_INCIDENT_OPTION, expected_incident_id),
+                      ("--expires-at", f"{float(expires_at):.3f}" if expires_at is not None else None),
+                      ("--stop-generation", str(int(stop_generation)) if stop_generation is not None else None),
+                      ("--safety-fence", str(safety_fence) if safety_fence else None)):
+        if val is not None:
+            command += [flag, val]
     env = {**os.environ, "ROSY_RECOVERY_INCIDENT": incident, "ROSY_SESSION_CHUNKS": str((Path(cwd) / Path(conf["library"]).expanduser()).resolve())}
-    proc = None
-    for _ in range(12):  # the session that held the arm may still be ending: its lock frees within a minute
-        exp_err = expiry_error(expires_at, required=req_exp, now_t=now())
-        if exp_err is not None:
+    proc, lock_deadline, delay, slept_total = None, now() + 60.0, 0.5, 0.0
+    while True:  # the session that held the arm may still be ending: its lock frees within a minute
+        if (exp_err := expiry_error(expires_at, required=req_exp, now_t=now())) is not None:
             marker.unlink(missing_ok=True)
             return {"result": "skipped", "why": exp_err}
         # no short timeout: killing the wrapper mid-fold would leave the arm out on its reach
         proc = (run or subprocess.run)(command, cwd=cwd, env=env, timeout=3600, capture_output=True, text=True)
         if "session lock is held" not in (proc.stdout or "") + (proc.stderr or ""):
             break
-        sleep(5)
+        if (remaining := min(max(0.0, lock_deadline - now()), 60.0 - slept_total)) <= 0:
+            break
+        sleep(wait_s := min(delay, remaining))
+        slept_total, delay = slept_total + wait_s, min(2.0, delay * 2)
     if not out.is_file():
         output = ((proc.stdout or "") + (proc.stderr or "")) if proc is not None else "no process run"
         if "session lock is held" in output:

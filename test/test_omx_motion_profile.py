@@ -178,3 +178,21 @@ def test_compile_smooth_chunk_deduplicates_and_eases_pure_gripper_motion():
     assert frames[-1] == end
     assert max(abs(v[5]) for v in speeds(frames, start)) <= 4.25 + 1e-6
 
+
+def test_eased_does_not_double_scale_acceleration_at_low_vmax():
+    import math
+
+    vmax, amax = 1.5, m.GUARD_ACCEL_UNITS_S2
+    duration, ramp = m.eased(10.0, vmax, amax)
+    expected_ramp = math.pi / 2 * vmax / amax
+    assert ramp == pytest.approx(expected_ramp)
+    assert duration == pytest.approx(10.0 / vmax + expected_ramp)
+    start = [0.0, -30.0, 20.0, 46.0, 10.0, 46.6]
+    line = [[0.0, -30.0 + k * 0.5, 20.0, 46.0, 10.0, 46.6] for k in range(1, 21)]
+    frames = m.retime(line, FPS, vmax, amax=amax, start=start)
+    v = speeds(frames, start)
+    acc = [abs(b[1] - a[1]) * FPS for a, b in zip(v, v[1:])]
+    assert max(acc) == pytest.approx(amax, abs=0.35)
+    assert max(acc) > amax * (vmax / 4.25) + 0.5
+
+

@@ -122,6 +122,7 @@ def stage_align(
         error = None
         try:
             while clock() - started < timeout_s:
+                tick_start = clock()
                 try:
                     prepared = guard.prepare(action)
                     guard.commit(prepared)
@@ -134,7 +135,9 @@ def stage_align(
                     last["cap"][name] = guard.pwm_limits.get(name)
                 if guard.tracking:
                     break
-                sleep(LOOP_S)
+                remaining = LOOP_S - (clock() - tick_start)
+                if remaining > 0:
+                    sleep(remaining)
         finally:
             failures = _end_follower(arm, saved, saved_gains, gains)
             if failures:
@@ -250,7 +253,9 @@ def stage_drive(
                     settled = False
             if reached and settled:
                 break
-            sleep(LOOP_S)
+            remaining = LOOP_S - (clock() - now)
+            if remaining > 0:
+                sleep(remaining)
         else:
             raise RuntimeError(f"drive did not reach the pose {pose_name} within {timeout_s}s")
         for arm in arms:

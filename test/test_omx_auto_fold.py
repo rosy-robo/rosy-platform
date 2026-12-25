@@ -632,3 +632,53 @@ def test_fold_session_cli_enables_guarded_park_fallback_only_for_supervised_2d_c
     args = SimpleNamespace(arm="arm_s", config=cfg, library=lib, site="belt", roi=[0, 0, 10, 10],
                            out=tmp_path / "out.json", supervised=supervised, unlatch_hold=False, vlm_url=None, vlm_config=None)
     assert crr.run_fold_session_cli(args, fake_recover, af.SCHEMA) == 0 and seen == [expected]
+
+
+def test_launch_lock_wait_uses_short_backoff_60s_deadline_and_checks_expiry(tmp_path, monkeypatch):
+    import omx_incident
+
+    monkeypatch.setattr(omx_incident, "INCIDENTS", tmp_path / "incidents")
+    conf, cwd = _conf(tmp_path)
+
+    # 1. Progressive backoff: 0.5 -> 1.0 -> 2.0 before lock frees on 4th attempt
+    now_t = [1000.0]
+    sleeps = []
+    calls = [0]
+
+    def run_recovers(command, **kw):
+        calls[0] += 1
+        if calls[0] < 4:
+            return SimpleNamespace(stdout="REFUSED: the arm session lock is held", stderr="")
+        Path(command[command.index("--out") + 1]).write_text(json.dumps(
+            {"result": "folded", "candidate": "park", "state": HOME, "home": HOME, "corridor": {"clear": True}}))
+        (cwd / "session.json").write_text(json.dumps({"torque_after": TORQUE0, "hardware_faults": {}, "caps_restored": True}))
+        return SimpleNamespace(stdout="", stderr="")
+
+    out = af.launch("arm_s", conf, link=Link(["inc-backoff"]), run=run_recovers,
+                    sleep=lambda s: (sleeps.append(s), now_t.__setitem__(0, now_t[0] + s)),
+                    now=lambda: now_t[0], clear=lambda *a, **k: None)
+    assert out["result"] == "cleared"
+    assert sleeps == [0.5, 1.0, 2.0]
+
+    # 2. Clamps final sleep to 60s lock_deadline and unlinks marker on timeout
+    now_t[0] = 2000.0
+    sleeps.clear()
+    timed_out = af.launch("arm_s", conf, link=Link(["inc-timeout"]),
+                          run=lambda *a, **k: SimpleNamespace(stdout="session lock is held", stderr=""),
+                          sleep=lambda s: (sleeps.append(s), now_t.__setitem__(0, now_t[0] + s)),
+                          now=lambda: now_t[0])
+    assert timed_out["result"] == "failed"
+    assert sum(sleeps) == pytest.approx(60.0)
+    assert sleeps[:3] == [0.5, 1.0, 2.0] and max(sleeps) <= 2.0
+    assert not (tmp_path / "incidents" / "auto-fold-inc-timeout.json").exists()
+
+    # 3. Checks expiry_error on every retry iteration
+    now_t[0] = 3000.0
+    sleeps.clear()
+    expired = af.launch("arm_s", conf, link=Link(["inc-exp"]),
+                        run=lambda *a, **k: SimpleNamespace(stdout="session lock is held", stderr=""),
+                        sleep=lambda s: (sleeps.append(s), now_t.__setitem__(0, now_t[0] + s)),
+                        now=lambda: now_t[0], expires_at=3001.2)
+    assert expired["result"] == "skipped" and expired["why"] == "SAFE_HOME_EXPIRED"
+    assert sleeps == [0.5, 1.0]
+

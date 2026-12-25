@@ -374,3 +374,50 @@ def test_same_physical_arm_clears_interrupted_occupancy_after_profile_update_and
     updated.leave()
     assert zones(tmp_path, "right").enter((0.37, 0.2)) == (True, "middle")
 
+
+def test_chain_commands_manage_zones_and_settled_home_in_gate_and_transfer(tmp_path, monkeypatch):
+    gate, cell = held_gate(tmp_path, monkeypatch, claim=False)
+    lib = tmp_path / "lib.json"
+    lib.write_text(json.dumps({
+        "source": {"pick": {"x": 0.37, "y": 0.2}, "place": {"x": 0.37, "y": 0.2}},
+        "chunks": {"home": [[0.0] * 5 + [48.8]], "grasp_pick": [[0.0] * 5 + [48.8]]},
+    }))
+    home_pose = [0.0] * 5 + [48.8]
+
+    class ChainRunnerCell:
+        def __init__(self):
+            self.commands = []
+            self.park_reply = {"ok": True, "settled": False, "state": [10.0] + [0.0] * 4 + [48.8]}
+
+        def act(self, command):
+            self.commands.append(command)
+            raw = command.split(" ", 3)[-1] if command.startswith("checked ") else command
+            if raw == "state":
+                return {"ok": True, "settled": True, "state": home_pose, "holding": True}
+            if raw.startswith("chain "):
+                label = " ; ".join(s.strip() for s in raw[6:].split(";") if s.strip())
+                if label.endswith("; park"):
+                    return {**self.park_reply, "command": f"run {label}", "holding": False}
+                return {"command": f"run {label}", "ok": True, "settled": True, "state": home_pose, "holding": True}
+            return {"command": raw, "ok": True, "settled": True, "state": home_pose, "holding": False}
+
+    runner_cell = ChainRunnerCell()
+    gate.cell = runner_cell
+    assert gate.act(f"load {lib}")["ok"]
+    assert gate.act("chain goto above_pick ; run descend_pick")["ok"]
+    assert gate.zones.held
+    unconfirmed = gate.act("chain run lift_place ; park")
+    assert unconfirmed["ok"] is False and "park_home_unconfirmed" in unconfirmed["error"] and gate.zones.held
+    runner_cell.park_reply = {"ok": True, "settled": True, "state": home_pose}
+    assert gate.act("chain run lift_place ; park")["ok"]
+    assert not gate.zones.held
+
+    res = cell_transfer.transfer_folded(
+        gate, lib, closed=48.8,
+        sequence=("chain goto above_place ; run descend_place", "run release_place", "chain run lift_place ; park"),
+        strict_motion=True,
+    )
+    assert res["result"] == "placed"
+    assert not gate.zones.held
+
+

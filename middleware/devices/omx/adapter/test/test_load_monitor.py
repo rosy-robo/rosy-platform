@@ -215,3 +215,18 @@ def test_native_producer_through_real_snapshot_reader_supports_named_group(tmp_p
     out = monitor(p, r).observe(h, captured_at=captured, now=100., context=r['context'])
     assert out['status'] == 'observing'
     assert out['errors_rad'] == {name: 0. for name in names}
+
+
+def test_sample_age_clock_jitter_within_1ms_passes_and_10ms_rejects():
+    p, r = characteristics(), request()
+    h_ok = observation(p, r, 100., age=0.05)
+    h_ok.sample_age_s = 0.05 + 5e-4
+    out_ok = monitor(p, r).observe(h_ok, captured_at=100., now=100.05, context=r['context'])
+    assert out_ok['status'] == 'observing'
+
+    h_bad = observation(p, r, 100., age=0.05)
+    h_bad.sample_age_s = 0.05 + 0.01
+    out_bad = monitor(p, r).observe(h_bad, captured_at=100., now=100.05, context=r['context'])
+    assert out_bad['status'] == 'hold_for_owner_review'
+    assert 'stale_feedback' in out_bad['reasons']
+

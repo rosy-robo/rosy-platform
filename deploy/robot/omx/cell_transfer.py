@@ -206,15 +206,15 @@ STILL_HOLDING_UNITS = 4.0
 
 
 def _motion_ack_ok(reply, command: str, *, strict: bool) -> bool:
+    label = " ; ".join(s.strip() for s in command[6:].split(";") if s.strip()) if command.startswith("chain ") else None
+    expected = (command, f"run {command}", *((label, f"run {label}") if label is not None else ()))
     if strict:
-        return cmd_ack_ok(reply, (command, f"run {command}"), require_command=True)
-    if (not isinstance(reply, dict) or reply.get("ok") is not True
-            or any(reply.get(k) for k in ("fault", "hold", "human_hold_latched"))
-            or reply.get("settled") is False):
+        return cmd_ack_ok(reply, expected, require_command=True)
+    if not isinstance(reply, dict) or reply.get("ok") is not True or any(reply.get(k) for k in ("fault", "hold", "human_hold_latched")) or reply.get("settled") is False:
         return False
     if "command" in reply:
         cmd = str(reply["command"])
-        return (cmd.split(" ", 3)[-1] if cmd.startswith("checked ") else cmd) in (command, f"run {command}")
+        return (cmd.split(" ", 3)[-1] if cmd.startswith("checked ") else cmd) in expected
     return True
 
 
@@ -347,10 +347,7 @@ def _transfer(cell, library, closed, wrist, after_place, pinch, feel, sequence, 
         if command == "run lift_place" and status.get("ok") and after_place is not None:
             after_place()  # hover over the box just placed: the wrist reference for 'centred' (cell_wrist_ref)
         no_pick = "run grasp_pick" not in sequence
-        if (
-            command in ("run grasp_pick", "run lift_pick")
-            or (no_pick and command in ("goto above_place", "run descend_place"))
-        ) and not status.get("holding"):
+        if (command in ("run grasp_pick", "run lift_pick") or (no_pick and command in ("goto above_place", "run descend_place"))) and not status.get("holding"):
             import cell_arm_cal
 
             if cell_arm_cal.infer_holding(status, closed=closed if closed is not None else 48.8):

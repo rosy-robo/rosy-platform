@@ -94,7 +94,7 @@ class LoadMonitor:
             reasons.add('session_changed')
         if health.status != 'active' or health.evidence not in ('fresh', 'delayed'):
             reasons.add('source_not_active')
-        if (health.sample_age_s is None or abs(health.sample_age_s - (now - captured)) > 1e-6
+        if (health.sample_age_s is None or abs(health.sample_age_s - (now - captured)) > 1e-3
                 or now - captured > self.profile['monitor']['max_age_s']):
             reasons.add('stale_feedback')
         names = self._joint_names
