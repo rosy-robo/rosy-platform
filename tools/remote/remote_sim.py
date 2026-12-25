@@ -45,6 +45,7 @@ import tarfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import host_caps  # noqa: E402
 import remote_pytest as rp  # noqa: E402
 
 # D-571: production only, never a sim host (user 2026-10-09 "관제 PC는 시뮬레이션에서 제외").
@@ -279,6 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="print each host's headroom, run nothing")
     parser.add_argument("--host", help="host address or role (model, ai) instead of the best")
+    parser.add_argument("--needs", default="", help="comma list of host capabilities (host_caps.CAPABILITIES, e.g. mujoco_egl); only hosts that probe with all of them")
     parser.add_argument("--sha", default="HEAD")
     parser.add_argument("--log-dir", type=Path)
     parser.add_argument("--minutes", type=int, default=45, help="wall limit, compile time included")
@@ -287,14 +289,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("bench_args", nargs="*", help="after --: bench args, or the command for cmd")
     args = parser.parse_args(argv)
     hosts = candidates(args.host)
-    chosen = ranked(hosts)
+    need = frozenset(filter(None, args.needs.split(",")))
+    if need - host_caps.CAPABILITIES.keys():
+        parser.error(f"--needs {sorted(need - host_caps.CAPABILITIES.keys())} is not a capability ({sorted(host_caps.CAPABILITIES)})")
+    chosen = [h for h in ranked(hosts) if host_caps.has(host_caps.room(h, rp.HEADROOM), need)]
     print(f"[remote-sim] site PC: {PRODUCTION_REFUSAL}", file=sys.stderr, flush=True)
     if args.check:
         return 0
     if not args.bench or (args.bench == "cmd" and not args.bench_args):
         parser.error("name a bench (or cmd -- <command>)")
     if not chosen:
-        raise SystemExit("[remote-sim] no host can take a sim now (reasons above); nothing ran")
+        raise SystemExit(f"[remote-sim] waiting_for_host: no sim host with {sorted(need)} fits now; nothing ran" if need else "[remote-sim] no host can take a sim now (reasons above); nothing ran")
     host, role = chosen[0], dict(hosts)[chosen[0]]
     repo = Path(rp.git(Path.cwd(), "rev-parse", "--show-toplevel"))
     sha = rp.git(repo, "rev-parse", f"{args.sha}^{{commit}}")

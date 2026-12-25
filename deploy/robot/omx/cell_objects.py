@@ -114,8 +114,9 @@ def shadow_of(lab, bg, params=None):
 
 
 from cell_object_pose import (  # noqa: E402, F401
+    GENERIC_HEIGHT_MIN_MM, GENERIC_LENGTH_MAX_MM, GENERIC_WIDTH_MAX_MM, GENERIC_WIDTH_MIN_MM,
     _colour_set, _px_mm2, colour_name, colour_tag, container_structure, decision_ai_verify,
-    measure, outline, to_mm, top_face, want_reason,
+    generic_rigid_candidate, measure, outline, to_mm, top_face, want_reason,
 )
 
 

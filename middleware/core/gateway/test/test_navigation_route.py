@@ -516,3 +516,182 @@ def test_road_route_grants_are_owned_short_lived_and_close_with_run():
     assert authority.submit(.03, .4, lambda: "sent", lambda: "held") == "sent"
     nav.cancel()
     assert authority.submit(.03, .4, lambda: "sent", lambda: "held") == "held"
+
+
+def test_route_extend_preempts_without_cancel_and_keeps_run_and_speed_authority():
+    import time
+    nav, nav2 = make()
+    run = nav.route(pts("pS"), correlation_id="r-ext", lease_ttl_s=5.0, lease_owner="tok-a",
+                    road_speed_controlled=True)
+    authority = run.speed_authority
+    stamp = time.time() - 0.1
+    nav.renew_goal_lease("r-ext", 5.0, "tok-a", speed_grant=dict(issued_at=stamp, expires_at=stamp + 1.5, limit_mps=0.1))
+    nav.on_goal_accepted(native_run_id=run.run_id)
+
+    extended = nav.route_extend(pts("ppS"), correlation_id="r-ext", lease_ttl_s=5.0, lease_owner="tok-a",
+                                road_speed_controlled=True)
+    assert extended is run and nav2.cancelled == 0 and len(nav2.sent) == 2
+    spec, run_id, cid = nav2.sent[1]
+    assert (run_id, cid) == (run.run_id, "r-ext") and [v.x for v in spec.via] == pytest.approx([0.2, 0.4])
+    assert run.actions == 2 and run.leg_first == 0 and run.leg_end == 2 and run.speed_authority is authority
+    assert authority.submit(0.05, 0.0, lambda: "sent", lambda: "held") == "sent"
+    finish(nav)
+    assert nav.nav_state is NavigationState.ARRIVED and run.result == "succeeded"
+
+
+def test_route_extend_rejects_action_server_mismatch_and_mode_machine_conflict(robot):
+    from core_features.command.arbitration import Mode, ModeMachine
+
+    # (a) NavigateToPose (via == ()) <-> NavigateThroughPoses (via != ()) must fail-closed.
+    nav, nav2 = make()
+    run = nav.route(pts("S"), correlation_id="r1", lease_owner="tok")
+    nav.on_goal_accepted(native_run_id=run.run_id)
+    with pytest.raises(NavigationError) as mismatch1:
+        nav.route_extend(pts("pS"), correlation_id="r1", lease_owner="tok")
+    assert mismatch1.value.code == "ROUTE_EXTEND_ACTION_MISMATCH" and len(nav2.sent) == 1
+
+    nav_tp, nav2_tp = make()
+    run_tp = nav_tp.route(pts("pS"), correlation_id="r2", lease_owner="tok")
+    nav_tp.on_goal_accepted(native_run_id=run_tp.run_id)
+    with pytest.raises(NavigationError) as mismatch2:
+        nav_tp.route_extend(pts("S"), correlation_id="r2", lease_owner="tok")
+    assert mismatch2.value.code == "ROUTE_EXTEND_ACTION_MISMATCH" and len(nav2_tp.sent) == 1
+
+    # REST maps ROUTE_EXTEND_ACTION_MISMATCH to 409.
+    tc, svc = robot
+    assert tc.post("/api/v1/navigation/route", json={
+        "points": [{"x": 0.2, "y": 0.0}], "correlation_id": "rest-mm",
+        "lease_ttl_s": 4.0, "road_speed_controlled": True,
+    }, headers=OPERATOR).status_code == 200
+    svc.nav.on_goal_accepted(native_run_id=svc.nav.native.current.run_id)
+    resp = tc.post("/api/v1/navigation/route", json={
+        "points": [{"x": 0.4, "y": 0.0, "kind": "pass"}, {"x": 0.6, "y": 0.0}],
+        "correlation_id": "rest-mm", "lease_ttl_s": 4.0, "road_speed_controlled": True, "extend": True,
+    }, headers=OPERATOR)
+    assert resp.status_code == 409 and resp.json()["error"]["code"] == "ROUTE_EXTEND_ACTION_MISMATCH"
+
+    # ModeMachine check takes precedence over StateManager mirror.
+    modes = ModeMachine()
+    modes.transition(Mode.NAVIGATION)
+    nav_m, _ = make(modes=modes)
+    nav_m._state.mode = "NAVIGATION"
+    r_m = nav_m.route(pts("S"), correlation_id="rm", lease_owner="tok")
+    nav_m.on_goal_accepted(native_run_id=r_m.run_id)
+    modes.transition(Mode.IDLE)  # StateManager mirror not updated, ModeMachine is IDLE
+    with pytest.raises(NavigationError) as mode_err:
+        nav_m.route_extend(pts("S"), correlation_id="rm", lease_owner="tok")
+    assert mode_err.value.code == "MODE_CONFLICT"
+
+
+def test_goal_tracker_rejection_cancels_prior_live_handle():
+    from core.bridge.goal_tracker import GoalTracker, on_response
+
+    class _Handle:
+        def __init__(self, accepted=True):
+            self.accepted = accepted
+            self.cancelled = False
+            self.result_future = SimpleNamespace()
+
+        def cancel_goal_async(self):
+            self.cancelled = True
+
+        def get_result_async(self):
+            return self.result_future
+
+    class _Fut:
+        def __init__(self, val):
+            self._val = val
+
+        def result(self):
+            return self._val
+
+    tracker = GoalTracker()
+    nav_calls, attached = [], []
+    nav = SimpleNamespace(
+        on_goal_accepted=lambda: nav_calls.append("accepted"),
+        on_result=lambda *a, **kw: nav_calls.append(("result", a, kw)),
+    )
+    gen1 = tracker.opening("c1")
+    h1 = _Handle(accepted=True)
+    on_response(tracker, nav, _Fut(h1), gen1, attach_result=lambda *a: attached.append(a))
+    assert tracker.live_count == 1
+
+    gen2 = tracker.opening("c1")
+    h2 = _Handle(accepted=False)
+    on_response(tracker, nav, _Fut(h2), gen2, attach_result=lambda *a: attached.append(a))
+    assert h1.cancelled is True
+    assert tracker.live_count == 0
+    assert (h1.result_future, gen1) in attached
+    assert ("result", (False, "REJECTED"), {"correlation_id": "c1"}) in nav_calls
+
+
+def test_route_extend_fails_closed_on_mismatches_or_inactive_route():
+    lease = [10.0]
+    nav, nav2 = make(lease_clock=lambda: lease[0])
+    with pytest.raises(NavigationError, match="no active route"):
+        nav.route_extend(pts("S"), correlation_id="r1", lease_owner="tok")
+
+    run = nav.route(pts("S"), correlation_id="r1", lease_ttl_s=2.0, lease_owner="tok", road_speed_controlled=True)
+    nav.on_goal_accepted(native_run_id=run.run_id)
+    with pytest.raises(NavigationError) as bad_cid:
+        nav.route_extend(pts("S"), correlation_id="other", lease_ttl_s=2.0, lease_owner="tok", road_speed_controlled=True)
+    assert bad_cid.value.code == "GOAL_LEASE_NOT_ACTIVE"
+    with pytest.raises(NavigationError) as bad_owner:
+        nav.route_extend(pts("S"), correlation_id="r1", lease_ttl_s=2.0, lease_owner="stranger", road_speed_controlled=True)
+    assert bad_owner.value.code == "FORBIDDEN"
+    with pytest.raises(NavigationError) as bad_speed:
+        nav.route_extend(pts("S"), correlation_id="r1", lease_ttl_s=2.0, lease_owner="tok", road_speed_controlled=False)
+    assert bad_speed.value.code == "VALIDATION_ERROR"
+
+    nav._state.mode = "IDLE"
+    with pytest.raises(NavigationError) as bad_mode:
+        nav.route_extend(pts("S"), correlation_id="r1", lease_ttl_s=2.0, lease_owner="tok", road_speed_controlled=True)
+    assert bad_mode.value.code == "MODE_CONFLICT"
+    nav._state.mode = "NAVIGATION"
+
+    nav._safety.estop = True
+    with pytest.raises(NavigationError) as estop_err:
+        nav.route_extend(pts("S"), correlation_id="r1", lease_ttl_s=2.0, lease_owner="tok", road_speed_controlled=True)
+    assert estop_err.value.code == "EMERGENCY_ACTIVE"
+    nav._safety.estop = False
+
+    lease[0] = 13.0
+    with pytest.raises(NavigationError) as expired_err:
+        nav.route_extend(pts("S"), correlation_id="r1", lease_ttl_s=2.0, lease_owner="tok", road_speed_controlled=True)
+    assert expired_err.value.code == "GOAL_LEASE_NOT_ACTIVE"
+    lease[0] = 10.0
+
+    finish(nav)
+    with pytest.raises(NavigationError) as ended_err:
+        nav.route_extend(pts("S"), correlation_id="r1", lease_ttl_s=2.0, lease_owner="tok", road_speed_controlled=True)
+    assert ended_err.value.code == "GOAL_LEASE_NOT_ACTIVE"
+    assert len(nav2.sent) == 1
+
+
+def test_route_endpoint_extend_for_route_and_bound_route(robot):
+    tc, svc = robot
+    svc.state.set_map_id("robot-slam", "occupancy:actual")
+    first = tc.post("/api/v1/navigation/bound-route", json={
+        "points": [{"x": 0.1, "y": 0.0, "kind": "pass"}, {"x": 0.2, "y": 0.0}],
+        "correlation_id": "ext-1", "lease_ttl_s": 4.0,
+        "road_speed_controlled": True, "expected_map_grid_id": "occupancy:actual",
+    }, headers=OPERATOR)
+    assert first.status_code == 200, first.text
+    run_id = first.json()["operation"]["run_id"]
+    svc.nav.on_goal_accepted(native_run_id=svc.nav.native.current.run_id)
+
+    ext = tc.post("/api/v1/navigation/bound-route", json={
+        "points": [{"x": 0.4, "y": 0.0, "kind": "pass"}, {"x": 0.8, "y": 0.0}],
+        "correlation_id": "ext-1", "lease_ttl_s": 4.0, "road_speed_controlled": True,
+        "expected_map_grid_id": "occupancy:actual", "extend": True,
+    }, headers=OPERATOR)
+    assert ext.status_code == 200, ext.text
+    body = ext.json()
+    assert body["operation"]["run_id"] == run_id and body["map_grid_id"] == "occupancy:actual"
+    assert body["route"]["actions"] == 2 and svc.nav.executor.cancelled == 0
+
+    bad = tc.post("/api/v1/navigation/route", json={
+        "points": [{"x": 1.0, "y": 0.0}], "correlation_id": "wrong", "lease_ttl_s": 4.0,
+        "road_speed_controlled": True, "extend": True,
+    }, headers=OPERATOR)
+    assert bad.status_code == 409 and bad.json()["error"]["code"] == "GOAL_LEASE_NOT_ACTIVE"

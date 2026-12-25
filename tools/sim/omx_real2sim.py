@@ -35,7 +35,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "tools/sim"))
+sys.path[:0] = [str(ROOT / "tools/sim"), str(ROOT / "tools/remote")]
 import omx_cell_anchor as anchor  # noqa: E402
 import omx_map_gate as map_gate  # noqa: E402
 import omx_real2sim_findings as findings_mod  # noqa: E402
@@ -65,7 +65,7 @@ from omx_real2sim_helpers import (  # noqa: E402, F401
     turn,
     unseated_containers,
 )
-import omx_two_arm_sites as sites  # noqa: E402
+import host_caps, omx_two_arm_sites as sites  # noqa: E402, E401
 
 SCHEMA = "rosy.omx-cell-snapshot.v1"
 VIEWER = "http://127.0.0.1:8767/frame/{}.jpg"  # rosy-omx-camera-view on the site PC (localhost only)
@@ -73,18 +73,18 @@ CAMERAS = ("top", "side", "arm_a_wrist", "arm_b_wrist")
 CHANGED = (.003, 3.)         # m, deg: a lane moved more than this is a changed item; 3 deg is the pocket's own yaw
 STAGGER_S = 45
 GAPS = {"temp_plates": "G-17", "ship": "G-18", "ship_fixation": "G-18", "camera": "G-19", "arm_bases": "G-21", "belt": "G-30"}  # sim2real registry rows each item reports to (D-480)
-PY = "MUJOCO_GL=egl $HOME/rosy-test/venvs/sim-mujoco/bin/python"
+PY = f"MUJOCO_GL=egl {host_caps.python('mujoco_egl')}"
 SNAP_CHOICES = lambda path: ["--choice", f"cell_snapshot={path}", "--choice", "temp_lanes=snapshot", "--choice", "ship_pose=snapshot",  # noqa: E731
                              "--choice", "belt_pose=snapshot", "--choice", "top_camera=snapshot"]
 SHIP_CHANGED_DEG = 1.        # the hull is 316 mm long: 1 deg moves its ends 2.8 mm
 BELT_TOLERANCE_MM = 20.      # a tape between two points on a 55 mm step: the candidates differ by about 60 mm (2026-11-09)
-STAGES = {
-    "rehandle": ({"temp_plates", "ship"}, "ai", 40, "tools/sim/omx_two_arm_teacher.py run rehandle --out $OUT/rehandle"),
-    "outbound": ({"temp_plates", "ship"}, "ai", 50, "tools/sim/omx_two_arm_plan.py compare --scenario outbound --replay-dir $OUT/outbound/plan {choices} && "
+STAGES = {  # (items read, pinned remote_sim role or None = placed by capability mujoco_egl, minutes, command)
+    "rehandle": ({"temp_plates", "ship"}, None, 40, "tools/sim/omx_two_arm_teacher.py run rehandle --out $OUT/rehandle"),
+    "outbound": ({"temp_plates", "ship"}, None, 50, "tools/sim/omx_two_arm_plan.py compare --scenario outbound --replay-dir $OUT/outbound/plan {choices} && "
                  "$PY tools/sim/omx_two_arm_teacher.py run plan --plan $OUT/outbound/plan/outbound-two-arm.json --out $OUT/outbound"),
-    "matrix-a": ({"temp_plates", "ship"}, "model", 60, "tools/sim/omx_two_arm_matrix.py --arm arm_a --out $OUT/matrix-a"),
-    "matrix-b": ({"temp_plates", "ship"}, "model", 60, "tools/sim/omx_two_arm_matrix.py --arm arm_b --out $OUT/matrix-b"),
-    "stack": ({"ship", "belt"}, "ai", 40, "tools/sim/omx_two_arm_teacher.py run stack --out $OUT/stack"),
+    "matrix-a": ({"temp_plates", "ship"}, None, 60, "tools/sim/omx_two_arm_matrix.py --arm arm_a --out $OUT/matrix-a"),
+    "matrix-b": ({"temp_plates", "ship"}, None, 60, "tools/sim/omx_two_arm_matrix.py --arm arm_b --out $OUT/matrix-b"),
+    "stack": ({"ship", "belt"}, None, 40, "tools/sim/omx_two_arm_teacher.py run stack --out $OUT/stack"),
 }
 
 
@@ -322,7 +322,7 @@ def sim(snapshot, sha, out, stages, extra=()):
         body = stage_body(name, rel, extra)
         log = out / name
         log.mkdir(parents=True, exist_ok=True)
-        procs[name] = subprocess.Popen([sys.executable, str(ROOT / "tools/remote/remote_sim.py"), "--host", role, "--sha", sha,
+        procs[name] = subprocess.Popen([sys.executable, str(ROOT / "tools/remote/remote_sim.py"), *(["--host", role] if role else ["--needs", "mujoco_egl"]), "--sha", sha,
                                         "--minutes", str(minutes), "--log-dir", str(log / "remote"), "cmd", "--", body],
                                        cwd=ROOT, stdout=(log / "stdout.txt").open("w"), stderr=subprocess.STDOUT)
     rcs = {n: p.wait() for n, p in procs.items()}

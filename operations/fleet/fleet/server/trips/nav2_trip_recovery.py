@@ -25,7 +25,7 @@ RECOVERABLE = ("stall", "navigation")
 MAX_ATTEMPTS = 3          # recoveries per episode; the next stop ends the trip with its own reason
 WINDOW_S = 300.0          # an episode ends this long after its first recovery
 WAIT_S = 45.0             # one wait for the cause to clear (as transient_loc_hold's LOC_RECOVERY_WAIT_S)
-SETTLE_S = NAV2_TRANSIENT_RETRY_S
+SETTLE_S = 1.2
 #: Progress after a resume that closes the episode (count and window start over). Longer than any lane-return
 #: correction, so a robot that keeps failing at one spot spends its budget instead of resetting it.
 RESET_M = 1.0

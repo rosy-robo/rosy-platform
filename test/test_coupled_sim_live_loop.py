@@ -117,3 +117,19 @@ def test_ollama_fault_advisor_openai_compatible_and_fail_closed() -> None:
         srv.shutdown()
         srv.server_close()
         thread.join(timeout=2)
+
+
+def test_run_live_loop_rehearsal_emits_spec_hashes_and_s3_stop(tmp_path: Path) -> None:
+    receipt = csll.run_live_loop_rehearsal(
+        work_dir=tmp_path / "live-hash",
+        world_spec_sha256="a" * 64,
+        physics_sha256="b" * 64,
+        mujoco_backend="stub",
+        ai_advisor=lambda s: {"fault_id": str(s["fault_id"]), "severity": "hold", "recommended_action": "hold"},
+    )
+    assert receipt["world_spec_sha256"] == "a" * 64
+    assert receipt["physics_sha256"] == "b" * 64
+    assert receipt["s3_stop"]["pose_m"] == csll._S3_SAMPLE_POSE_M
+    assert receipt["s3_stop"]["in_bounds"] is True
+    assert receipt["overall_verdict"] == "contract_pass_physics_pending"
+    assert "contact" not in receipt

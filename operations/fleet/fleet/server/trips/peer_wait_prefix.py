@@ -400,10 +400,16 @@ async def supervise_wait_prefix(runner, live, active, nav, state, pose, cut_seg,
         receipt["state"] = "aborted"
         await runner._stop(live, "stopped", "navigation", {"navigation": nav})
         return True
-    if held is not None and cut_seg != held["segment"]:  # the cut moved or cleared: cancel, resend once stopped
-        receipt["state"] = "superseded"
-        live.active_route = {**route, "superseded": True}
-        return False
+    if held is not None and cut_seg != held["segment"]:  # forward expansion preempts without cancel; shrink cancels
+        if (cut_seg is None or cut_seg > held["segment"]) and hold_covered(runner, live, held["segment"], held["end_s"]):
+            receipt["state"] = "superseded"
+            preempt = {"preempt_extend": True} if nav in _RUNNING else {}
+            live.active_route = {**route, "superseded": True, **preempt}
+            return False
+        if cut_seg is not None and cut_seg < held["segment"]:
+            receipt["state"] = "superseded"
+            live.active_route = {**route, "superseded": True}
+            return False
     if held is not None and not hold_covered(runner, live, held["segment"], held["end_s"]):
         # The table no longer covers the stop: cancel, then a new hold point once stopped (never a trip end).
         receipt.update(state="reservation_lost", fence=True)

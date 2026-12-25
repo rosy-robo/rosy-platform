@@ -11,6 +11,19 @@ from fleet.server.degraded_reroute import reroute_degraded
 logger = logging.getLogger("fleet.console")
 
 
+_INERT_NAV = ("IDLE", "ARRIVED", "CANCELED", "FAILED")
+
+
+def _release_finished_claim(console, robot_id: str, state: dict) -> None:
+    leases = getattr(console, "goal_leases", None)
+    if (state.get("navigation") in _INERT_NAV
+            and robot_id not in getattr(console, "_held", ())
+            and robot_id not in getattr(console, "_goal_busy", ())
+            and not (leases is not None and getattr(leases, "pending", {}).get(robot_id))):
+        getattr(console, "_claims", {}).pop(robot_id, None)
+        getattr(console, "_site_claims", {}).pop(robot_id, None)
+
+
 def remember_traffic_states(console, robots: Sequence[dict], *, trust_mod) -> None:
     for row in robots:
         if row["robot_id"] not in console._clients:
@@ -22,6 +35,7 @@ def remember_traffic_states(console, robots: Sequence[dict], *, trust_mod) -> No
         if state:
             robot_id = row["robot_id"]
             console._seen[robot_id] = state
+            _release_finished_claim(console, robot_id, state)
             if state.get("map_id") is not None:  # D-1010: the last frame this robot confirmed
                 console._robot_maps[robot_id] = state["map_id"]
             if console._state_sink is not None:
@@ -106,10 +120,7 @@ async def run_snapshot_traffic(console, robots: list) -> None:
     degraded = await reroute_degraded(console, robots)  # ADR-1000 MSN-004
 
     for row in robots:
-        state = row.get("state") or {}
-        if state.get("navigation") != "NAVIGATING" and row["robot_id"] not in console._held:
-            console._claims.pop(row["robot_id"], None)
-            getattr(console, "_site_claims", {}).pop(row["robot_id"], None)
+        _release_finished_claim(console, row["robot_id"], row.get("state") or {})
     for robot_id in sorted(console._yielding):
         waiting_for = console._yielding[robot_id]["for"]
         if waiting_for not in console._claims and waiting_for not in console._queued:

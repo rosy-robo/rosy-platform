@@ -1,6 +1,6 @@
 ## D-978 화면 머리(노선·수치 띠)는 서버 응답만 보이고, 화면별 적용은 「조합 어휘」 표 한 곳에서 관리한다
 
-**Status:** Accepted (2026-11-04, 사용자 지시: "각 앱의 UI/UX 구조와 기타 부분이 규칙에 의해 한 곳에서 관리되도록" → "이어서 해줄래").
+**Status:** Accepted (2026-11-04, 사용자 지시: "각 앱의 UI/UX 구조와 기타 부분이 규칙에 의해 한 곳에서 관리되도록" → "이어서 해줄래"). Amended by D-1091 (2026-11-29).
 
 잇는 결정: [D-975](D-975-line-map-stage-track-and-app-lines.md)(노선) · [D-976](D-976-palette-from-product-scales-and-dense-tool-targets.md)(팔레트·도구 밀도) · [D-260](D-260-robot-shows-its-state-by-sound-light-screen-and-summary.md)(로봇 상태는 CORE 규칙표) · [D-945](D-945-cross-surface-layout-canon.md)(뼈대 자리) · [D-329](D-329-surface-registry-and-visual-baseline.md)(표면 레지스트리)
 

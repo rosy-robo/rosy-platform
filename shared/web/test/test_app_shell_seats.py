@@ -114,7 +114,10 @@ def test_review_documents_share_the_app_bar_and_the_screen_rail():
                               ('workspaces.html', '/catalog', '/learning/workspaces'), ('tasks.html', '/learning/tasks', '/learning/tasks/manage'),
                               ('sim.html', '/learning/tasks', '/learning/sim'), ('canonical.html', '/learning/tasks', '/learning/canonical'), ('evaluate.html', '/learning/evaluate', None)]:
         html = (web / name).read_text(encoding='utf-8')
-        assert html.index('/common/components.css') < html.index('/common/app-shell.css') < html.index('/app.css')
+        if '/common/rosy-ds/rosy-ui.css' in html:
+            assert html.index('/common/rosy-ds/rosy-ui.css') < html.index('/app.css')
+        else:
+            assert html.index('/common/components.css') < html.index('/common/app-shell.css') < html.index('/app.css')
         assert '<ui-shell grammar="procedure" class="ui-app-shell">' in html
         bar = re.search(r'<ui-topbar role="banner">(.*?)</ui-topbar>', html, re.S).group(1)
         assert bar.startswith('<ui-brand href="/learning" aria-label="Rosy Learning"><b>Learning</b></ui-brand>')

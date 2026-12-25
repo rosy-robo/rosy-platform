@@ -377,3 +377,26 @@ def test_fragment_below_footprint_share_is_not_a_catalogue_match():
     assert not frag[0]["matched"]  # stays in the list as an unmatched blob: still an obstacle, never a target
     assert O.classify(sq(30, 30), cat)[0]["matched"]
     assert O.classify(sq(27, 33), cat)[0]["matched"]
+
+
+def test_generic_rigid_candidate_accepts_valid_and_rejects_out_of_bounds():
+    base = {"centre_mm": [10.0, -20.0], "length_mm": 44.0, "width_mm": 24.0, "long_axis_deg": 15.0, "colour": "blue"}
+    cand, err = co.generic_rigid_candidate(base, top_height_mm=28.04)
+    assert err is None and cand is not None
+    assert cand["object"] == "generic_rigid" and cand["generic_rigid"] is True and cand["matched"] is True
+    assert cand["top_height_mm"] == 28.0
+    assert cand["grasp"] == {"close_across": "short_side", "jaw_axis_deg_from_long": 90}
+
+    for bad, h in [
+        ({**base, "width_mm": 11.5}, 28.0),
+        ({**base, "width_mm": 48.5}, 28.0),
+        ({**base, "length_mm": 155.0}, 28.0),
+        ({**base, "length_mm": 20.0, "width_mm": 24.0}, 28.0),
+        (base, 9.5),
+        ({**base, "width_mm": float("nan")}, 28.0),
+        ({**base, "centre_mm": [float("inf"), 0.0]}, 28.0),
+        ({**base, "centre_mm": [1.0]}, 28.0),
+        (base, float("nan")),
+    ]:
+        c, reason = co.generic_rigid_candidate(bad, top_height_mm=h)
+        assert c is None and reason

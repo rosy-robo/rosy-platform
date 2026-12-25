@@ -10,18 +10,17 @@ import affected_browser as ab
 import affected_ci
 import affected_tests as at
 import browser_scope
-import ci_runnable
 import land_browser
-import pr_land
 
 ROOT = Path(__file__).resolve().parents[1]
 UI = ["shared/web/surface_shell.js"]
-LAB_ONLY = "test/learning/perception/test_learning_workflow_pipeline_browser.py"
-GAZEBO = "integrations/simulation/gazebo/test/test_x.py"
 FLEET = "operations/fleet/test/test_site_map_browser.py"  # a land_browser.ALONE file
 FLEET_PLAIN = next(p for p in browser_scope.all_targets()
                    if p.startswith("operations/fleet/test/") and p not in land_browser.ALONE)
-SHARED = "test/test_dashboard_browser.py"
+# 2026-12-04: the lab share before the lab PCs went offline; they run on GitHub now (learner venv: ci.yml).
+FORMER_LAB = ["test/learning/perception/test_learning_workflow_pipeline_browser.py",
+              "integrations/simulation/gazebo/test/test_lane_live_view_browser.py",
+              "middleware/devices/omx/adapter/test/test_pilot_sim_browser.py"]
 
 
 @pytest.fixture(scope="module")
@@ -48,26 +47,16 @@ def _whole_file_selected(path, sel):
                for w in inv if not w.startswith("-") and "::" not in w)
 
 
-def test_lab_path_and_split_on_real_paths():
-    assert ab.lab_path(LAB_ONLY) and ab.lab_path(GAZEBO)
-    assert not ab.lab_path(FLEET) and not ab.lab_path(SHARED)
-    assert ab.split([SHARED, LAB_ONLY, FLEET, GAZEBO, SHARED]) == (sorted([FLEET, SHARED]), sorted([GAZEBO, LAB_ONLY]))
+def test_former_lab_browser_files_run_in_ci(repo, on):
+    assert set(FORMER_LAB) <= set(browser_scope.all_targets())
+    ran = _files(ab.entries(repo, at.select(repo, FORMER_LAB)))
+    assert set(FORMER_LAB) <= set(ran), sorted(set(FORMER_LAB) - set(ran))
+    workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    assert "contains(toJSON(matrix.invocations), 'test_learning_workflow_pipeline_browser.py')" in workflow
+    assert "bash tools/remote/provision_learner_venv.sh" in workflow and "ROSY_LEARNER_PYTHON=" in workflow
 
 
-def test_calibration_browser_file_runs_in_ci():
-    cal = "test/test_measured_calibration_browser.py"
-    assert ab.split([SHARED, cal]) == (sorted([SHARED, cal]), [])
-
-
-def test_pixel_measuring_browser_files_run_in_ci_with_noto_cjk_fonts():
-    px = ["middleware/robot_ui/pilot/test/test_pilot_browser.py",
-          "test/learning/perception/test_pixel_workspace_browser.py",
-          "test/learning/perception/test_review_flow_browser.py"]
-    assert ab.split([SHARED, *px]) == (sorted([SHARED, *px]), [])
-
-
-def test_one_rule_for_both_sides():
-    assert ab.LAB_PREFIXES == pr_land.EXCLUDED_PREFIXES == ci_runnable.EXCLUDED_PREFIXES
+def test_ci_browser_roots_match_the_workflow():
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert repr(tuple(ab.CI_BROWSER_ROOTS)).replace("'", '"') in workflow
 
@@ -93,14 +82,13 @@ def test_no_entries_without_the_env(repo, monkeypatch):
 
 def test_every_ci_target_runs_once(repo, on):
     sel = at.select(repo, UI)
-    ci, _ = ab.split(browser_scope.targets(sel.changed))
+    ci = sorted(set(browser_scope.targets(sel.changed)))
     entries = ab.entries(repo, sel)
     ran = _files(entries)
     assert len(ran) == len(set(ran))
     roots = tuple(r + "/" for r in ab.CI_BROWSER_ROOTS)
     for p in ci:  # in exactly one browser-* entry, or a Fleet-root file inside a selected whole-file invocation
         assert ran.count(p) == 1 or (p.startswith(roots) and _whole_file_selected(p, sel)), p
-    assert not any(ab.lab_path(p) for p in ran)
     assert all(inv[:2] == [ab.OPT_IN, ab.STRICT] for e in entries for inv in e["invocations"])
     assert {p for p in ran if p in land_browser.ALONE} == set(_files([e for e in entries if e["name"] == "browser-alone"]))
     jobs = {}
@@ -156,7 +144,7 @@ def test_full_matrix_fleet_roots_run_whole(repo, on):
 
 
 def test_full_selection_without_a_diff_runs_every_ci_browser_file(repo, on, monkeypatch):
-    ci, _ = ab.split(browser_scope.all_targets())
+    ci = sorted(set(browser_scope.all_targets()))
     ran = _files(ab.entries(repo, at.Selection("full", [])))
     assert sorted(ran) == [p for p in ci if p in land_browser.ALONE
                            or not p.startswith(tuple(r + "/" for r in ab.CI_BROWSER_ROOTS))]

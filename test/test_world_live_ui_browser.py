@@ -343,3 +343,52 @@ def test_recording_return_restores_matching_record_paused(tmp_path: Path) -> Non
             server.stop_event.set()
             server.shutdown()
             thread.join()
+
+
+def test_factory_pipeline_bar_renders_when_manifest_lists_r2s_s2r(tmp_path: Path) -> None:
+    playwright = pytest.importorskip("playwright.sync_api")
+    _write_bundle(tmp_path)
+    spec_sha = "12345678" + "0" * 56
+    verif_bytes = json.dumps({"schema": "rosy.world.verification.v1", "verdict": "unconfirmed", "world_spec_sha256": spec_sha}).encode()
+    rep_bytes = json.dumps({
+        "schema": "rosy.world.roundtrip-report.v1", "world_spec_sha256": spec_sha,
+        "overall_verdict": "contract_pass_physics_pending", "contact_claim": "not_evaluated",
+        "inconclusive": False, "real_accepted": False,
+    }).encode()
+    (tmp_path / "data" / "world-verification.json").write_bytes(verif_bytes)
+    (tmp_path / "data" / "r2s-s2r-report.json").write_bytes(rep_bytes)
+    (tmp_path / "manifest.json").write_text(json.dumps({
+        "r2s_s2r": {
+            "world_verification": {"bundle_path": "data/world-verification.json"},
+            "roundtrip_report": {"bundle_path": "data/r2s-s2r-report.json"},
+        },
+    }), encoding="utf-8")
+    with serve.make_server(tmp_path, "127.0.0.1", free_port()) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with playwright.sync_playwright() as pw:
+                browser = pw.chromium.launch(**launch_options(), args=["--enable-unsafe-swiftshader"])
+                try:
+                    page = browser.new_page()
+                    failures = []
+                    page.on("console", lambda msg: failures.append(msg.text) if msg.type == "error" else None)
+                    page.on("pageerror", lambda exc: failures.append(str(exc)))
+                    page.on("response", lambda res: failures.append(res.url) if res.status == 404 else None)
+                    page.goto(f"http://127.0.0.1:{server.server_port}/?view=factory&adapter=real")
+                    bar = page.locator("#factory-pipeline-bar")
+                    playwright.expect(bar).to_be_visible()
+                    gate = page.locator("#factory-pipeline-gate")
+                    playwright.expect(gate).to_have_attribute("state", "warning")
+                    playwright.expect(gate).to_have_text("검증 미확정")
+                    note = page.locator("#factory-pipeline-note")
+                    playwright.expect(note).to_contain_text("12345678")
+                    playwright.expect(note).to_contain_text("contract_pass_physics_pending")
+                    playwright.expect(note).to_contain_text("실물 미수용")
+                    assert failures == []
+                finally:
+                    browser.close()
+        finally:
+            server.stop_event.set()
+            server.shutdown()
+            thread.join()

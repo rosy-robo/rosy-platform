@@ -126,3 +126,9 @@ def test_a_fallback_host_below_the_floor_keeps_its_probed_capabilities(monkeypat
     assert rp.run([["suite/test_needs.py"]], [tmp_path / "1.txt"], repo=path, wait=60, poll=30,
                   sleep=lambda s: now.__setitem__(0, now[0] + s), clock=lambda: now[0]) == [0]
     assert host_caps.room("other@1", {}) == {"caps": ()}, "a host never probed has no capability"
+
+
+def test_gpu_sim_and_lerobot_capabilities_are_probed_and_name_their_interpreter():
+    for cap in ("nvidia_gpu", "mujoco_egl", "lerobot"):
+        assert cap in host_caps.CAPABILITIES and f'cap="$cap {cap}"' in host_probe.PROBE
+    assert host_caps.python("mujoco_egl") == "$HOME/rosy-test/venvs/sim-mujoco/bin/python"

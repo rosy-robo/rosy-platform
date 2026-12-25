@@ -1,0 +1,87 @@
+{
+  "version": "2.0",
+  "governed_by": "D-1091",
+  "max_lines": 1500,
+  "exceptions": {},
+  "suites": {
+    "1_tokens_and_parity": {
+      "description": "Token SSOT (tokens.spec.json), palette/contrast gates, theme switching, and Web/Android/LCD parity.",
+      "files": [
+        "test_brand_assets.py",
+        "test_canvas_palette_browser.py",
+        "test_canvas_palette_contract.py",
+        "test_control_line_contrast.py",
+        "test_native_token_export.py",
+        "test_palette_gates.py",
+        "test_surface_icons.py",
+        "test_theme_browser.py",
+        "test_theme_choices.py",
+        "test_token_parity.py",
+        "test_ui_token_contracts.py"
+      ]
+    },
+    "2_components_and_gallery": {
+      "description": "Shared rosy-ds components, styleguide gallery behavior, vocabulary, and single-definition dedupe gates.",
+      "files": [
+        "test_component_kit_browser.py",
+        "test_content_vocabulary.py",
+        "test_headless_state.py",
+        "test_motor_health.py",
+        "test_robot_3d_browser.py",
+        "test_robot_dock_browser.py",
+        "test_robot_panel_browser.py",
+        "test_selection.py",
+        "test_shared_controls.py",
+        "test_shared_controls_browser.py",
+        "test_shared_dedupe.py",
+        "test_single_language.py"
+      ]
+    },
+    "3_shell_ia_and_density": {
+      "description": "Unified app shell seats, layout canon, responsive tiers, surface registry, titles, and visual baselines.",
+      "files": [
+        "test_action_links_browser.py",
+        "test_app_shell_seats.py",
+        "test_baseline_matrix.py",
+        "test_design_scope_gates.py",
+        "test_layout_canon.py",
+        "test_responsive_tiers.py",
+        "test_surface_registry.py",
+        "test_surface_titles.py",
+        "test_surface_typography_focus_contracts.py"
+      ]
+    },
+    "4_safety_a11y_and_csp": {
+      "description": "Always-live stop/e-stop, irreversible action separation, a11y/operator copy, and CSP no-inline-style gates.",
+      "files": [
+        "test_enum_labels.py",
+        "test_icon_gates.py",
+        "test_line_decision_chain.py",
+        "test_list_row_irreversible.py",
+        "test_live_dialog_geometry.py",
+        "test_no_element_style.py",
+        "test_operator_copy.py",
+        "test_robot_profile_estop.py",
+        "test_semantic_icons_browser.py",
+        "test_stop_always_live.py"
+      ]
+    },
+    "5_cross_app_sync": {
+      "description": "Shared /common asset allowlist, transport/WebRTC client contracts, and D-1091 UI governance catalog.",
+      "files": [
+        "test_asset_manifest.py",
+        "test_transport.py",
+        "test_ui_governance_catalog.py",
+        "test_webrtc_client.py"
+      ]
+    }
+  },
+  "pending_v2_tests": {
+    "test_tokens_spec.py": "1_tokens_and_parity",
+    "test_lcd_token_parity.py": "1_tokens_and_parity",
+    "test_preact_retirement_wave1.py": "2_components_and_gallery",
+    "test_ds_and_shell.py": "3_shell_ia_and_density",
+    "test_fleet_density_cap.py": "3_shell_ia_and_density",
+    "test_ds_runtime_boundary.py": "5_cross_app_sync"
+  }
+}

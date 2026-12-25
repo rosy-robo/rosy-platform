@@ -2,7 +2,8 @@
 
 > 계약은 ADR과 계약 시험이 소유한다. 이 문서는 설계 요약이며, 충돌 시 ADR·게이트가 우선한다([D-359](docs/adr/D-359-theme-ready-tokens-shared-controls-and-responsive-tiers.md) §8).
 > 정본: [`tokens.css`](shared/web/tokens.css) · [`components.css`](shared/web/components.css) · [`ui.js`](shared/web/ui.js) · [`surfaces.yaml`](shared/web/surfaces.yaml) · 견본 [`styleguide.html`](middleware/robot_ui/robot/styleguide.html).
-> 정적 부품 검증: `fleet_components.py --check`(Fleet 9문서, [D-906](docs/adr/D-906-fleet-static-components-layout-roles.md)·[D-909](docs/adr/D-909-fleet-procedure-document-components.md)), `review_shell.py --check`(Learning 12문서, [D-910](docs/adr/D-910-learning-static-shell-components.md)).
+> **v2.0 목표 구조 ([D-1091](docs/adr/D-1091-ui-v2-constitution-and-token-ssot.md))**: `tokens.spec.json` 단일 원천 → 3 ROSY 대상(Web · Android · LCD), `rosy-ds/`(`rosy-tokens.css` · `rosy-ui.css` · `rosy-ui.js`) vs `rosy-runtime/`, 3개 영역(`site-ops` · `robot-pilot` · `learning`), `<details> <= 8` · `nesting == 0`.
+> 정적 부품 검증: `fleet_components.py --check`(Fleet 9문서, [D-906](docs/adr/D-906-fleet-static-components-layout-roles.md)·[D-909](docs/adr/D-909-fleet-procedure-document-components.md)), `review_shell.py --check`(Learning 20문서, [D-910](docs/adr/D-910-learning-static-shell-components.md)).
 
 ## 1. 철학·읽는 순서·말 ([D-280](docs/adr/D-280-calm-intelligence-product-design-philosophy.md) · [D-926](docs/adr/D-926-ui-reading-order-depth-and-wording.md))
 
@@ -76,3 +77,9 @@
 - **감독 우회 금지**: 로봇 도크·패널·워크스페이스(`robot-dock.js`, `robot-panel.js`, `roster-workspace.js`)는 `/api/fleet/pipeline/` 승인·게이트 우회 경로를 호출할 수 없으며 `operations/fleet/test/test_grammar_separation.py`가 정적으로 검증한다.
 - **CSP 및 동적 스타일 (D1)**: 스크립트의 `el.style` · `style="..."` 속성은 금지(`CONSOLE_CSP style-src 'self'`, `test_no_element_style.py`)다. C5 이행 부채(`diagnostic-core.js`, `diagnostic-map.js`)만 닫힌 목록에 남아 있다.
 - **사전 점검**: 웹 UI 변경 후 `python tools/ui_preflight.py` 또는 `rosy-ui` `ui_preflight.py`로 `fleet_components`, 정적 pytest 게이트, Node 단위 시험을 함께 실행한다.
+
+## 5. D-1091 v2.0 거버넌스·토큰 원천·시험 묶음
+
+- **단일 원천 및 모듈 경계**: `tokens.spec.json`이 Web·Android·LCD 3대 ROSY 대상의 색·척도 SSOT이며, `rosy-ds/` 3파일 코어는 `rosy-runtime/` 도메인 모듈에 역의존하지 않는다.
+- **점진 전환 규칙**: 새 화면은 `<details> <= 8` (`nesting == 0`)을 지키며 `preact-ui.js`·`vendor/htm-preact.*`는 소비자 0명으로 완전 회수·삭제 완료.
+- **5개 논리 UI 시험 스위트 (`shared/web/test/ui_test_suites.json`, 파일당 `<= 1500`줄)**: `1_tokens_and_parity`, `2_components_and_gallery`, `3_shell_ia_and_density`, `4_safety_a11y_and_csp`, `5_cross_app_sync`.
