@@ -17,4 +17,14 @@ class PilotColorsTest {
             assertEquals("Native --$token drifted from bundled canonical CSS", expected, actual)
         }
     }
+
+    @Test fun pilotColorsAliasesGeneratedRosyTokenColors() {
+        assertEquals(RosyTokenColors.Ground, PilotColors.background)
+        assertEquals(RosyTokenColors.Ink, PilotColors.foreground)
+        assertEquals(RosyTokenColors.InkQuiet, PilotColors.muted)
+        assertEquals(RosyTokenColors.BrandRose, PilotColors.rose)
+        assertEquals(RosyTokenColors.GroundCard, PilotColors.card)
+        assertEquals(RosyTokenColors.GroundCard2, PilotColors.pressed)
+        assertEquals(RosyTokenColors.GroundSoft, PilotColors.disabled)
+    }
 }

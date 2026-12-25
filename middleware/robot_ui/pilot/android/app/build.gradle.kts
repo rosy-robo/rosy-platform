@@ -3,30 +3,11 @@ val pageProbe = (findProperty("rosy.pilot.page.probe") as? String) ?: "0"
 val pageDir = (findProperty("rosy.pilot.page.dir") as? String) ?: ""
 extra["rosyTokenSource"] = "../../../../../shared/web/tokens.css"
 extra["rosyTokenPackage"] = "io.github.livsbittt.rosy.pilot"
-val nativePalette = tasks.register("generateNativePalette") {
-    val canonical = file("../../../../../shared/web/tokens.css")
-    val generated = layout.buildDirectory.dir("generated/pilot-palette")
-    val resources = layout.buildDirectory.dir("generated/pilot-palette-res")
-    inputs.file(canonical); outputs.dir(generated); outputs.dir(resources)
-    doLast {
-        val dark = Regex(""":root,\s*\[data-theme="dark"\]\s*\{([^}]+)\}""").find(canonical.readText())?.groupValues?.get(1)
-            ?: error("Canonical dark palette is missing")
-        val roles = linkedMapOf("background" to "ground", "foreground" to "ink", "muted" to "ink-quiet",
-            "rose" to "brand-rose", "card" to "ground-card", "pressed" to "ground-card-2", "disabled" to "ground-soft")
-        val colors = roles.mapValues { (_, token) ->
-            val color = Regex("--${Regex.escape(token)}:\\s*#([a-fA-F0-9]{6});").find(dark)?.groupValues?.get(1)
-                ?: error("Canonical native token --$token is missing")
-            color.uppercase()
-        }
-        val declarations = roles.map { (role, token) -> "    val $role = 0xFF${colors.getValue(role)}.toInt() // --$token" }
-        val output = generated.get().file("io/github/livsbittt/rosy/pilot/PilotColors.kt").asFile
-        output.parentFile.mkdirs()
-        output.writeText("package io.github.livsbittt.rosy.pilot\n\n// Generated from canonical web_common/tokens.css; do not edit.\nobject PilotColors {\n" + declarations.joinToString("\n") + "\n}\n")
-        val xml = resources.get().file("values/palette.xml").asFile
-        xml.parentFile.mkdirs()
-        xml.writeText("<resources>\n" + colors.entries.joinToString("\n") { (role, color) -> "    <color name=\"rosy_$role\">#$color</color>" } + "\n</resources>\n")
-    }
-}
+extra["rosyTokenXmlRoles"] = linkedMapOf(
+    "background" to "ground", "foreground" to "ink", "muted" to "ink-quiet",
+    "rose" to "brand-rose", "card" to "ground-card", "pressed" to "ground-card-2",
+    "disabled" to "ground-soft"
+)
 val shared = tasks.register<Sync>("sharedContracts") {
     from("../../../../../operations/site_ui/cam/app/src/main/java")
     include("**/settings/LinkPolicy.kt", "**/settings/DiscoveryBudget.kt", "**/settings/SiteLink.kt",
@@ -62,10 +43,8 @@ android {
     sourceSets.getByName("main").java.srcDir(layout.buildDirectory.dir("generated/shared-contracts"))
     sourceSets.getByName("main").java.srcDir("../../../../../shared/android/peer")  // D-939 shared Android sources
     sourceSets.getByName("main").java.srcDir("../../../../../shared/android/account")
-    sourceSets.getByName("main").java.srcDir(layout.buildDirectory.dir("generated/pilot-palette"))
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/pilot-assets"))
     sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/screen-resources"))
-    sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/pilot-palette-res"))
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all {
@@ -84,7 +63,7 @@ android {
     }
 }
 apply(from = "../../../../../shared/web/native-tokens.gradle")
-tasks.named("preBuild") { dependsOn(shared, screens, sharedScreenResources, nativePalette) }
+tasks.named("preBuild") { dependsOn(shared, screens, sharedScreenResources) }
 dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.83")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
