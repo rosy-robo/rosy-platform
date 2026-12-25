@@ -1,8 +1,7 @@
 import {mountReceiverApprovals} from "/assets/peer-approval.js";
 import { ROLE_LABEL, SAFETY_POLICY_LABEL, TOKEN_SOURCE_LABEL, enumLabel } from "/common/core_ui_logic.js";
 import { confirmIrreversible } from "/common/ui.js";
-// D-359 §5.3 — 끌 때 이유를 같이 준다. 켜거나 짧은 요청 중 잠금이면 이유를 지운다.
-function setOff(control, off, reason = "") { control.disabled = Boolean(off); if (off && reason) control.setAttribute("reason", reason); else control.removeAttribute("reason"); }
+import { setOff } from "/common/cause-line.js";
 // Admin-only credential and safety policy controls. Generated credentials are
 // rendered once in a live status node and are never persisted by this module.
 function el(tag, cls, text) { const node = document.createElement(tag); if (tag === "ui-status") node.setAttribute("state", "ready"); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; }

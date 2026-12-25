@@ -2,11 +2,7 @@ import { confirmIrreversible } from "/common/ui.js";
 import { enumLabel, TRAFFIC_MODE_LABEL, TRAFFIC_STATE_LABEL, TRAFFIC_REASON_LABEL,
   TRAFFIC_SIGNAL_LABEL, TRAFFIC_SOURCE_LABEL, TRAFFIC_RULE_LABEL } from "/common/core_ui_logic.js";
 
-// D-359: short request locks have live feedback; lasting locks give a reason.
-function setOff(control, off, reason = "") {
-  control.disabled = Boolean(off);
-  if (off && reason) control.setAttribute("reason", reason); else control.removeAttribute("reason");
-}
+import { setOff } from "/common/cause-line.js";
 function el(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;

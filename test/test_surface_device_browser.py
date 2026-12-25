@@ -30,6 +30,9 @@ def test_hardware_panel_marks_last_snapshot_stale_after_access_failure():
         source = (WEB / "panels" / "host" / "hardware.js").read_text(encoding="utf-8")
         page.route("http://rosy.test/assets/panels/host/hardware.js", lambda route: route.fulfill(
             status=200, content_type="application/javascript", body=source))
+        cause_source = (ROOT / "shared" / "web" / "cause-line.js").read_text(encoding="utf-8")
+        page.route("http://rosy.test/common/cause-line.js", lambda route: route.fulfill(
+            status=200, content_type="application/javascript", body=cause_source))
         page.goto("http://rosy.test/panel-test", wait_until="domcontentloaded", timeout=5_000)
         page.evaluate("""async () => {
           const {mount} = await import('/assets/panels/host/hardware.js');

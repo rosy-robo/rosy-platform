@@ -128,7 +128,8 @@ def test_names_nobody_uses_only_go_down():
 # 정본 밖 재정의·본문 복제·직접 쓰기 래칫 (구 patterns.yaml helpers/direct/duplicate_bodies 통합)
 HELPERS = (
     {"name": "node", "module": "shared/web/control-dom.js", "aliases": ["nodeWithText"], "ceiling": 1},
-    {"name": "setOff", "module": "shared/web/cause-line.js", "aliases": ["setOffBy", "guard", "gate", "blockWith", "setReason"], "ceiling": 0},
+    {"name": "setOff", "module": "shared/web/cause-line.js", "aliases": ["setOffBy", "guard", "gate", "blockWith", "setReason"], "ceiling": 0,
+     "roots": ["middleware/robot_ui/robot"]},
     {"name": "iconSvg", "module": "shared/web/ui.js", "aliases": ["iconNode"], "ceiling": 0},
     # 2026-11-26 패널 C-1: 3×3 투영 사본 4벌(#893 Calibration 포함)을 하나로. Calibration 화면도 본다(HELPER_ROOTS).
     {"name": "invert3", "module": "shared/web/plane-math.js", "aliases": ["invert3x3", "applyH", "applyHomography"], "ceiling": 0},

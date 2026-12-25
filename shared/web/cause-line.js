@@ -14,9 +14,10 @@ export function describeBy(el, id, on) {
 
 /** One disabled control + the visible reason it is off (a <ui-button reason> draws it). describedBy: id of a state line to point at. */
 export function setOff(control, off, reason = "", describedBy = "") {
+  if (!control) return;
   const nextOff = Boolean(off);
   if (Boolean(control.disabled) !== nextOff) control.disabled = nextOff;
-  if (nextOff) {
+  if (nextOff && reason) {
     const nextReason = String(reason);
     if (control.getAttribute?.("reason") !== nextReason) control.setAttribute("reason", nextReason);
   } else if (control.hasAttribute ? control.hasAttribute("reason") : control.getAttribute?.("reason") !== null) {

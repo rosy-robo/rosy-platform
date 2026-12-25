@@ -35,7 +35,8 @@ def _module_page(playwright, modules: dict[str, Path], width: int = 390):
         ),
     )
     for url, path in {"/common/ui.js": ROOT / "shared" / "web" / "ui.js",
-                      "/common/core_ui_logic.js": ROOT / "shared" / "web" / "core_ui_logic.js", **modules}.items():
+                      "/common/core_ui_logic.js": ROOT / "shared" / "web" / "core_ui_logic.js",
+                      "/common/cause-line.js": ROOT / "shared" / "web" / "cause-line.js", **modules}.items():
         page.route(
             f"http://rosy.test{url}",
             lambda route, _request, path=path: route.fulfill(

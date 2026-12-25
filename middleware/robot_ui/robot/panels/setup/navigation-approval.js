@@ -1,5 +1,6 @@
 // D-986 — 항법 재승인 카드. 판단은 모두 /api/v1/navigation/approval이 하고, 여기는 그 위의 화면이다.
 import { confirmIrreversible } from "/common/ui.js";
+import { setOff } from "/common/cause-line.js";
 
 const BASE = "/api/v1/navigation/approval";
 const HOLD_MS = 100;
@@ -13,8 +14,6 @@ const TRIALS = [
 ];
 const STATE_LABEL = {missing: "아직 안 함", valid: "통과", invalid: "다시 필요"};
 const SURFACE_LABEL = {floor: "바닥", lifted: "바퀴를 들어 올림"};
-
-function setOff(control, off, reason = "") { control.disabled = Boolean(off); if (off && reason) control.setAttribute("reason", reason); else control.removeAttribute("reason"); }
 function el(tag, cls, text) { const node = document.createElement(tag); if (cls) node.className = cls; if (text) node.textContent = text; return node; }
 
 export function mount(root, ctx) {
