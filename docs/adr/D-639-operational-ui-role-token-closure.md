@@ -1,6 +1,6 @@
 # D-639 운영 UI의 역할 토큰·공용 조작·표면 검사 폐쇄성
 
-**Status:** Accepted (2026-10-11)
+**Status:** Accepted (2026-10-11). Amended by D-1091 (2026-11-29).
 
 ### Context
 

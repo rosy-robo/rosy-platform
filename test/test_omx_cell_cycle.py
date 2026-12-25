@@ -297,3 +297,10 @@ def test_timeout_returns_hold_without_waiting_for_a_running_carry():
         assert out["reason"].startswith("timeout, still running")
     finally:
         release.set()
+
+
+def test_cycle_defaults_to_quarter_second_tick():
+    c = cc.Cycle([], BELT, BeltHandover(BELT["missing_after_s"]), carry=lambda *_a: {"ok": True},
+                 pair=lambda *_a: {"ok": True}, pair_schedule=lambda *_a: None,
+                 read_belt=lambda _r: reading("empty"))
+    assert c.tick_s == 0.25

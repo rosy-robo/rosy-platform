@@ -415,7 +415,8 @@ class GoalLeases(PeerMotionWire, RoadRouteLeases, dict):
                         correlation_id: Optional[str], source: Optional[str] = None,
                         task_id: Optional[str] = None, *, expected_map_grid_id: str | None = None,
                         line_handoff: dict | None = None, owner_epoch: dict | None = None,
-                        plan_id: str | None = None, precision_required: bool = False, road_speed_controlled=False) -> dict:
+                        plan_id: str | None = None, precision_required: bool = False,
+                        road_speed_controlled=False, extend: bool = False) -> dict:
         source = source or ("dispatch" if correlation_id is not None else "operator")
         self.check_motion()
         if source not in SOURCES:
@@ -427,6 +428,10 @@ class GoalLeases(PeerMotionWire, RoadRouteLeases, dict):
         gen = self._submission_generation[robot_id] = self._submission_generation.get(robot_id, 0) + 1
         stop = self.stop_token(robot_id)
         prev = self.pop(robot_id, None)
+        if extend:
+            correlation_id = correlation_id or (prev.get("correlation_id") if prev else None)
+            if not correlation_id:
+                raise RobotApiError(robot_id, 409, "GOAL_LEASE_NOT_ACTIVE", "no active leased route to extend")
         options = {}
         if expected_map_grid_id is not None:
             options["expected_map_grid_id"] = expected_map_grid_id

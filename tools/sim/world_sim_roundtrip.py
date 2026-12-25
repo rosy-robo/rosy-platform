@@ -246,13 +246,116 @@ def _load_evidence(path: Path) -> list[dict]:
     raise ValueError(f"{path}: expected a JSON object or list of objects")
 
 
+def _extract_pose_m(doc: Any) -> list[float] | None:
+    if not isinstance(doc, dict):
+        return None
+    pose = doc.get("pose_m")
+    if isinstance(pose, (list, tuple)) and len(pose) >= 3:
+        vals = [pose[0], pose[1], doc.get("yaw_rad", pose[2])]
+        if all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)) for v in vals):
+            return [float(vals[0]), float(vals[1]), float(vals[2])]
+    inner = doc.get("pose") if isinstance(doc.get("pose"), dict) else doc
+    x, y = inner.get("x_m", inner.get("x")), inner.get("y_m", inner.get("y"))
+    yaw = inner.get("yaw_rad", inner.get("yaw"))
+    if all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)) for v in (x, y, yaw)):
+        return [float(x), float(y), float(yaw)]
+    return None
+
+
+def evidence_from_factory_receipts(
+    receipts_path: Path,
+    spec: dict,
+    *,
+    rtf: float | None = None,
+    contact: dict | None = None,
+    contact_claim: str = "not_evaluated",
+) -> dict:
+    """Adapt a verified 7-stage factory receipt bundle into a roundtrip evidence entry."""
+    import factory_flow_receipts  # noqa: PLC0415
+
+    resolved = receipts_path.resolve()
+    errors, summary = factory_flow_receipts.verify(resolved)
+    if errors:
+        raise ValueError("invalid factory receipts: " + "; ".join(errors))
+    rows = _read_json(resolved)
+    if not isinstance(rows, list):
+        raise ValueError(f"{resolved}: expected receipt list")
+
+    parity = dict(spec.get("parity") or {})
+    parity["site_map_sha256"] = summary["bindings"]["site_map_sha256"]
+    stages = [str(row["stage"]) for row in rows if row.get("status") == "pass"]
+    s3_stop = None
+    for row in rows:
+        if row.get("stage") != "s3_stop":
+            continue
+        ev_items = row.get("evidence") or []
+        if ev_items and isinstance(ev_items[0], dict) and ev_items[0].get("path"):
+            ev_path = (resolved.parent / str(ev_items[0]["path"])).resolve()
+            if ev_path.suffix.lower() == ".json" and ev_path.is_file():
+                try:
+                    pose = _extract_pose_m(_read_json(ev_path))
+                except (OSError, ValueError):
+                    pose = None
+                if pose is not None:
+                    s3_stop = {"pose_m": pose, "yaw_rad": pose[2]}
+        break
+
+    out: dict[str, Any] = {
+        "backend": "coupled",
+        "adapter": "gazebo",
+        "world_spec_sha256": spec.get("world_spec_sha256"),
+        "physics_sha256": spec.get("physics", {}).get("physics_sha256"),
+        "parity": parity,
+        "rtf": _finite(rtf, 0.0) if rtf is not None else 0.0,
+        "stages": stages,
+        "contact_claim": contact_claim,
+    }
+    if s3_stop is not None:
+        out["s3_stop"] = s3_stop
+    if isinstance(contact, dict):
+        out["contact"] = dict(contact)
+    return out
+
+
+def evidence_from_real_site_snapshot(
+    snapshot_path: Path,
+    spec: dict,
+    *,
+    stages: list[str] | None = None,
+) -> dict:
+    """Adapt a ``rosy.world.factory-state.v1`` real-site snapshot for honest comparison."""
+    doc = _read_json(snapshot_path)
+    if not isinstance(doc, dict) or doc.get("adapter") != "real":
+        raise ValueError(f"{snapshot_path}: expected real-site snapshot with adapter == 'real'")
+    parity = doc.get("parity")
+    if not isinstance(parity, dict):
+        raise ValueError(f"{snapshot_path}: missing parity dict")
+    pinky = doc.get("pinky") if isinstance(doc.get("pinky"), dict) else {}
+    pose = _extract_pose_m(pinky)
+    out: dict[str, Any] = {
+        "backend": "real",
+        "adapter": "real",
+        "world_spec_sha256": spec.get("world_spec_sha256"),
+        "physics_sha256": spec.get("physics", {}).get("physics_sha256"),
+        "parity": parity,
+        "rtf": 1.0,
+        "stages": list(stages or []),
+        "contact_claim": "not_evaluated",
+    }
+    if pose is not None:
+        out["s3_stop"] = {"pose_m": pose, "yaw_rad": pose[2]}
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("compare", "verify"):
         cmd = sub.add_parser(name)
-        for flag in ("spec", "evidence", "real-evidence", "verification", "export-manifest", "out", "attach-bundle"):
+        for flag in ("spec", "evidence", "real-evidence", "factory-receipts", "real-snapshot",
+                     "verification", "export-manifest", "out", "attach-bundle"):
             cmd.add_argument(f"--{flag}", type=Path)
+        cmd.add_argument("--factory-rtf", type=float, default=None)
         if name == "verify":
             cmd.add_argument("--update-sums", action="store_true")
     args = parser.parse_args(argv)
@@ -260,10 +363,17 @@ def main(argv: list[str] | None = None) -> int:
         spec = _read_json(args.spec) if args.spec else None
         if not isinstance(spec, dict):
             raise ValueError("--spec must name a JSON object")
+        evidences: list[dict] = _load_evidence(args.evidence) if args.evidence else []
+        if args.factory_receipts:
+            evidences.append(evidence_from_factory_receipts(args.factory_receipts, spec, rtf=args.factory_rtf))
+        if not evidences:
+            raise ValueError("compare/verify requires --evidence and/or --factory-receipts")
         real = _read_json(args.real_evidence) if args.real_evidence else None
         if isinstance(real, list):
             real = real[0] if real else None
-        report = compare_roundtrip(spec, _load_evidence(args.evidence), real_evidence=real,
+        if real is None and args.real_snapshot:
+            real = evidence_from_real_site_snapshot(args.real_snapshot, spec)
+        report = compare_roundtrip(spec, evidences, real_evidence=real,
                                    verification=_read_json(args.verification) if args.verification else None,
                                    export_manifest=_read_json(args.export_manifest) if args.export_manifest else None)
         out = args.out

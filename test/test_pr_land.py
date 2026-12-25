@@ -196,7 +196,12 @@ def test_refuses_missing_base_instead_of_head_caret(monkeypatch, tmp_path):
 def test_ci_runnable_excludes_lab_only_omx_browser_alone_and_sim():
     assert pr_land.ci_runnable(["operations/world/test"])
     assert not pr_land.ci_runnable(["middleware/devices/omx/adapter/test"])
-    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "operations/fleet/test"])
+    # D-1092 3: the browser opt-in runs on GitHub; a lab file or a folder above one still needs the lab.
+    assert pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "operations/fleet/test"])
+    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "middleware/devices/omx/adapter/test/test_pilot_sim_browser.py"])
+    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "middleware/devices"])
+    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "test/learning/perception/test_learning_workflow_pipeline_browser.py"])
+    assert not pr_land.ci_runnable(["ROSY_RUN_BROWSER_TESTS=1", "ROSY_JOB_ALONE=1", "operations/fleet/test"])
     assert not pr_land.ci_runnable(["ROSY_JOB_ALONE=1", "test/test_platform_g1_timing.py"])
     assert not pr_land.ci_runnable(["integrations/simulation/gazebo/test"])
     assert not pr_land.ci_runnable(["test/learning/perception/test_learning_workflow_pipeline_browser.py"])
@@ -219,8 +224,14 @@ def test_mixed_ci_entries_need_no_lab_but_omx_and_browser_parts_stay(monkeypatch
     omx = ["middleware/devices/omx/adapter/test"]
     assert _required(monkeypatch, [mixed + omx]) == [omx]
     brow = "test/learning/perception/test_learning_workflow_pipeline_browser.py"
-    assert _required(monkeypatch, [mixed + [brow]]) == [[brow]]
-    assert _required(monkeypatch, [["ROSY_RUN_BROWSER_TESTS=1"] + mixed]) != []
+    assert _required(monkeypatch, [mixed + [brow]]) == [[brow]], "no browser-* job runs it, so the lab still does"
+    import browser_scope
+    gz = "integrations/simulation/gazebo/test/test_lane_live_view_browser.py"
+    monkeypatch.setattr(browser_scope, "targets", lambda ch: [brow, gz])
+    assert _required(monkeypatch, [mixed + [brow], ["ROSY_RUN_BROWSER_TESTS=1", gz]], ["x.js"]) == [], \
+        "D-1066: the PR's browser-* jobs run both"
+    assert _required(monkeypatch, [["ROSY_JOB_ALONE=1", gz]], ["x.js"]) != [], "another env word stays lab"
+    assert _required(monkeypatch, [["ROSY_RUN_BROWSER_TESTS=1"] + mixed]) == [], "D-1092 3: the opt-in runs in the PR's CI run"
 
 
 def test_what_this_prs_own_ci_run_executes_is_not_lab_evidence(monkeypatch):
@@ -228,40 +239,18 @@ def test_what_this_prs_own_ci_run_executes_is_not_lab_evidence(monkeypatch):
     media = ["middleware/media/test"]  # a selector suite no full-matrix entry names
     assert pr_land.ci_entry(media) is None and not pr_land.ci_runnable(media) and pr_land.ci_runnable(media, selected=True)
     assert _required(monkeypatch, [media]) == []
-    assert not pr_land.ci_runnable(["middleware/perception/test"], selected=True), "a non-gating root stays lab evidence"
+    assert pr_land.ci_runnable(["middleware/perception/test"], selected=True), "sensing gates since 2026-12-04"
     monkeypatch.setattr(pr_land, "_run", lambda cmd, cwd, **k: json.dumps({"mode": "full", "local_invocations": [media]})
                         if "affected" in cmd else "")
     assert pr_land.required_lab_invocations(Path("."), "b", "h") == [media], "a FULL selection is not run per invocation"
 
-    # D-1066: browser files ride the pull_request run; the lab keeps only what affected_browser.lab_path() claims
+    # D-1066 (2026-12-04): every browser file rides the pull_request run, the former lab share too
     import browser_scope
     changed = ["shared/web/static/app.js", "middleware/robot_ui/app.js"]
-    required = _required(monkeypatch, [], changed)
-    files = [w for inv in required for w in inv if w.endswith(".py")]
-    assert files == [f for f in files if pr_land.affected_browser.lab_path(f)]
     lab_only = next(iter(pr_land.work_queue.LAB_ONLY))
-    monkeypatch.setattr(browser_scope, "targets", lambda ch: [lab_only, "shared/web/test/test_x_browser.py"])
-    assert [w for inv in _required(monkeypatch, [], changed) for w in inv if w.endswith(".py")] == [lab_only]
-
-
-def test_required_lab_invocations_deduplicates_browser_files_already_in_lab(monkeypatch):
-    import browser_scope
-
-    bare = next(iter(pr_land.work_queue.LAB_ONLY))
-    chunked = "test/test_measured_calibration_browser.py"
-    extra_only = "integrations/simulation/gazebo/test/test_extra_browser.py"
-    monkeypatch.setattr(browser_scope, "targets", lambda ch: [bare, chunked, extra_only])
-
-    result = _required(
-        monkeypatch,
-        [[bare], ["ROSY_RUN_BROWSER_TESTS=1", chunked]],
-        changed=["shared/web/ui.js"],
-    )
-    assert result[:2] == [[bare], ["ROSY_RUN_BROWSER_TESTS=1", chunked]]
-    assert sorted(result[2:]) == sorted([
-        ["ROSY_RUN_BROWSER_TESTS=1", bare],
-        ["ROSY_RUN_BROWSER_TESTS=1", extra_only],
-    ])
+    monkeypatch.setattr(browser_scope, "targets", lambda ch: [lab_only, "shared/web/test/test_x_browser.py",
+                                                              "integrations/simulation/gazebo/test/test_x_browser.py"])
+    assert _required(monkeypatch, [], changed) == []
 
 
 def test_preflight_runs_the_trailer_and_size_checks_and_stops_on_either(monkeypatch):

@@ -233,22 +233,28 @@ def test_build_bundle_wiring_and_sums(tmp_path: Path) -> None:
     inputs = _handoff(tmp_path / "handoff")
     spec = _spec(inputs)
     verification = pipe.verify_world_spec(spec)
+    audit_doc = {"schema": "rosy.world.load-audit.v1", "world_spec_sha256": spec["world_spec_sha256"],
+                 "static_verdict": "passed", "runtime_verdict": "pending_lab_hosts"}
     report = rt.compare_roundtrip(spec, [_evidence(spec)])
     paths = {}
-    for name, payload in (("spec", spec), ("verification", verification), ("report", report)):
+    for name, payload in (("spec", spec), ("verification", verification), ("audit", audit_doc), ("report", report)):
         path = tmp_path / f"{name}.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
         paths[name] = path
     out = build_bundle.build(inputs, tmp_path / "bundle-out", None,
                              world_spec=paths["spec"], world_verification=paths["verification"],
-                             roundtrip_report=paths["report"])
-    for name in ("world-spec.json", "world-verification.json", "r2s-s2r-report.json"):
+                             load_audit=paths["audit"], roundtrip_report=paths["report"])
+    for name in ("world-spec.json", "world-verification.json", "load-audit.json", "r2s-s2r-report.json"):
         assert (out / "data" / name).is_file()
     manifest = json.loads((out / "manifest.json").read_text())
-    assert set(manifest["r2s_s2r"]) == {"world_spec", "world_verification", "roundtrip_report"}
+    assert set(manifest["r2s_s2r"]) == {"world_spec", "world_verification", "load_audit", "roundtrip_report"}
     sums = (out / "SHA256SUMS.txt").read_text()
-    for name in ("world-spec.json", "world-verification.json", "r2s-s2r-report.json"):
+    for name in ("world-spec.json", "world-verification.json", "load-audit.json", "r2s-s2r-report.json"):
         assert _sha((out / "data" / name).read_bytes()) in sums
+    bad_audit = tmp_path / "bad-audit.json"
+    bad_audit.write_text(json.dumps({**audit_doc, "world_spec_sha256": _sha(b"mismatch")}), encoding="utf-8")
+    with pytest.raises(ValueError, match="share the same world_spec_sha256"):
+        build_bundle.build(inputs, tmp_path / "bundle-bad", None, world_spec=paths["spec"], load_audit=bad_audit)
 
 
 def test_roundtrip_p1_hardening_regressions(tmp_path: Path) -> None:
@@ -286,3 +292,67 @@ def test_roundtrip_p1_hardening_regressions(tmp_path: Path) -> None:
     bad_s3 = rt.compare_roundtrip(spec, [_evidence(spec, s3_stop={"pose_m": [0.0, 0.0, 0.0], "yaw_rad": 0.0})])
     assert bad_s3["stage_matrix"]["s3_stop"]["mujoco"] == "fail"
     assert bad_s3["overall_verdict"] != "simulation_passed"
+
+
+def test_roundtrip_factory_receipts_and_real_site_snapshot_adapters(tmp_path: Path) -> None:
+    import bridge_real_fleet  # noqa: PLC0415
+
+    handoff = _handoff(tmp_path / "handoff")
+    spec = _spec(handoff)
+    site_sha = spec["site_map"]["sha256"]
+
+    # Build valid 7-stage factory receipts bundle
+    fdir = tmp_path / "factory-run"
+    (fdir / "ev").mkdir(parents=True)
+    rows = []
+    for stage in pipe.G1_STAGES:
+        ev_file = fdir / "ev" / f"{stage}-0.json"
+        payload = {"pose_m": [0.745, -0.207, 3.141592]} if stage == "s3_stop" else {"ok": True}
+        raw = (json.dumps(payload) + "\n").encode()
+        ev_file.write_bytes(raw)
+        rows.append({
+            "schema": "rosy.factory-flow.receipt.v1",
+            "run_id": "run-2026-12-01-m2",
+            "task_id": "task-1094",
+            "robot_id": "rosy_45",
+            "cargo_id": "cargo-r08-1",
+            "site_map_sha256": site_sha,
+            "stage": stage,
+            "status": "pass",
+            "evidence": [{"path": f"ev/{stage}-0.json", "sha256": _sha(raw)}],
+        })
+    rpath = fdir / "receipts.json"
+    rpath.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
+
+    # Missing RTF -> inconclusive; valid RTF + contact -> simulation_passed
+    ev_no_rtf = rt.evidence_from_factory_receipts(rpath, spec)
+    assert ev_no_rtf["rtf"] == 0.0 and ev_no_rtf["s3_stop"]["pose_m"] == [0.745, -0.207, 3.141592]
+    assert rt.compare_roundtrip(spec, [ev_no_rtf])["overall_verdict"] == "inconclusive"
+
+    ev_pass = rt.evidence_from_factory_receipts(
+        rpath, spec, rtf=1.05,
+        contact={"held_by_both": True, "lift_mm": 24.0, "settled_s": 0.4},
+        contact_claim="mujoco_geometry_and_contact_candidate",
+    )
+    assert rt.compare_roundtrip(spec, [ev_pass])["overall_verdict"] == "simulation_passed"
+
+    # Mismatched site_map_sha256 (non-placeholder) in receipts -> rejected
+    bad_rows = [{**row, "site_map_sha256": _sha(b"other-site-map")} for row in rows]
+    bad_rpath = fdir / "bad_receipts.json"
+    bad_rpath.write_text(json.dumps(bad_rows) + "\n", encoding="utf-8")
+    assert rt.compare_roundtrip(spec, [rt.evidence_from_factory_receipts(bad_rpath, spec, rtf=1.0)])["overall_verdict"] == "rejected"
+
+    # Real-site snapshot adapter: default stages=[] keeps real_accepted=False; 7 stages + matching parity accepts
+    snap = bridge_real_fleet.fleet_state_to_world_state(
+        {"robots": [{"robot_id": "rosy_45", "online": True, "state_age_s": 1,
+                     "state": {"pose": {"x": 0.745, "y": -0.207, "yaw": 3.141592}}}]},
+        site_map_sha256=site_sha,
+        active_map={"sha256": site_sha, "version": 7},
+    )
+    assert snap is not None
+    snap_path = tmp_path / "real-site.json"
+    snap_path.write_text(json.dumps(snap) + "\n", encoding="utf-8")
+    real_ev = rt.evidence_from_real_site_snapshot(snap_path, spec)
+    assert rt.compare_roundtrip(spec, [ev_pass], real_evidence=real_ev)["real_accepted"] is False
+    real_full = rt.evidence_from_real_site_snapshot(snap_path, spec, stages=list(pipe.G1_STAGES))
+    assert rt.compare_roundtrip(spec, [ev_pass], real_evidence=real_full)["real_accepted"] is True

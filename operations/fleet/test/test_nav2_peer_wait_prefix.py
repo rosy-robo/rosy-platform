@@ -514,6 +514,7 @@ def test_segment_end_whose_footprint_reaches_the_cut_gets_a_hold_point(monkeypat
 def test_superseded_hold_route_is_replaced_only_after_standstill(monkeypatch):
     h = hold_snapshot()
     _drive(monkeypatch, h, S_FROM)
+    h.live.active_route.pop("road_speed_owner", None)  # without road speed authority, cancel + standstill still apply
     h.clock.advance(1.)
     h.owned["end"] = 2.
     h.table_row(occupied_ahead_m=None, occupied_ahead_by=[])  # the cut cleared mid-drive
@@ -523,6 +524,193 @@ def test_superseded_hold_route_is_replaced_only_after_standstill(monkeypatch):
     assert len(h.sent) == 1
     _drive(monkeypatch, h, .42, nav="CANCELED", stopped=True)
     assert len(h.sent) == 2 and not h.live.active_route.get("hold_point")
+
+
+def test_forward_expansion_preempt_extends_without_cancel_or_fence(monkeypatch):
+    h = hold_snapshot()
+    _drive(monkeypatch, h, S_FROM)
+    h.clock.advance(1.)
+    h.owned["end"] = 2.
+    h.table_row(occupied_ahead_m=None, occupied_ahead_by=[])  # full forward expansion mid-drive
+    _drive(monkeypatch, h, .4, nav="NAVIGATING")
+    assert h.cancels == [] and len(h.sent) == 2
+    assert h.sent[1][1].get("extend") is True and h.sent[1][1].get("road_speed_controlled") is True
+    assert "fence" not in h.live.view["detail"]["wait_prefix"]
+    assert h.live.view["detail"]["wait_prefix"]["resolved"] is True
+    assert not h.live.active_route.get("hold_point")
+
+    # Partial forward expansion (cut_seg moves from segment 0 to segment 1).
+    h2 = hold_snapshot(lengths=((S_FROM, S_TO), (0., 1.0), (0., .5)), authority=.867)
+    h2.live.graph.places["S2"] = NS(id="S2", kind="stop", x=S_TO + 1.0, y=0.)
+    h2.live.place = lambda i: ("J_out", "S2", "P3")[i]
+    _drive(monkeypatch, h2, S_FROM)
+    assert h2.live.active_route["hold_point"]["segment"] == 0
+    h2.clock.advance(1.)
+    h2.owned["end"] = 2.1
+    h2.table_row(occupied_ahead_m=(S_TO - S_FROM) + 1.0 + .06)  # cut moved forward onto segment 1
+    _drive(monkeypatch, h2, .4, nav="NAVIGATING")
+    assert h2.cancels == [] and len(h2.sent) == 2 and h2.sent[1][1].get("extend") is True
+    assert h2.live.active_route["hold_point"]["segment"] == 1
+    assert "fence" not in h2.live.view["detail"]["wait_prefix"]
+
+
+def test_shrink_cut_and_uncovered_hold_still_cancel_and_fence(monkeypatch):
+    h = hold_snapshot(lengths=((S_FROM, S_TO), (0., 1.0), (0., .5)), authority=2.1)
+    h.live.graph.places["S2"] = NS(id="S2", kind="stop", x=S_TO + 1.0, y=0.)
+    h.live.place = lambda i: ("J_out", "S2", "P3")[i]
+    h.table_row(occupied_ahead_m=(S_TO - S_FROM) + 1.0 + .06)  # initially cut on segment 1
+    _drive(monkeypatch, h, S_FROM)
+    assert h.live.active_route["hold_point"]["segment"] == 1
+    h.clock.advance(1.)
+    h.owned["end"] = .867
+    h.table_row(occupied_ahead_m=CUT - S_FROM)  # cut shrank back to segment 0 (< held["segment"])
+    _drive(monkeypatch, h, .3, nav="NAVIGATING")
+    assert h.cancels == ["rosy_45"] and h.live.view["detail"]["wait_prefix"]["fence"] is True
+    assert len(h.sent) == 1
+    _drive(monkeypatch, h, .3, nav="CANCELED", stopped=True)
+    assert len(h.sent) == 2 and h.live.active_route["hold_point"]["segment"] == 0
+
+    # Cut cleared (None), but authority_end_m shrank behind the active hold point -> reservation_lost + cancel + fence.
+    h2 = hold_snapshot()
+    _drive(monkeypatch, h2, S_FROM)
+    h2.clock.advance(1.)
+    h2.owned["end"] = .45
+    h2.table_row(occupied_ahead_m=None, occupied_ahead_by=[])
+    _drive(monkeypatch, h2, .3, nav="NAVIGATING")
+    assert h2.cancels == ["rosy_45"] and h2.live.view["detail"]["wait_prefix"]["fence"] is True
+    assert h2.live.view["detail"]["wait_prefix"]["state"] == "reservation_lost"
+
+
+@pytest.mark.parametrize("status", [409, 422])
+def test_preempt_extend_rejection_falls_back_to_cancel_and_fence(monkeypatch, status):
+    from fleet.swarm.api.ports import RobotApiError
+
+    h = hold_snapshot()
+    _drive(monkeypatch, h, S_FROM)
+    orig_route = h.runner._route
+
+    async def reject_extend(rid, payload, **options):
+        if options.get("extend"):
+            raise RobotApiError(rid, status, "GOAL_LEASE_NOT_ACTIVE", "rejected extend")
+        return await orig_route(rid, payload, **options)
+
+    h.runner._route = reject_extend
+    h.clock.advance(1.)
+    h.owned["end"] = 2.
+    h.table_row(occupied_ahead_m=None, occupied_ahead_by=[])
+    _drive(monkeypatch, h, .4, nav="NAVIGATING")
+    assert h.cancels == ["rosy_45"] and len(h.sent) == 1
+    assert h.live.active_route is None and h.live.view["detail"]["wait_prefix"]["fence"] is True
+    _drive(monkeypatch, h, .4, nav="CANCELED", stopped=True)
+    assert len(h.sent) == 2 and "extend" not in h.sent[1][1]
+
+
+def test_bound_named_stop_preempt_extend_reuses_owner_and_records_only_on_accept(monkeypatch):
+    from uuid import uuid4
+    from fleet.swarm.api.ports import RobotApiError
+
+    h = hold_snapshot()
+    h.live.nav2_binding_scope = (3, "b")
+    h.live.view["detail"]["goal_frame"] = {"map_id": "site", "map_version": 3, "map_grid_id": "g", "binding_id": "b"}
+    h.runner._store.active_view = lambda: {"version": 3, "sha256": "abc"}
+    h.runner._matches_precision_binding = lambda _lv, _fr: True
+    h.runner._strict_named_stop = lambda _lv, end: NS(id="P3") if end == 1 else None
+    monkeypatch.setattr(nav2, "recheck_binding", lambda *_: asyncio.sleep(0))
+
+    _drive(monkeypatch, h, S_FROM)
+    assert "named_stop_dispatch" not in h.live.view["detail"]
+    h.live.active_route["road_speed_owner"] = "lease-cid"
+
+    dispatch_at_send = []
+    async def route_check(rid, payload, **options):
+        if options.get("extend"):
+            dispatch_at_send.append("named_stop_dispatch" in h.live.view["detail"])
+            if reject[0]:
+                raise RobotApiError(rid, 409, "GOAL_LEASE_NOT_ACTIVE", "expired")
+            return {"accepted": True, "road_speed_owner": "lease-cid", "operation": {
+                "boot_id": str(uuid4()), "run_id": str(uuid4()), "kind": "navigate",
+                "phase": "RUNNING", "correlation_id": "lease-cid"}}
+        return {"accepted": True, "road_speed_owner": "lease-cid", "operation": {
+            "boot_id": str(uuid4()), "run_id": str(uuid4()), "kind": "navigate",
+            "phase": "RUNNING", "correlation_id": options.get("attempt_id")}}
+
+    reject = [True]
+    h.runner._route = route_check
+    h.clock.advance(1.)
+    h.owned["end"] = 2.
+    h.table_row(occupied_ahead_m=None, occupied_ahead_by=[])
+    _drive(monkeypatch, h, .4, nav="NAVIGATING")
+    assert dispatch_at_send == [False]
+    assert "named_stop_dispatch" not in h.live.view["detail"] and h.cancels == ["rosy_45"]
+
+    # Now drive a fresh hold point and succeed on preempt_extend.
+    h2 = hold_snapshot()
+    h2.live.nav2_binding_scope = (3, "b")
+    h2.live.view["detail"]["goal_frame"] = {"map_id": "site", "map_version": 3, "map_grid_id": "g", "binding_id": "b"}
+    h2.runner._store.active_view = lambda: {"version": 3, "sha256": "abc"}
+    h2.runner._matches_precision_binding = lambda _lv, _fr: True
+    h2.runner._strict_named_stop = lambda _lv, end: NS(id="P3") if end == 1 else None
+    seen_attempt = []
+    async def route_ok(rid, payload, **options):
+        if options.get("extend"):
+            dispatch_at_send.append("named_stop_dispatch" in h2.live.view["detail"])
+            seen_attempt.append(options.get("attempt_id"))
+            return {"accepted": True, "road_speed_owner": "lease-cid", "operation": {
+                "boot_id": str(uuid4()), "run_id": str(uuid4()), "kind": "navigate",
+                "phase": "RUNNING", "correlation_id": "lease-cid"}}
+        return {"accepted": True, "road_speed_owner": "lease-cid"}
+    h2.runner._route = route_ok
+    _drive(monkeypatch, h2, S_FROM)
+    h2.clock.advance(1.)
+    h2.owned["end"] = 2.
+    h2.table_row(occupied_ahead_m=None, occupied_ahead_by=[])
+    _drive(monkeypatch, h2, .4, nav="NAVIGATING")
+    assert seen_attempt == ["lease-cid"] and dispatch_at_send == [False, False]
+    assert h2.live.view["detail"]["named_stop_dispatch"]["attempt_id"] == "lease-cid"
+    assert h2.live.view["detail"]["named_stop_operation"]["correlation_id"] == "lease-cid"
+    assert h2.live.active_route["attempt_id"] == "lease-cid"
+
+
+def test_ephemeral_preempt_extend_clears_on_exception_and_lane_departure_cancels(monkeypatch):
+    # 1. Exception during preempt_extend clears flags so next tick shrink cancels + fences.
+    h = hold_snapshot(lengths=((S_FROM, S_TO), (0., 1.0), (0., .5)), authority=2.1)
+    h.live.graph.places["S2"] = NS(id="S2", kind="stop", x=S_TO + 1.0, y=0.)
+    h.live.place = lambda i: ("J_out", "S2", "P3")[i]
+    h.table_row(occupied_ahead_m=(S_TO - S_FROM) + 1.0 + .06)
+    _drive(monkeypatch, h, S_FROM)
+    assert h.live.active_route["hold_point"]["segment"] == 1
+
+    orig_route = h.runner._route
+    async def boom_extend(rid, payload, **options):
+        if options.get("extend"):
+            raise TimeoutError("transient timeout")
+        return await orig_route(rid, payload, **options)
+
+    h.runner._route = boom_extend
+    h.clock.advance(1.)
+    h.owned["end"] = 2.5
+    h.table_row(occupied_ahead_m=None, occupied_ahead_by=[])
+    with pytest.raises(TimeoutError):
+        _drive(monkeypatch, h, .3, nav="NAVIGATING")
+    assert "preempt_extend" not in h.live.active_route and "superseded" not in h.live.active_route
+
+    h.runner._route = orig_route
+    h.owned["end"] = .867
+    h.table_row(occupied_ahead_m=CUT - S_FROM)  # shrink back to segment 0 on the next tick
+    _drive(monkeypatch, h, .3, nav="NAVIGATING")
+    assert h.cancels == ["rosy_45"] and h.live.view["detail"]["wait_prefix"]["fence"] is True
+
+    # 2. Lane departure on same tick forces cancel + fence instead of preempt_extend.
+    h2 = hold_snapshot()
+    _drive(monkeypatch, h2, S_FROM)
+    h2.clock.advance(1.)
+    h2.owned["end"] = 2.
+    h2.table_row(occupied_ahead_m=None, occupied_ahead_by=[])
+    monkeypatch.setattr(nav2, "ready_free_goal", lambda *_: asyncio.sleep(0, result=True))
+    monkeypatch.setattr(nav2, "observe_lane_departure", lambda *_: asyncio.sleep(0, result=True))
+    h2.state.update(navigation="NAVIGATING")
+    run(nav2.step_nav2_route(h2.runner, h2.live, 0, .4, NS(x=S_FROM + .4, y=0., yaw=0., odom_stamp=h2.clock())))
+    assert h2.cancels == ["rosy_45"] and h2.live.view["detail"]["wait_prefix"]["fence"] is True and len(h2.sent) == 1
 
 
 def test_replacement_fence_survives_a_period_without_room(monkeypatch):
@@ -679,15 +867,14 @@ def test_a_second_cut_fence_blocks_arrival_until_standstill_and_the_final_goal(m
     h.clock.advance(1.)
     h.owned["end"] = 2.
     h.table_row(occupied_ahead_m=None, occupied_ahead_by=[])
-    _drive(monkeypatch, h, .4, nav="NAVIGATING")  # cleared mid-drive: cancel, fence
-    _drive(monkeypatch, h, .4, nav="CANCELED", stopped=True)  # standstill: the real route to P3
+    _drive(monkeypatch, h, .4, nav="NAVIGATING")  # cleared mid-drive: preempt-extend without cancel
     assert len(h.sent) == 2 and detail["wait_prefix"]["resolved"] and not hold_pending(detail)
     h.clock.advance(1.)
     h.table_row(occupied_ahead_m=None, occupied_ahead_by=[])
     _drive(monkeypatch, h, .36, nav="NAVIGATING", seg=1)  # 14 cm short of P3
     h.table_row(occupied_ahead_m=h.live.progress(1, .5) + .06)  # second cut: 6 cm past the destination
     _drive(monkeypatch, h, .36, nav="NAVIGATING", seg=1)
-    assert h.cancels == ["rosy_45", "rosy_45"] and detail["wait_prefix"]["fence"] and hold_pending(detail)
+    assert h.cancels == ["rosy_45"] and detail["wait_prefix"]["fence"] and hold_pending(detail)
     h.table_row(occupied_ahead_m=None, occupied_ahead_by=[])  # the cut clears before fresh velocity evidence
     _drive(monkeypatch, h, .36, nav="CANCELED", seg=1)
     assert len(h.sent) == 2 and "traffic_hold" not in detail and hold_pending(detail)  # never an arrival here

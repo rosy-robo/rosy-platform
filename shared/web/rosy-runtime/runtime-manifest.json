@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "boundary": "D-1091 Shift 1: one-way dependency (runtime_domain -> ds_core/ds_compat_shim only; zero reverse dependencies)",
+  "ds_core": [
+    "cause-line.js",
+    "collection-controls.js",
+    "component-gallery.css",
+    "component-gallery.js",
+    "confirmation.js",
+    "control-dom.js",
+    "form-controls.js",
+    "interaction-controls.js",
+    "live-dialog-geometry.js",
+    "task-chooser.js",
+    "template.css",
+    "theme.js",
+    "ui-wiring.js",
+    "workflow-controls.js"
+  ],
+  "ds_compat_shim": [
+    "app-shell.css",
+    "component-controls.css",
+    "components.css",
+    "readout-strip.css",
+    "stage-strip.css",
+    "task-chooser.css",
+    "tokens.css",
+    "ui.js"
+  ],
+  "runtime_domain": [
+    "account-apps.css",
+    "account-profile.js",
+    "account-session.js",
+    "camera-frame-hold.js",
+    "core_ui_logic.js",
+    "evidence.js",
+    "fleet-client.js",
+    "hold-ticker.js",
+    "map-rules.js",
+    "motor-health.css",
+    "motor-health.js",
+    "plane-math.js",
+    "preact-ui.js",
+    "request.js",
+    "scope.js",
+    "webrtc.js",
+    "workspace.js"
+  ],
+  "optional_retired_files": [
+    "preact-ui.js"
+  ]
+}
