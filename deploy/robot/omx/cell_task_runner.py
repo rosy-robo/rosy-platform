@@ -250,7 +250,9 @@ def main(argv=None):
     for name in ("inbox", "running", "done"):
         (args.queue / name).mkdir(parents=True, exist_ok=True)
     while True:
+        ran = False
         for path in sorted((args.queue / "inbox").glob("*.json")):
+            ran = True
             running = args.queue / "running" / path.name
             path.replace(running)  # claimed: a second runner will not pick it up
             task = json.loads(running.read_text(encoding="utf-8"))
@@ -260,7 +262,8 @@ def main(argv=None):
             print(json.dumps({k: result.get(k) for k in ("task_id", "status", "why")}), flush=True)
         if args.once:
             return 0
-        time.sleep(2)
+        if not ran:
+            time.sleep(0.5)
 
 
 if __name__ == "__main__":

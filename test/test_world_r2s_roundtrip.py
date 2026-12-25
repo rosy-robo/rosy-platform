@@ -233,22 +233,28 @@ def test_build_bundle_wiring_and_sums(tmp_path: Path) -> None:
     inputs = _handoff(tmp_path / "handoff")
     spec = _spec(inputs)
     verification = pipe.verify_world_spec(spec)
+    audit_doc = {"schema": "rosy.world.load-audit.v1", "world_spec_sha256": spec["world_spec_sha256"],
+                 "static_verdict": "passed", "runtime_verdict": "pending_lab_hosts"}
     report = rt.compare_roundtrip(spec, [_evidence(spec)])
     paths = {}
-    for name, payload in (("spec", spec), ("verification", verification), ("report", report)):
+    for name, payload in (("spec", spec), ("verification", verification), ("audit", audit_doc), ("report", report)):
         path = tmp_path / f"{name}.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
         paths[name] = path
     out = build_bundle.build(inputs, tmp_path / "bundle-out", None,
                              world_spec=paths["spec"], world_verification=paths["verification"],
-                             roundtrip_report=paths["report"])
-    for name in ("world-spec.json", "world-verification.json", "r2s-s2r-report.json"):
+                             load_audit=paths["audit"], roundtrip_report=paths["report"])
+    for name in ("world-spec.json", "world-verification.json", "load-audit.json", "r2s-s2r-report.json"):
         assert (out / "data" / name).is_file()
     manifest = json.loads((out / "manifest.json").read_text())
-    assert set(manifest["r2s_s2r"]) == {"world_spec", "world_verification", "roundtrip_report"}
+    assert set(manifest["r2s_s2r"]) == {"world_spec", "world_verification", "load_audit", "roundtrip_report"}
     sums = (out / "SHA256SUMS.txt").read_text()
-    for name in ("world-spec.json", "world-verification.json", "r2s-s2r-report.json"):
+    for name in ("world-spec.json", "world-verification.json", "load-audit.json", "r2s-s2r-report.json"):
         assert _sha((out / "data" / name).read_bytes()) in sums
+    bad_audit = tmp_path / "bad-audit.json"
+    bad_audit.write_text(json.dumps({**audit_doc, "world_spec_sha256": _sha(b"mismatch")}), encoding="utf-8")
+    with pytest.raises(ValueError, match="share the same world_spec_sha256"):
+        build_bundle.build(inputs, tmp_path / "bundle-bad", None, world_spec=paths["spec"], load_audit=bad_audit)
 
 
 def test_roundtrip_p1_hardening_regressions(tmp_path: Path) -> None:

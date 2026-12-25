@@ -19,6 +19,12 @@ PAGE_ROOTS = tuple(REPO / name for name in ("src", "applications", "operations",
 def _rel(path: Path) -> str:
     return Path(os.path.relpath(path, REPO)).as_posix()
 UI_SCRIPT = 'src="/common/ui.js"'
+UI_SCRIPTS = (
+    UI_SCRIPT,
+    'src="./common/ui.js"',
+    'src="/common/rosy-ds/rosy-ui.js"',
+    'src="./common/rosy-ds/rosy-ui.js"',
+)
 
 
 class StopScan(HTMLParser):
@@ -58,7 +64,7 @@ def ui_pages():
         if "test" in parts or "node_modules" in parts or {"build", "install"} & set(parts):
             continue
         text = path.read_text(encoding="utf-8")
-        if UI_SCRIPT in text:
+        if any(script in text for script in UI_SCRIPTS):
             yield path, text
 
 

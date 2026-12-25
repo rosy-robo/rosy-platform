@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cell_policy_entry import ENTRY_START_TOL, FAULT_KEYS, max_diff, pose6, valid_state  # noqa: E402
 
 SUCCESS = ("released", "chunks_done", "placed")
-CAMERA_TRIES, CAMERA_WAIT_S, CAMERA_MAX_AGE_S, LIVE_MAX_AGE_S = 3, 1.0, 2.0, 2.0
+CAMERA_TRIES, CAMERA_WAIT_S, CAMERA_MAX_AGE_S, LIVE_MAX_AGE_S = 3, 0.25, 2.0, 2.0
 
 
 def precheck(config: dict, library: dict, cell, *, wall=time.time, sleep=time.sleep) -> dict:
@@ -61,7 +61,7 @@ def precheck(config: dict, library: dict, cell, *, wall=time.time, sleep=time.sl
             except (OSError, ValueError, KeyError) as error:
                 if attempt == CAMERA_TRIES:
                     return {"ok": False, "code": "camera", "reason": f"camera {name} gave no new frame in {CAMERA_TRIES} tries: {str(error)[:120]}"}
-                sleep(CAMERA_WAIT_S)
+                sleep(min(1.0, CAMERA_WAIT_S * attempt))
     return {"ok": True, "cameras": ages}
 
 

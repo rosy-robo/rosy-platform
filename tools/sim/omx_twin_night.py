@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One night of the OMX twin from the operator laptop: both lab PCs in parallel, rerun after their nightly reboot.
 
-  AI PC     omx_twin.py batch --watch (MuJoCo, shard 0/2): every closed real episode replayed as it appears, plus
+  lane 0    (a host that probes with mujoco_egl; --mujoco ai pins the AI PC) omx_twin.py batch --watch (MuJoCo, shard 0/2): every closed real episode replayed as it appears, plus
             omx_twin.py live on arm_b's live.json while the cell runs.
   model PC  the Isaac problem-case suite first (cell_cases.py -> cell_case_suite.py, real outcome vs Isaac's, D-872;
             Isaac wants the GPU alone), then omx_twin.py batch --watch shard 1/2.
@@ -23,23 +23,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/remote"))
+import host_caps  # noqa: E402
 import lab_hosts  # noqa: E402  (endpoints stay in private/lab-hosts.json, D-226)
 
 SITE = lab_hosts.site_host()
 EPISODES = "/home/robttt/rosy-data/omx-auto/episodes-20261028"
 LIVE = "/home/robttt/rosy-test/omx-record-prep-20261019/chunk-io-b/live.json"
 CASES = "/home/robttt/rosy-test/omx-record-prep-20261019/cell-pipeline/cases.jsonl"
-PY = "MUJOCO_GL=egl $HOME/rosy-test/venvs/sim-mujoco/bin/python tools/sim/omx_twin.py"
-JOBS = {"ai": 3, "model": 6}  # remote_sim caps: ai 4 cores/4 GB, model 8 cores/6 GB
+PY = f"MUJOCO_GL=egl {host_caps.python('mujoco_egl')} tools/sim/omx_twin.py"
 
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
 
 
-def remote_sim(args, role, minutes, command):
-    cmd = [sys.executable, str(ROOT / "tools/remote/remote_sim.py"), "--host", role, "--sha", args.sha, "--durable",
-           "--minutes", str(minutes), "--log-dir", str(args.out / f"remote-{role}-{time.strftime('%H%M%S')}"),  # durable refuses a dir holding an earlier run
+def remote_sim(args, role, shard, minutes, command):
+    """role: a pinned remote_sim role, or None = placed by capability mujoco_egl."""
+    cmd = [sys.executable, str(ROOT / "tools/remote/remote_sim.py"), *(["--host", role] if role else ["--needs", "mujoco_egl"]), "--sha", args.sha, "--durable",
+           "--minutes", str(minutes), "--log-dir", str(args.out / f"remote-{role or 'any'}-{shard.replace('/', 'of')}-{time.strftime('%H%M%S')}"),  # durable refuses a dir holding an earlier run
            "cmd", "--", command]
     return subprocess.run(cmd, cwd=ROOT).returncode
 
@@ -50,14 +51,14 @@ def mujoco_loop(args, role, shard, live=False):
     while (left := (args.deadline - time.time()) / 60) > 20:
         minutes = int(left) - 10
         body = (f"{PY} batch --site {SITE} --root {EPISODES} --since {args.since} --shard {shard} --cell {args.cell_on_host} --physics {args.physics} "
-                f"--out {out} --jobs {JOBS[role]} --watch {minutes - 15}")
+                f"--out {out} --jobs {args.jobs} --watch {minutes - 15}")
         if live:
             body = (f"( {PY} live --site {SITE} --live {LIVE} --cell {args.cell_on_host} --physics {args.physics} --out {out}/live "
                     f"--minutes {minutes - 15} > {out}-live.log 2>&1 & ) ; {body}")
         body = f"mkdir -p {out} && {body}"
-        log(role, "start", shard, f"{minutes} min")
-        rc = remote_sim(args, role, minutes, body)
-        log(role, "ended rc", rc)
+        log(role or "any", "start", shard, f"{minutes} min")
+        rc = remote_sim(args, role, shard, minutes, body)
+        log(role or "any", "ended rc", rc)
         if (args.deadline - time.time()) / 60 > 20:
             time.sleep(300)
 
@@ -82,7 +83,7 @@ def model_lane(args):
         isaac_cases(args)
     except Exception as e:  # the MuJoCo half still runs
         log("model", "isaac suite failed:", e)
-    mujoco_loop(args, "model", "1/2")
+    mujoco_loop(args, None, "1/2")
 
 
 def collect(args):
@@ -110,7 +111,8 @@ def main(argv=None):
     p.add_argument("--since", default="20261101")
     p.add_argument("--physics", default="design", help="cell_physics.yaml candidate the twin is built from")
     p.add_argument("--no-isaac", action="store_true")
-    p.add_argument("--mujoco", choices=("both", "ai"), default="both", help="ai: MuJoCo on the AI PC only")
+    p.add_argument("--mujoco", choices=("both", "ai"), default="both", help="both: two lanes placed by capability mujoco_egl; ai: one lane pinned to the AI PC")
+    p.add_argument("--jobs", type=int, default=3, help="twin processes per lane (the old model PC lane used 6)")
     args = p.parse_args(argv)
     if not SITE:
         raise SystemExit("no site_host in private/lab-hosts.json (copy tools/remote/hosts.example.json)")
@@ -128,8 +130,8 @@ def main(argv=None):
         if not args.no_isaac:
             lanes.append(threading.Thread(target=isaac_cases, args=(args,)))
     else:
-        lanes = [threading.Thread(target=mujoco_loop, args=(args, "ai", "0/2", True)),
-                 threading.Thread(target=(lambda: mujoco_loop(args, "model", "1/2")) if args.no_isaac else model_lane, args=() if args.no_isaac else (args,))]
+        lanes = [threading.Thread(target=mujoco_loop, args=(args, None, "0/2", True)),
+                 threading.Thread(target=(lambda: mujoco_loop(args, None, "1/2")) if args.no_isaac else model_lane, args=() if args.no_isaac else (args,))]
     for t in lanes:
         t.start()
     for t in lanes:

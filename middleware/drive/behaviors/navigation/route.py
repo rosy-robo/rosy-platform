@@ -49,6 +49,7 @@ class RouteRun:
     accepted: bool = False   # Nav2 took the first action: later ones must not restart NAV-006's clock
     skipped: list[int] = field(default_factory=list)
     speed_authority: object | None = None
+    lease_owner: Optional[str] = None
 
     def finish(self, result):
         self.result = result
@@ -121,7 +122,7 @@ def route(self, points, source: str = "api", correlation_id: str | None = None,
     """Admit a route like a goal (same gates, receipt and lease) and send its first leg."""
     from .manager import NavigationError
     from .road_speed import RoadSpeedAuthority
-    run = RouteRun(_validated(points))
+    run = RouteRun(_validated(points), lease_owner=lease_owner)
     if road_speed_controlled:
         if not correlation_id or lease_ttl_s is None or not lease_owner:
             raise NavigationError("VALIDATION_ERROR", "a controlled road route needs an owned goal lease")
@@ -137,6 +138,95 @@ def route(self, points, source: str = "api", correlation_id: str | None = None,
         run.actions = 1
         self._route = run
     return run
+
+
+def route_extend(self, points, *, correlation_id: str | None = None,
+                 lease_ttl_s: float | None = None, lease_owner: str | None = None,
+                 expected_boot_id: UUID | None = None, expected_owner_generation: int | None = None,
+                 road_speed_controlled: bool = False, receipt_sink=None) -> RouteRun:
+    """Preemptively replace an active route's points without cancelling or closing its native run."""
+    from core_common.protocol.schemas import NavigationState
+    from .manager import _IDLE_STATES, NavigationError, _check_lease_ttl
+
+    self._execution("unsupported")
+    pts = _validated(points)
+    if not correlation_id:
+        raise NavigationError("VALIDATION_ERROR", "route extend requires a correlation_id")
+    if lease_ttl_s is not None:
+        _check_lease_ttl(lease_ttl_s)
+    self.require_ready()
+    executor = self._require_executor()
+    if self._safety.estop:
+        raise NavigationError("EMERGENCY_ACTIVE", "e-stop is active")
+    if self.mapping_active:
+        raise NavigationError("MAPPING_ACTIVE", "mapping session active")
+    self._refuse_while_docking()
+    with self._lock:
+        if self._safety.estop:
+            raise NavigationError("EMERGENCY_ACTIVE", "e-stop is active")
+        if self.mapping_active:
+            raise NavigationError("MAPPING_ACTIVE", "mapping session active")
+        self._check_precision()
+        modes = getattr(self, "_modes", None)
+        if modes is not None:
+            from core_features.command.arbitration import Mode
+            if modes.mode is not Mode.NAVIGATION:
+                raise NavigationError("MODE_CONFLICT", "route extend requires NAVIGATION mode")
+        else:
+            mode = getattr(self._state, "mode", None)
+            if mode is not None and getattr(mode, "value", mode) != "NAVIGATION":
+                raise NavigationError("MODE_CONFLICT", "route extend requires NAVIGATION mode")
+        try:
+            self.native.expect(expected_boot_id, expected_owner_generation)
+        except ValueError as exc:
+            raise NavigationError(str(exc), str(exc)) from exc
+        run = self._route
+        current = self.native.current
+        if (run is None or run.result is not None or self._nav_state in _IDLE_STATES
+                or current is None or current.phase == "TERMINAL" or run.run_id != current.run_id
+                or self._active_correlation_id != correlation_id):
+            raise NavigationError("GOAL_LEASE_NOT_ACTIVE", f"no active route {correlation_id!r}")
+        now = self.lease_clock()
+        if self._lease is not None:
+            if now >= self._lease[1] or self._lease[0] != correlation_id or self._lease[2] != run.run_id:
+                raise NavigationError("GOAL_LEASE_NOT_ACTIVE", f"no active leased route {correlation_id!r}")
+            if lease_owner != self._lease[3]:
+                raise NavigationError("FORBIDDEN", "only the token that sent this route may extend it")
+        else:
+            if lease_ttl_s is not None or road_speed_controlled or run.speed_authority is not None:
+                raise NavigationError("GOAL_LEASE_NOT_ACTIVE", "no active leased route")
+            if lease_owner != run.lease_owner:
+                raise NavigationError("FORBIDDEN", "only the token that sent this route may extend it")
+        if (run.speed_authority is not None) != bool(road_speed_controlled):
+            raise NavigationError("VALIDATION_ERROR", "road_speed_controlled must match active route")
+        probe = RouteRun(pts, run_id=run.run_id)
+        probe.leg_end = _next_stop(probe, 0)
+        spec = _leg_spec(self, probe)
+        if self._active_spec is None or bool(self._active_spec.via) != bool(spec.via):
+            raise NavigationError("ROUTE_EXTEND_ACTION_MISMATCH",
+                                  "cannot extend across NavigateToPose and NavigateThroughPoses")
+        try:
+            send = getattr(executor, "send_native_goal", None)
+            if send is not None:
+                send(spec, run.run_id, correlation_id=correlation_id)
+            else:
+                executor.send_goal(spec, correlation_id=correlation_id)
+        except Exception:
+            self._native_mutate(self.native.update, run.run_id, phase=current.phase,
+                               reason="BACKEND_RESULT_UNKNOWN")
+            raise
+        run.points = probe.points
+        run.leg_first = 0
+        run.leg_end = probe.leg_end
+        run.skipped = probe.skipped
+        run.actions += 1
+        self._active_spec = spec
+        self._set_state(NavigationState.PLANNING)
+        if self._lease is not None and lease_ttl_s is not None:
+            self._lease = (correlation_id, now + lease_ttl_s, run.run_id, lease_owner)
+        if receipt_sink is not None:
+            receipt_sink(current)
+        return run
 
 
 SEND_FAILED = "ROUTE_LEG_SEND_FAILED"

@@ -171,12 +171,18 @@ def _run_mujoco_step(
 _S3_SAMPLE_POSE_M = [-0.1864, -0.197, -1.5508]
 
 
-def _sample_s3_observation() -> dict[str, Any]:
+def _sample_s3_observation(s3_limits: dict[str, Any] | None = None) -> tuple[dict[str, Any], list[float]]:
+    limits = s3_limits if isinstance(s3_limits, dict) else DEFAULT_S3_LIMITS
+    if isinstance(s3_limits, dict) and isinstance(s3_limits.get("reference_pose"), (list, tuple)):
+        ref = s3_limits["reference_pose"]
+        pose = [round(float(ref[0]) + 0.005, 6), round(float(ref[1]) + 0.005, 6), round(float(ref[2]) + 0.02, 6)]
+    else:
+        pose = list(_S3_SAMPLE_POSE_M)
     samples = [
-        {"sim_time_s": 10.0 + i * 0.5, "pose_xy_yaw": list(_S3_SAMPLE_POSE_M), "linear_m_s": 0.0, "angular_rad_s": 0.0}
+        {"sim_time_s": 10.0 + i * 0.5, "pose_xy_yaw": list(pose), "linear_m_s": 0.0, "angular_rad_s": 0.0}
         for i in range(4)
     ]
-    return compute_s3_arrival_observation(samples, DEFAULT_S3_LIMITS, wall_elapsed_s=1.5)
+    return compute_s3_arrival_observation(samples, limits, wall_elapsed_s=1.5), pose
 
 
 def run_live_loop_rehearsal(
@@ -185,6 +191,7 @@ def run_live_loop_rehearsal(
     site_map_sha256: str | None = None,
     world_spec_sha256: str | None = None,
     physics_sha256: str | None = None,
+    s3_limits: dict[str, Any] | None = None,
     mujoco_backend: str = "auto",
     mujoco_python: str | None = None,
     s3_physics_scene: bool = False,
@@ -203,7 +210,7 @@ def run_live_loop_rehearsal(
 
     with CoupledSimSandbox(work_dir=work_dir / "sandbox", world_bundle_dir=bundle, site_map_sha256=sha) as sb:
         gazebo = CoupledGazeboBridge(sb.sim_url, robot_id="rosy_45")
-        obs = _sample_s3_observation()
+        obs, s3_pose_m = _sample_s3_observation(s3_limits)
         assert obs["in_bounds"] and obs["bed_velocity_measured"]
 
         with TestClient(sb.app) as client:
@@ -322,7 +329,7 @@ def run_live_loop_rehearsal(
         "rtf": sse.get("rtf", 1.0),
         "stages": stages,
         "s3_stop": {
-            "pose_m": list(_S3_SAMPLE_POSE_M),
+            "pose_m": s3_pose_m,
             "dx_m": obs["dx_m"],
             "dy_m": obs["dy_m"],
             "dyaw_rad": obs["dyaw_rad"],

@@ -122,7 +122,10 @@ def test_precheck_refusals_say_why_and_move_nothing(config, break_it, reason):
 def test_a_transient_bad_frame_is_retried_but_a_safety_state_is_not(config):
     cell = Cell(frame_errors=["camera frame source metadata is stale or invalid"])
     code, receipt, order, clock = go(config, cell)
-    assert code == 0 and cell.frames.count("top") == 2 and clock.t == prun.CAMERA_WAIT_S + 20  # one 1 s wait, then ok
+    assert code == 0 and cell.frames.count("top") == 2 and clock.t == prun.CAMERA_WAIT_S + 20
+    two_err = Cell(frame_errors=["err1", "err2"])
+    code2, _r2, _o2, clock2 = go(config, two_err)
+    assert code2 == 0 and clock2.t == pytest.approx(prun.CAMERA_WAIT_S + min(1.0, prun.CAMERA_WAIT_S * 2) + 20)
     held = Cell(live={"t": NOW, "state": HOME, "hold": True})
     go(config, held)
     assert held.frames == []  # refused before touching a camera

@@ -676,3 +676,15 @@ def test_verify_placed_two_tier_feel_pinch_offset_and_place_fit_top3(tmp_path, m
     assert len(yaw0_pts) >= 3 and all(
         ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 >= 0.0119
         for i, a in enumerate(yaw0_pts) for b in yaw0_pts[i + 1:])
+
+
+def test_match_band_finds_shifted_peak_near_border():
+    ref = np.zeros((24, 24), np.uint8)
+    ref[1:6, 1:6] = [[10, 40, 90, 40, 10], [20, 80, 180, 80, 20], [50, 150, 250, 150, 50],
+                     [20, 80, 180, 80, 20], [10, 40, 90, 40, 10]]
+    mask = np.zeros((24, 24), bool)
+    mask[1:6, 1:6] = True
+    shifted = np.zeros((24, 24), np.uint8)
+    shifted[3:8, 2:7] = ref[1:6, 1:6]
+    score, (dx, dy) = cbr.match_band(ref, shifted, mask, 4)
+    assert score > 0.99 and (dx, dy) == (1, 2)

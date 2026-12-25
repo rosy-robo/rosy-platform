@@ -24,7 +24,8 @@ def test_synthetic_task_completes_review_training_evaluation_and_download(tmp_pa
     monkeypatch.syspath_prepend(str(root/'learning/training/omx'))
     from experiment_center import Center
     from native_cycle import native
-    python = Path.home()/'.local/share/rosy-learning-center/venv-cpu/bin/python'
+    # ci.yml names the venv: xdist workers get their own HOME (conftest isolate_worker)
+    python = Path(os.environ.get('ROSY_LEARNER_PYTHON') or Path.home()/'.local/share/rosy-learning-center/venv-cpu/bin/python')
     assert python.is_file(), 'existing pinned learner required; no installation in this test'
     fixture_script = '''
 import pathlib, sys

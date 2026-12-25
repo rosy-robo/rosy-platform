@@ -14,8 +14,18 @@ import subprocess
 from pathlib import Path
 
 LOST_EXIT = 255  # remote_job.LOST_EXIT: what land.py sees for an invocation that did not run
-CAPABILITIES = {"learner_venv": "~/.local/share/rosy-learning-center/venv-cpu/bin/python"}  # provision: tools/remote/provision_learner_venv.sh
+# nvidia_gpu/mujoco_egl/lerobot (2026-12-04, OMX compute jobs): a driver, the named sim venv (tools/sim/provision_sim_host.sh), a lerobot venv.
+# shortcut: "has the file" stands for "works" (no GPU or EGL smoke), upgrade when a GPU host first misbehaves; the lerobot venv is provisioned with the GPU host.
+CAPABILITIES = {"learner_venv": "~/.local/share/rosy-learning-center/venv-cpu/bin/python",  # provision: tools/remote/provision_learner_venv.sh
+                "nvidia_gpu": "/usr/bin/nvidia-smi",
+                "mujoco_egl": "~/rosy-test/venvs/sim-mujoco/bin/python",
+                "lerobot": "~/rosy-test/venvs/lerobot/bin/python"}
 PROBE_LINE = "cap=; " + " ".join(f'[ -x {path} ] && cap="$cap {name}";' for name, path in CAPABILITIES.items()) + ' echo "ROSYCAPS$cap"\n'
+
+
+def python(cap: str) -> str:
+    """The interpreter a capability names as a remote-shell word: the venv path is the host's contract, kept here once, not in each tool."""
+    return CAPABILITIES[cap].replace("~", "$HOME", 1)
 
 
 def parse(out: str) -> frozenset[str]:

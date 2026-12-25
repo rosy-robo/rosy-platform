@@ -513,7 +513,7 @@ def loads_shared_ui(page, text):
         source = re.search(r'\bsrc="([^"]+)"', attrs)
         if not source:
             continue
-        if source[1] in ("/common/ui.js", "./common/ui.js"):
+        if source[1].split("?", 1)[0] in ("/common/ui.js", "./common/ui.js", "/common/rosy-ds/rosy-ui.js", "./common/rosy-ds/rosy-ui.js"):
             return True
         entry = page.parent / source[1].lstrip("/")
         if not entry.is_file():
@@ -523,7 +523,7 @@ def loads_shared_ui(page, text):
             lambda match: match[1] or "", entry.read_text(encoding="utf-8"), flags=re.S,
         )
         if re.search(
-            r'''^\s*import\s+(?:[^;]*?\s+from\s+)?['"]/common/ui\.js['"]''',
+            r'''^\s*import\s+(?:[^;]*?\s+from\s+)?['"]/common/(?:rosy-ds/rosy-)?ui\.js['"]''',
             code, re.M,
         ):
             return True
@@ -563,12 +563,13 @@ def test_a_browser_page_starts_from_the_shell():
     missing = []
     for page in pages:
         text = page.read_text(encoding="utf-8")
-        for bit in (
-            "<ui-shell", "<ui-topbar", 'grammar="',
-            "/common/tokens.css", "/common/components.css",
-        ):
+        for bit in ("<ui-shell", "<ui-topbar", 'grammar="'):
             if bit not in text:
                 missing.append(f"{page.relative_to(ROOT)} 에 {bit} 이 없다")
+        if "/common/tokens.css" not in text and "/common/rosy-ds/rosy-tokens.css" not in text:
+            missing.append(f"{page.relative_to(ROOT)} 에 /common/tokens.css 이 없다")
+        if "/common/components.css" not in text and "/common/rosy-ds/rosy-ui.css" not in text:
+            missing.append(f"{page.relative_to(ROOT)} 에 /common/components.css 이 없다")
         if not loads_shared_ui(page, text):
             missing.append(f"{page.relative_to(ROOT)} 에 공용 UI를 읽는 module이 없다")
     template = (COMMON / "template.html").read_text(encoding="utf-8")

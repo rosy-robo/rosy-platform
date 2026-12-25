@@ -83,7 +83,7 @@ def assign(moves: list) -> dict:
 
 class Cycle:
     def __init__(self, moves, belt, handover, *, carry, pair, pair_schedule, read_belt, clock=time.monotonic,
-                 sleep=time.sleep, tick_s=0.5, timeout_s=600.0, log=print):
+                 sleep=time.sleep, tick_s=0.25, timeout_s=600.0, log=print):
         self.moves, self.order = {m["id"]: m for m in moves}, [m["id"] for m in moves]
         self.belt, self.h, self.clock, self.sleep, self.tick_s, self.timeout_s, self.log = belt, handover, clock, sleep, tick_s, timeout_s, log
         self.carry, self.pair, self.pair_schedule, self.read_belt = carry, pair, pair_schedule, read_belt

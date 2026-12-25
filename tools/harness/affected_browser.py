@@ -1,7 +1,8 @@
-"""Browser evidence in the pull_request run (D-1066): which real-Chromium files CI runs, which stay lab evidence.
+"""Browser evidence in the pull_request run (D-1066): every real-Chromium file a change needs runs in CI.
 
-One rule for both sides: ci_matrix adds the entries below, tools/pr_land.py asks the lab only for split()[1],
-and ci.yml's Test step rejects a STRICT run that skipped or passed nothing (vacuous).
+ci_matrix adds the entries below and ci.yml's Test step rejects a STRICT run that skipped or passed nothing
+(vacuous). 2026-12-04: the lab PCs went offline, so the last lab share (Gazebo viewer, OMX pilot sim, learner venv
+pipeline) moved to GitHub too; ci.yml provisions the learner venv for its file. pr_land asks the lab for no browser file.
 """
 from __future__ import annotations
 
@@ -16,26 +17,12 @@ for _extra in (_ROOT / "tools", _ROOT / "tools" / "remote", _ROOT / "test"):
     if str(_extra) not in sys.path:
         sys.path.insert(0, str(_extra))
 
-import work_queue  # noqa: E402
-
 ENV = "ROSY_BROWSER_CI"
 OPT_IN = "ROSY_RUN_BROWSER_TESTS=1"
 STRICT = "ROSY_BROWSER_STRICT=1"
 # ci.yml opts these roots in to Chromium by itself.
 CI_BROWSER_ROOTS = ("operations/fleet/test", "applications/fleet/test")
-# Simulators and OMX adapter hardware suites: GitHub runners cannot run them (same tuple as pr_land.EXCLUDED_PREFIXES).
-LAB_PREFIXES = ("integrations/simulation/", "learning/envs/isaac/", "middleware/devices/omx/adapter/")
 FILES_PER_JOB, MAX_JOBS = 16, 4
-
-
-def lab_path(path: str) -> bool:
-    return path.startswith(LAB_PREFIXES) or work_queue.lab_only([path], above=False)
-
-
-def split(paths) -> tuple[list[str], list[str]]:
-    """(ci, lab), both sorted."""
-    paths = sorted(set(paths))
-    return [p for p in paths if not lab_path(p)], [p for p in paths if lab_path(p)]
 
 
 def vacuous(text: str) -> str | None:
@@ -75,7 +62,7 @@ def entries(repo, sel) -> list[dict]:
     import affected_tests as at
     paths = browser_scope.targets(list(sel.changed)) if sel.changed else browser_scope.all_targets()
     # An ALONE file always goes to browser-alone, even when a Fleet shard also runs it.
-    ci = [p for p in split(paths)[0] if p in land_browser.ALONE
+    ci = [p for p in sorted(set(paths)) if p in land_browser.ALONE
           or not (p.startswith(tuple(r + "/" for r in CI_BROWSER_ROOTS)) and _selected(p, sel))]
     out = []
     alone = [p for p in ci if p in land_browser.ALONE]

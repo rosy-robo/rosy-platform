@@ -24,7 +24,7 @@ import time
 from fleet.server.evidence.proposal_queries import list_resolved
 from fleet.server.step_action_kinds import required_approval
 
-PERIOD_S = 5.0
+PERIOD_S = 1.0
 BATCH_LIMIT = 20
 ROBOT_KIND = "robot"
 
@@ -40,6 +40,7 @@ class PolicyAdmissionWorker:
         self._audit = audit_log
         self._log = log
         self._clock = clock
+        self.last_admitted = 0
 
     def _admitted(self, mission_id: str, generation: int, reason: str | None,
                   at: str, scope_revision: str) -> str:
@@ -87,6 +88,7 @@ class PolicyAdmissionWorker:
 
     def tick(self) -> int:
         """이번 틱에 내린 판정 수. 비활성 범위는 0."""
+        self.last_admitted = 0
         status = self._core.status()
         if not status.scope.enabled:
             return 0
@@ -97,6 +99,8 @@ class PolicyAdmissionWorker:
             if self._core.status().admits_remaining <= 0:
                 break
             outcome = self._consider(proposal, at=at, scope_revision=scope_revision)
+            if outcome == "ADMITTED":
+                self.last_admitted += 1
             decisions += 1 if outcome else 0
         return decisions
 
@@ -104,10 +108,12 @@ class PolicyAdmissionWorker:
 async def policy_admission_loop(worker, log, period_s: float = PERIOD_S) -> None:
     """lane_compliance_loop 패턴: 한 틱 실패가 감시를 끝내지 않는다."""
     while True:
+        fast_drain = False
         try:
-            await asyncio.to_thread(worker.tick)
+            admitted = await asyncio.to_thread(worker.tick)
+            fast_drain = bool(getattr(worker, "last_admitted", admitted))
         except asyncio.CancelledError:
             raise
         except Exception:
             log.exception("policy admission tick failed")
-        await asyncio.sleep(period_s)
+        await asyncio.sleep(min(period_s, 0.25) if fast_drain else period_s)
