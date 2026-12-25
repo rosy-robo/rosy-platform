@@ -37,7 +37,7 @@ def test_hold_with_a_reason_is_blocked_and_nothing_is_current_after_finish():
 def test_page_mounts_the_line_without_new_requests():
     html = (WEB / "cell.html").read_text(encoding="utf-8")
     assert '<ol id="cell-line" class="ui-stage-track" data-line="fleet"' in html
-    assert '/common/stage-strip.css' in html
+    assert '/common/stage-strip.css' in html or '/common/rosy-ds/rosy-ui.css' in html
     assert "/api/" not in (WEB / "cell-line.js").read_text(encoding="utf-8")
 
 

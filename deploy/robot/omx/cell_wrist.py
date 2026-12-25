@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -25,14 +26,45 @@ _KERNEL_3X3 = np.ones((3, 3), np.uint8)
 _CAL_CACHE = {}  # (path, mtime_ns, size) -> parsed cal json; hook() runs for every pick
 
 
-def observe(img, hsv_min, hsv_max, params=None, near=None) -> dict:
+def _border_lab(img, frac: float = 0.10) -> np.ndarray:
+    """Median OpenCV Lab color over outer border strips so a centered object does not bias background."""
+    import cv2
+
+    h, w = img.shape[:2]
+    bh, bw = min(h, max(4, int(h * frac))), min(w, max(4, int(w * frac)))
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    border = np.zeros((h, w), bool)
+    border[:bh, :] = True
+    border[h - bh:, :] = True
+    border[:, :bw] = True
+    border[:, w - bw:] = True
+    return np.median(lab[border], axis=0)
+
+
+def _foreground_mask(img, params=None, surface_lab=None) -> np.ndarray:
+    """Foreground mask via cell_objects using surface_lab or border median as background."""
+    try:
+        from . import cell_objects
+    except ImportError:
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import cell_objects
+    bg = surface_lab if surface_lab is not None else _border_lab(img)
+    return cell_objects.foreground(img, (0, 0, img.shape[1], img.shape[0]), params=params, surface_lab=bg)
+
+
+def observe(img, hsv_min=None, hsv_max=None, params=None, near=None, *, mode: str = "hsv", surface_lab=None) -> dict:
     """The container in one wrist frame: centre, area, axis, fill, cut by the frame edge. With `near` (the reference
     pixel) the blob closest to it is the target, else the largest; `blobs` counts it plus the sizeable blobs right
     beside it (a neighbour farther off in the frame is not in the way: 2026-10-28 tray view had one)."""
     import cv2
 
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    mask = cv2.morphologyEx(cv2.inRange(hsv, np.array(hsv_min), np.array(hsv_max)), cv2.MORPH_OPEN, _KERNEL_3X3)
+    if mode == "foreground" or (hsv_min is None and hsv_max is None):
+        mask = _foreground_mask(img, params=params, surface_lab=surface_lab)
+    else:
+        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+        mask = cv2.morphologyEx(cv2.inRange(hsv, np.array(hsv_min), np.array(hsv_max)), cv2.MORPH_OPEN, _KERNEL_3X3)
     n, labels, stats, centroids_cc = cv2.connectedComponentsWithStats(mask)
     if n < 2:
         return {"found": False}
@@ -122,7 +154,7 @@ def band_for(cal: dict, arm: str, yaw_deg: float):
     return None
 
 
-def judge(obs: dict, band: dict, params=None, total_mm: float = 0.0) -> dict:
+def judge(obs: dict, band: dict, params=None, total_mm: float = 0.0, *, allow_size_change: bool = False) -> dict:
     """pass (within tolerance), correct (dx, dy mm to add to the pick), or refuse (with why)."""
     g = lambda name: prm.get(params, f"wrist.{name}")  # noqa: E731
     ref = band["ref"]
@@ -133,11 +165,13 @@ def judge(obs: dict, band: dict, params=None, total_mm: float = 0.0) -> dict:
         why = "cut by the frame edge"
     elif obs["blobs"] > 1:
         why = f"{obs['blobs']} blobs: another object or a split view"
-    elif not g("area_lo") <= obs["area"] / ref["area"] <= g("area_hi"):
+    elif allow_size_change and obs["area"] < prm.get(params, "objects.min_px", 150):
+        why = f"area {obs['area']} px too small"
+    elif not allow_size_change and not g("area_lo") <= obs["area"] / ref["area"] <= g("area_hi"):
         why = f"area {obs['area'] / ref['area']:.2f} of the reference"
     elif obs["fill"] < g("fill_min"):
         why = f"fill {obs['fill']:.2f}: partly hidden"
-    elif min(abs(obs["axis_deg"] - ref["axis_deg"]) % 180, 180 - abs(obs["axis_deg"] - ref["axis_deg"]) % 180) > g("axis_tol_deg"):
+    elif not allow_size_change and min(abs(obs["axis_deg"] - ref["axis_deg"]) % 180, 180 - abs(obs["axis_deg"] - ref["axis_deg"]) % 180) > g("axis_tol_deg"):
         why = f"axis {obs['axis_deg']:.0f} vs {ref['axis_deg']:.0f} deg"
     if why:
         return {"verdict": "refuse", "why": why}
@@ -153,23 +187,24 @@ def judge(obs: dict, band: dict, params=None, total_mm: float = 0.0) -> dict:
     return {"verdict": "correct", **out}
 
 
-def median_view(cell, camera: str, hsv, params, frames: int = 3, near=None) -> dict:
+def median_view(cell, camera: str, hsv, params, frames: int = 3, near=None, *, mode: str = "hsv", surface_lab=None) -> dict:
     """Three (or reach.samples) frames; any frame without the container makes the view not found (a hand or a shadow passing)."""
     n_frames = max(int(frames), int(prm.get(params, "reach.samples", 1)))
-    seen = [observe(cell.frame(camera), hsv[0], hsv[1], params, near) for _ in range(n_frames)]
+    h_lo, h_hi = (hsv[0], hsv[1]) if hsv is not None else (None, None)
+    seen = [observe(cell.frame(camera), h_lo, h_hi, params, near, mode=mode, surface_lab=surface_lab) for _ in range(n_frames)]
     if not all(s.get("found") for s in seen):
         return {"found": False}
     med = {k: float(np.median([s[k] for s in seen])) for k in ("cx", "cy", "area", "axis_deg", "fill")}
     return {"found": True, **med, "blobs": max(s["blobs"] for s in seen), "cut": any(s["cut"] for s in seen)}
 
 
-def align(cell, camera: str, band: dict, hsv, replan, params=None, emit=None) -> dict:
+def align(cell, camera: str, band: dict, hsv, replan, params=None, emit=None, *, mode: str = "hsv", surface_lab=None, allow_size_change: bool = False) -> dict:
     """Up to wrist.max_iter corrections at the hover; each re-plans the pick from the corrected xy, loads it and goes
     above it again. Returns {verdict, total_mm, dx_mm, dy_mm, iterations}; refuse means do not descend."""
     total, dx, dy, rows = 0.0, 0.0, 0.0, []
     for i in range(int(prm.get(params, "wrist.max_iter")) + 1):
-        obs = median_view(cell, camera, hsv, params, near=np.array([band["ref"]["u"], band["ref"]["v"]]))
-        verdict = judge(obs, band, params, total)
+        obs = median_view(cell, camera, hsv, params, near=np.array([band["ref"]["u"], band["ref"]["v"]]), mode=mode, surface_lab=surface_lab)
+        verdict = judge(obs, band, params, total, allow_size_change=allow_size_change)
         rows.append({"iteration": i, "view": obs, **verdict})
         if emit:
             emit("wrist_align", {"iteration": i, "view": obs, "correction_so_far_mm": [round(dx, 1), round(dy, 1)]},
@@ -217,6 +252,13 @@ def hook(config: dict, cell, target: dict, write_library, emit=None):
     work = Path(config["work_dir"]).expanduser()
     camera = (config.get("arms", {}).get(config.get("arm_id", "arm_s"), {}) or {}).get("wrist_camera", spec.get("camera", "wrist"))
 
+    obj = target.get("object") or {}
+    is_generic = bool(obj.get("generic_rigid") or obj.get("object") == "generic_rigid")
+    mode = spec.get("mode") or ("foreground" if is_generic or spec.get("hsv_min") is None else "hsv")
+    hsv = None if mode == "foreground" else (spec["hsv_min"], spec["hsv_max"])
+    allow_size_change = bool(spec.get("allow_size_change", is_generic))
+    surface_lab = spec.get("surface_lab")
+
     def run():
         base_pick = dict(target["pick"])
 
@@ -225,6 +267,6 @@ def hook(config: dict, cell, target: dict, write_library, emit=None):
             target["pick"] = pick
             return write_library(config, pick, target["place"], work / "wrist-replan.json")
 
-        return align(cell, camera, band, (spec["hsv_min"], spec["hsv_max"]), replan, params, emit)
+        return align(cell, camera, band, hsv, replan, params, emit, mode=mode, surface_lab=surface_lab, allow_size_change=allow_size_change)
 
     return run

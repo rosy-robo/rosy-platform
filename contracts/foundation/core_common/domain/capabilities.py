@@ -247,7 +247,8 @@ def runtime_truth(config: Mapping[str, Any], state: Any, readiness: Any = None) 
             reasons[flag] = drive_reason or DRIVE_ABSENT_REASON
         elif flag in _NAVIGATION_FLAGS and navigation == "absent":
             reasons[flag] = NAVIGATION_ABSENT_REASON
-        elif hold_reason:
+        elif hold_reason and not (flag == "teleop" and hasattr(readiness, "is_manual_ready")
+                                  and readiness.is_manual_ready()):
             reasons[flag] = hold_reason
     return RuntimeTruth(mode=mode, hardware=hardware, evidence=evidence,
                         drive=drive, navigation=navigation, reasons=reasons)

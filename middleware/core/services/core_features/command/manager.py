@@ -117,8 +117,16 @@ class CommandManager:
         from core_features.command._execution_fence import install
         return install(self, ledger, _native_domains=_native_domains)
 
-    def _motion_ready(self) -> bool:
-        return self._readiness is None or self._readiness.is_ready()
+    @property
+    def is_manual_mode(self) -> bool:
+        return self._modes.mode is Mode.MANUAL
+
+    def _motion_ready(self, *, manual: bool = False) -> bool:
+        if self._readiness is None:
+            return True
+        if manual and hasattr(self._readiness, "is_manual_ready"):
+            return self._readiness.is_manual_ready()
+        return self._readiness.is_ready()
 
     def _reject(self, source: str, reason: str) -> None:
         if self._events is not None:
@@ -163,7 +171,7 @@ class CommandManager:
         if self._safety.estop or self._modes.is_emergency:
             self._reject(source, "e-stop active")
             return False, "EMERGENCY_ACTIVE", None
-        if not self._motion_ready():
+        if not self._motion_ready(manual=True):
             self.clear_manual()
             self._reject(source, "navigation readiness HOLD")
             return False, "HARDWARE_NOT_READY", None
@@ -472,7 +480,6 @@ class CommandManager:
             self._modes.transition(Mode.EMERGENCY)
             return ZERO
         if candidate is not None and candidate.speed_authority is not None:
-            output = candidate.speed_authority.apply(*output, time.monotonic())
             result = RoadSpeedTwist(*output, candidate.speed_authority)
         else:
             result = Twist(*output)
@@ -527,7 +534,7 @@ class CommandManager:
             self._unguarded_noted = False
             self._unguarded_mode = self._modes.mode
         stopped = self._safety.estop or self._modes.is_emergency
-        ready = self._motion_ready()
+        ready = self._motion_ready(manual=(self._modes.mode is Mode.MANUAL))
         leaving_manual = stopped or not ready or self._modes.mode is not Mode.MANUAL
         if leaving_manual and self._manual_twist is not None:
             self._drop_manual_session(mode_left=self._modes.mode is not Mode.MANUAL)

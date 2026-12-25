@@ -73,8 +73,46 @@ def _dry_run_shift_check(cell, config, out):
     return None
 
 
+def drift_gate_preflight(cell, config, out) -> str | None:
+    """Fail-closed camera drift gate when drift_reference_frames are configured."""
+    refs = config.get("drift_reference_frames")
+    if refs is None:
+        return None
+    if not isinstance(refs, dict) or not refs:
+        return "calibration_invalid: invalid or empty drift_reference_frames"
+    import cv2
+    import cell_camera_drift_gate
+    import cell_camera_sources
+
+    loaded = {}
+    for cam, val in refs.items():
+        if isinstance(val, np.ndarray):
+            loaded[cam] = val
+        else:
+            try:
+                loaded[cam] = cell_camera_sources.capture_frame(val, role=cam, source_id=cam)["bgr"]
+            except (cell_camera_sources.CameraSourceError, OSError, ValueError, TypeError):
+                return f"calibration_invalid: drift reference {cam} unreadable"
+    try:
+        gate = cell_camera_drift_gate.gate_bundle(
+            loaded,
+            cell,
+            limits_px=config.get("drift_limits_px"),
+            rois=config.get("drift_rois"),
+            monitor_config=config,
+        )
+    except (OSError, ValueError, TypeError, AttributeError, RuntimeError, cv2.error) as exc:
+        return f"calibration_invalid: camera drift check failed: {exc}"
+    out["camera_drift_gate"] = gate
+    if not gate["allow_motion"]:
+        return f"calibration_invalid: camera drift blocked {gate['blocked_cameras']}"
+    return None
+
+
 def map_pose_preflight(cell, config, calibration, calibration_path: Path, work: Path, dry_run, out):
     """Hold hardware before planning if the live top JPEG disagrees with the map reference."""
+    if (drift_error := drift_gate_preflight(cell, config, out)):
+        return drift_error
     if dry_run:
         return _dry_run_shift_check(cell, config, out)
     state = cell.act("state")

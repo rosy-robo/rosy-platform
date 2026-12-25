@@ -37,7 +37,7 @@ SCENARIOS = {
 def _select_task(page, panel_id):
     """Select through the shipped navigation at either responsive tier."""
     page.locator('.ui-task-chooser[aria-busy="false"]').wait_for()
-    page.wait_for_function("() => [...document.styleSheets].some(sheet => sheet.href?.endsWith('/common/task-chooser.css'))")
+    page.wait_for_function("() => [...document.styleSheets].some(sheet => sheet.href?.endsWith('/common/task-chooser.css') || sheet.href?.endsWith('/common/rosy-ds/rosy-ui.css'))")
     page.locator(f'[role="tab"][aria-controls="procedure-{panel_id}"]').click()
     page.locator(f'[id="procedure-{panel_id}"]:not([hidden])').wait_for()
 

@@ -82,6 +82,8 @@ def _run_auto_core(
         config, calibration, roi, free_error = cell_free_source.prepare(cell, config, calibration, anchor, roi, catalog, out)
         if free_error:
             return {**out, "result": free_error}
+        if ad_hoc := config.get("_ad_hoc_catalog_entry"):
+            catalog = [*catalog, ad_hoc]
     dest_site, place_xy = parse_dest(config, source, dest)
     config, carry, carry_shadow = cell_carry_choices.apply(config, choices, dest, dest_site, log, source)  # sim-ranked carry offer, learns from this try
     droi = config["sites"][dest_site].get("auto_roi") or (

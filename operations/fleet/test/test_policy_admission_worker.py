@@ -88,6 +88,7 @@ class TestPolicyAdmissionWorkerTick:
         worker, _, audit = _worker(tmp_path, missions=missions,
                                    proposals=FakeProposals(_proposal()))
         assert worker.tick() == 1
+        assert worker.last_admitted == 1
         assert missions.admits == [{"mission_id": "m-1",
                                     "actor_id": "fleet-policy-admission",
                                     "expected_generation": 3,
@@ -117,6 +118,7 @@ class TestPolicyAdmissionWorkerTick:
                                    proposals=FakeProposals(
                                        _proposal(resources=(("workcell", "wc"),))))
         assert worker.tick() == 1
+        assert worker.last_admitted == 0
         assert audit.latest()[0]["reason"] == "ROBOT_UNBOUND"
 
     def test_admit_refusal_is_recorded_not_raised(self, tmp_path):
@@ -152,3 +154,28 @@ class TestPolicyAdmissionWorkerTick:
                                    proposals=FakeProposals(_proposal()))
         assert worker.tick() == 0
         assert audit.latest() == []
+
+    def test_loop_fast_drains_when_admitted(self, monkeypatch):
+        import asyncio
+        import pytest
+        from fleet.server.missions import policy_admission_worker as mod
+
+        assert mod.PERIOD_S == 1.0
+        ticks, sleeps = iter([(2, 2), (2, 0), (0, 0)]), []
+
+        class FakeWorker:
+            last_admitted = 0
+
+            def tick(self):
+                decisions, self.last_admitted = next(ticks)
+                return decisions
+
+        async def fake_sleep(s):
+            sleeps.append(s)
+            if len(sleeps) >= 3:
+                raise asyncio.CancelledError
+
+        monkeypatch.setattr(mod.asyncio, "sleep", fake_sleep)
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(mod.policy_admission_loop(FakeWorker(), SilentLog()))
+        assert sleeps == [0.25, 1.0, 1.0]

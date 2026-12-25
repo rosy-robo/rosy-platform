@@ -4,7 +4,7 @@ import copy
 import pytest
 
 import test_omx_cell_auto_pick as tpa
-from test_omx_cell_auto_pick import CAMERA, CATALOG, CONFIG, ROI, Cell, auto, biased_map, cal, cell_choices, np, tray_pixel  # noqa: F401  autouse profile fixture
+from test_omx_cell_auto_pick import CAMERA, CATALOG, CONFIG, ROI, Cell, auto, biased_map, cal, cell_choices, cv2, np, tray_pixel  # noqa: F401  autouse profile fixture
 import cell_free_source as cfs
 import cell_pivot
 from cell_calibrate import learn_bias
@@ -22,7 +22,21 @@ def clipped_config(tmp_path):
     return config
 
 
-def depth(monkeypatch, cell, top_mm=30.0, per_frame=None, cam_off_mm=0.0, frames=7):
+def wall_heights(cell, top_mm):
+    """Heights a D435 returns over drawn boxes: the top face at top_mm, each side-face pixel at the height of the wall point it shows
+    (the drawn silhouette sweeps outward with height; the highest level wins)."""
+    g, c = np.zeros((480, 640)), np.array(CAMERA["center_px"], float)
+    for o in cell.objects:
+        top = np.array([tpa.tray_pixel(*p) for p in tpa.corners(o)])
+        base = c + (top - c) * (tpa.H_CAM - 0.03) / tpa.H_CAM
+        for z in np.arange(0.0, top_mm + 0.01, 0.5):
+            m = np.zeros((480, 640), np.uint8)
+            cv2.fillPoly(m, [np.rint(c + (base - c) * tpa.H_CAM / (tpa.H_CAM - z / 1000)).astype(np.int32)], 1)
+            g[m.astype(bool)] = z
+    return g
+
+
+def depth(monkeypatch, cell, top_mm=30.0, per_frame=None, cam_off_mm=0.0, frames=7, walls=False):
     """Heights as the D435 would give them: 0 on the plate's surface, top_mm over the container's pixels."""
     img = cell.frame("top")
     box = (img == (60, 160, 60)).all(axis=2)
@@ -30,8 +44,9 @@ def depth(monkeypatch, cell, top_mm=30.0, per_frame=None, cam_off_mm=0.0, frames
     monkeypatch.setattr(cfs, "_depth_frames", lambda config, n: (np.zeros((frames, 480, 640), np.uint16), {}))
 
     def heights(frame, colour, cam):
-        h = np.zeros((480, 640))
-        h[box] = per_frame[next(seen) % len(per_frame)] if per_frame else top_mm
+        h = wall_heights(cell, top_mm) if walls else np.zeros((480, 640))
+        if not walls:
+            h[box] = per_frame[next(seen) % len(per_frame)] if per_frame else top_mm
         return h, np.eye(3), [], (HEIGHT_M - SURFACE_Z) * 1000.0 + cam_off_mm
 
     monkeypatch.setattr(cfs, "_frame_heights", heights)
@@ -68,6 +83,51 @@ def test_free_source_finds_the_box_outside_the_polygon_and_plans_at_the_measured
     assert result["result"] == "planned"
     assert result["attempts"][0]["plan"]["pick"]["z"] == pytest.approx(0.035, abs=1.5e-3)
     assert result["free_source"]["top_above_anchor_mm"] == pytest.approx(5.0, abs=0.1)
+
+
+def test_free_source_box_also_gets_a_depth_object_model_that_agrees(tmp_path, monkeypatch):
+    cell = Cell([CONT])
+    depth(monkeypatch, cell, top_mm=30.0, walls=True)  # side faces at their own heights, as depth sees them
+    free = run(tmp_path, cell, clipped_config(tmp_path), "free:plate", z_view=0.075)["free_source"]  # the map's fitted height: side faces are parallax-corrected
+    m = free["object_model"]
+    assert m["issues"] == [] and m["shape"] == "box" and m["catalog_match"] == "container-2"
+    assert m["obb"]["size_mm"][:2] == pytest.approx(free["size_mm"], abs=4.0)
+    assert m["obb"]["center_mm"][:2] == pytest.approx(free["centre_mm"], abs=4.0)
+    assert (m["obb"]["yaw_deg"] - free["long_axis_deg"] + 90) % 180 - 90 == pytest.approx(0, abs=3.0)
+    assert m["top_z_mm"] == pytest.approx(free["top_z_m"] * 1000, abs=1.0)
+
+
+def _model_variants(monkeypatch):
+    refused = {"issues": ["too_many_holes"], "catalog_match": None}
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+
+    return {"issues": lambda *a, **k: dict(refused), "raises": boom}
+
+
+@pytest.mark.parametrize("variant,reason", [("issues", "too_many_holes"), ("raises", "model_error: RuntimeError")])
+def test_object_model_trouble_refuses_generic_rigid_but_not_the_catalogue_path(tmp_path, monkeypatch, variant, reason):
+    fake = _model_variants(monkeypatch)[variant]
+    path = biased_map(tmp_path)
+    data = cal.load(path)
+    data["sites"]["plate"] = data["sites"]["pinky"]
+    # generic rigid (off catalogue, opt-in): refused with the model's issues
+    off = Cell([{"x": 0.072, "y": 0.120, "long": 30.0, "length": 44, "width": 19}])
+    depth(monkeypatch, off, top_mm=28.0)
+    monkeypatch.setattr(cfs.cell_object_model, "object_model", fake)
+    cfg = clipped_config(tmp_path)
+    cfg["allow_generic_rigid"] = True
+    out = {}
+    _, _, _, err = cfs.prepare(off, cfg, data, "plate", ROI, CATALOG, out)
+    assert err.startswith("refused: free source: object model:") and reason in err
+    # catalogue box: proceeds, the issues only ride along in the free_source numbers
+    box = Cell([CONT])
+    depth(monkeypatch, box, top_mm=30.0)
+    out = {}
+    _, _, _, err = cfs.prepare(box, clipped_config(tmp_path), data, "plate", ROI, CATALOG, out)
+    assert err is None and out["free_source"]["object"] == "container-2"
+    assert reason in out["free_source"]["object_model"]["issues"][0]
 
 
 def test_free_source_refuses_without_depth_and_never_guesses_z(tmp_path, monkeypatch):
@@ -308,3 +368,84 @@ def test_free_source_needs_the_arms_own_depth_camera(tmp_path, monkeypatch):
     assert real(config, 3) == (None, "no depth camera for this arm")
     config["cameras"]["top"]["url"] = "http://127.0.0.1:8767/frame/top.jpg"  # arm_a / arm_b
     assert cfs.top_has_depth(config)
+
+
+def test_free_source_generic_rigid_off_catalog_opt_in_and_bounds(tmp_path, monkeypatch):
+    off_box = {"x": 0.072, "y": 0.120, "long": 30.0, "length": 44, "width": 19}
+    cell = Cell([off_box])
+    depth(monkeypatch, cell, top_mm=28.0)
+    path = biased_map(tmp_path)
+    data = cal.load(path)
+    data["sites"]["plate"] = data["sites"]["pinky"]
+
+    # Refused by default when allow_generic_rigid is missing or False
+    for flag in (None, False):
+        cfg_in = clipped_config(tmp_path)
+        if flag is not None:
+            cfg_in["allow_generic_rigid"] = flag
+        out = {}
+        _, _, _, err = cfs.prepare(cell, cfg_in, data, "plate", ROI, CATALOG, out)
+        assert err and err.startswith("refused: free source: no catalogue match")
+        assert "ad_hoc_object" not in out["free_source"]
+
+    # Accepted with ad_hoc_object + _ad_hoc_catalog_entry when allow_generic_rigid=True
+    cfg_in = clipped_config(tmp_path)
+    cfg_in["allow_generic_rigid"] = True
+    out = {}
+    cfg_out, _, _, err = cfs.prepare(cell, cfg_in, data, "plate", ROI, CATALOG, out)
+    assert err is None
+    entry = cfg_out["_ad_hoc_catalog_entry"]
+    ad_hoc = out["free_source"]["ad_hoc_object"]
+    assert entry["id"] == "generic_rigid" and ad_hoc["id"] == "generic_rigid"
+    assert entry["top_height_mm"] == pytest.approx(28.0, abs=0.2)
+    assert ad_hoc["height_mm"] == pytest.approx(28.0, abs=0.2)
+    assert ad_hoc["size_mm"][0] == pytest.approx(44.0, abs=3.0)
+    assert ad_hoc["size_mm"][1] == pytest.approx(19.0, abs=3.0)
+    assert ad_hoc["grasp"] == {"close_across": "short_side", "jaw_axis_deg_from_long": 90}
+    assert cfg_out["sites"]["free:plate"]["free_object"] == "generic_rigid"
+
+    # Refused when box width > 48 mm even with allow_generic_rigid=True
+    wide_cell = Cell([{"x": 0.025, "y": 0.120, "long": 0.0, "length": 62, "width": 56}])
+    depth(monkeypatch, wide_cell, top_mm=28.0)
+    out_wide = {}
+    cfg_wide, _, _, err_wide = cfs.prepare(wide_cell, cfg_in, data, "plate", ROI, CATALOG, out_wide)
+    assert err_wide and err_wide.startswith("refused: free source: generic_rigid rejected:")
+    assert "_ad_hoc_catalog_entry" not in cfg_wide and "ad_hoc_object" not in out_wide["free_source"]
+
+
+def test_run_auto_free_source_generic_rigid_plans_end_to_end(tmp_path, monkeypatch):
+    off_box = {"x": 0.072, "y": 0.120, "long": 30.0, "length": 44, "width": 19}
+    cell = Cell([off_box])
+    depth(monkeypatch, cell, top_mm=28.0)
+    cfg = clipped_config(tmp_path)
+    cfg["allow_generic_rigid"] = True
+    result = run(tmp_path, cell, cfg, "free:plate")
+    assert result["result"] == "planned"
+    assert result["free_source"]["object"] == "generic_rigid"
+
+
+def test_run_auto_drift_reference_frames_holds_when_camera_shifted(tmp_path, monkeypatch):
+    cell = Cell([CONT])
+    rng = np.random.default_rng(7)
+    live_bgr = rng.integers(0, 256, (480, 640, 3), dtype=np.uint8)
+    ref_bgr = np.roll(live_bgr, 10, axis=1)
+    monkeypatch.setattr(cell, "frame", lambda cam: live_bgr)
+    cfg = clipped_config(tmp_path)
+    cfg["drift_reference_frames"] = {"top": ref_bgr}
+    result = run(tmp_path, cell, cfg, "free:plate")
+    assert "calibration_invalid" in result["result"]
+    assert result["camera_drift_gate"]["allow_motion"] is False
+
+    # Empty drift_reference_frames, unreadable spec, and live .frame() OSError must all fail closed
+    for bad_refs in ({}, {"top": {"path": 123}}):
+        cfg_bad = clipped_config(tmp_path)
+        cfg_bad["drift_reference_frames"] = bad_refs
+        res_bad = run(tmp_path, cell, cfg_bad, "free:plate")
+        assert "calibration_invalid" in res_bad["result"]
+
+    def raise_os(_cam):
+        raise OSError("camera disconnected")
+
+    monkeypatch.setattr(cell, "frame", raise_os)
+    res_err = run(tmp_path, cell, cfg, "free:plate")
+    assert "calibration_invalid" in res_err["result"]

@@ -110,8 +110,9 @@ CI_FULL_MATRIX = (
         "middleware/core/events/test", "middleware/core/services/test",
         "shared/web/test", "contracts/foundation/test",
         "middleware/devices/pinky/profile/test", "middleware/devices/omx/profile/test"]], "ros": "none"},
-    # Never ran in CI before D-436 (D-191 follow-up); reports until its first green run.
-    {"name": "sensing", "invocations": [["middleware/perception/test"]], "ros": "none", "gating": False},
+    # Gating since 2026-12-04: green in the weekly full run (46325819793: 1,245 and 1,269 passed, 0 failed);
+    # the lab PCs are off, so a non-gating root would leave its PRs without any evidence.
+    {"name": "sensing", "invocations": [["middleware/perception/test"]], "ros": "none"},
     {"name": "fleet", "invocations": [["operations/fleet/test"]], "ros": "none"},
     {"name": "app-fleet", "invocations": [["applications/fleet/test"]], "ros": "none"},
     {"name": "monitoring-browser", "invocations": [["test/test_monitoring_browser.py"]], "ros": "none"},
