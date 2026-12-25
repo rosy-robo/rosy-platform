@@ -262,11 +262,9 @@ class ArmCommandOwner:
                 self._enter_hold("owner_clock_jumped_back")
                 return self._decision(False, "owner_clock_jumped_back", command_id)
             if not self._fresh_joint_state(now):
-                self._enter_hold("joint_state_stale")
                 return self._decision(False, "joint_state_stale", command_id)
             wall_reason = self._wall_stale_reason()
             if wall_reason is not None:
-                self._enter_hold(wall_reason)
                 return self._decision(False, wall_reason, command_id)
             if command.workcell_id != self.config.workcell_id:
                 return self._decision(False, "workcell_mismatch", command_id)

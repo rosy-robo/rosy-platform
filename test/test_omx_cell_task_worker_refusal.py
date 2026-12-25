@@ -47,6 +47,39 @@ def test_background_safety_listing_retries_only_missing_replies(tmp_path, monkey
     assert read == replies
 
 
+@pytest.mark.parametrize(("replies", "expected_status", "expected_sleeps"), [
+    (["timeout", "ok"], ctw.SAFETY_OK, [0.2]),
+    (["timeout", "timeout"], ctw.SAFETY_FEED_UNAVAILABLE, [0.2]),
+    (["estop"], ctw.SAFETY_EXPLICIT_STOP, []),
+    (["human"], ctw.SAFETY_EXPLICIT_STOP, []),
+])
+def test_active_safety_status_retries_once_on_timeout_and_stops_immediately_on_explicit_stop(
+    monkeypatch, replies, expected_status, expected_sleeps,
+):
+    assert ctw._ACTIVE_SAFETY_RETRY_S == 0.2
+    assert 2 * ctw._SAFETY_LISTING_TIMEOUT_S + ctw._ACTIVE_SAFETY_RETRY_S <= 1.5
+    reads, sleeps = [], []
+
+    def request(method, path, body):
+        assert method == "GET"
+        reply = replies[len(reads)]
+        reads.append(reply)
+        if reply == "timeout":
+            raise TimeoutError("Fleet listing deadline")
+        return {
+            "tasks": [],
+            "human_safety": {"active_estop": reply == "estop", "human_detected": {"cell_s": reply == "human"}},
+            "cells": {"cell_s": {"phase": "ARM_IN_BED_ZONE", "active_task_id": "t-1"}},
+        }
+
+    monkeypatch.setattr(ctw.time, "sleep", sleeps.append)
+    status, listing = ctw._bounded_safety_status(request, cell_id="cell_s", task_id="t-1")
+    assert status == expected_status
+    assert (listing is not None) == (expected_status == ctw.SAFETY_OK)
+    assert reads == replies
+    assert sleeps == expected_sleeps
+
+
 def _run(tmp_path: Path, handoff: dict, tier: int = 1):
     hw_calls: list[dict] = []
     posted: list[dict] = []
