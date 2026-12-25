@@ -29,6 +29,7 @@ REISSUE_DELAYS_S = (10.0, 20.0, 40.0)
 MAX_REISSUES = len(REISSUE_DELAYS_S)
 TOTAL_S = 600.0             # from the chain's first end; past it the original reason stands
 POLL_S = 1.0
+READY_RETRY_S = 2.0
 READY_READS = 2             # consecutive good reads, one per poll
 _RUNNING = ("NAVIGATING", "PLANNING")
 _SETTLED_NAV = ("IDLE", "ARRIVED", "CANCELED", "FAILED")
@@ -174,9 +175,9 @@ class TripReissue:
         if why is None and bo is not None:   # D-1087: Fleet's own back-off conditions, then the look again
             check = back.refusal if bo["phase"] == "pending" else back.looked_again
             why = await check(self.runner, live, item["robot_id"], item["state"])
-        if why is not None:   # wait one more interval; TOTAL_S still bounds the chain
+        if why is not None:   # already past REISSUE_DELAYS_S; poll briefly until ready or TOTAL_S
             item["reads"] = 0
-            record.update(waiting_for=why, checked_at=now, next_at=now + REISSUE_DELAYS_S[record["attempt"] - 1])
+            record.update(waiting_for=why, checked_at=now, next_at=now + READY_RETRY_S)
             self._write(item["live"], record)
             return
         record.pop("waiting_for", None)

@@ -80,7 +80,7 @@ class FleetConsole(TripAware, TrafficArbitration, FormationControl):
         relay_factory=None,
         signal_console=None,
         event_store=None,
-        hub_state_max_age_s: float = 3.0, goal_lease_ttl_s: float = 0.0,
+        hub_state_max_age_s: float = 1.5, goal_lease_ttl_s: float = 0.0,
     ) -> None:
         if len(endpoints) != len(clients):
             raise ValueError("endpoints and clients must line up one for one")

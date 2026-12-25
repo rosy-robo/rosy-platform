@@ -249,11 +249,34 @@ def test_observe_falls_back_to_rest_when_the_hub_heartbeat_is_stale():
     row.online = True
     row.snapshot = StateSnapshot(robot_id="rosy_01", seq=7, mode="IDLE")
     row.last_heartbeat_monotonic = clock()
-    clock.advance(30.0)                              # _hub_state_max_age_s(3s) 초과
+    clock.advance(30.0)                              # _hub_state_max_age_s(1.5s) 초과
 
     run(console._observe())
 
     assert ("state",) in idle_stale.calls
+
+
+def test_observe_refreshes_idle_peer_before_stale_pose_limit():
+    """B-1: idle peer hub cache expires at 1.5 s, before STALE_POSE_S (2.0 s)."""
+    from core_common.protocol.evidence import STALE_POSE_S
+    from core_common.protocol.schemas import StateSnapshot
+
+    peer = FakeRobot("rosy_01")
+    clock = FakeClock()
+    console = _console(peer, clock=clock)
+    row = console.hub.registry.record("rosy_01")
+    row.online = True
+    row.snapshot = StateSnapshot(robot_id="rosy_01", seq=7, mode="IDLE")
+    row.last_heartbeat_monotonic = clock()
+
+    clock.advance(1.4)
+    run(console._observe())
+    assert peer.calls == []
+
+    clock.advance(0.2)                               # age 1.6 s (< STALE_POSE_S = 2.0 s)
+    assert 1.5 <= clock() - row.last_heartbeat_monotonic < STALE_POSE_S
+    run(console._observe())
+    assert ("state",) in peer.calls
 
 
 
