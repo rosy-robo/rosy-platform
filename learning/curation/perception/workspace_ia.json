@@ -1,0 +1,93 @@
+{
+  "schema": "rosy.learning.workspace-ia/1",
+  "consolidations": {
+    "accounts.html": "/accounts"
+  },
+  "workspaces": [
+    {
+      "id": "W1",
+      "label": "Home/Overview",
+      "primary_route": "/learning",
+      "rail_group": "home",
+      "pages": ["learning.html"],
+      "legacy_aliases": {
+        "learning.html": "/learning"
+      }
+    },
+    {
+      "id": "W2",
+      "label": "Catalog & Capture",
+      "primary_route": "/catalog",
+      "rail_group": "catalog",
+      "pages": ["catalog.html", "camera.html", "workspaces.html", "record.html", "imitate.html"],
+      "legacy_aliases": {
+        "catalog.html": "/catalog",
+        "camera.html": "/learning/camera",
+        "workspaces.html": "/learning/workspaces",
+        "record.html": "/learning/record",
+        "imitate.html": "/learning/imitate"
+      }
+    },
+    {
+      "id": "W3",
+      "label": "Labeling & Review",
+      "primary_route": "/",
+      "rail_group": "review",
+      "pages": ["index.html", "pixels.html", "classes.html", "incidents.html"],
+      "legacy_aliases": {
+        "index.html": "/",
+        "pixels.html": "/pixels",
+        "classes.html": "/classes",
+        "incidents.html": "/incidents"
+      }
+    },
+    {
+      "id": "W4",
+      "label": "OMX & VLM Inspection",
+      "primary_route": "/learning/omx",
+      "rail_group": "review",
+      "pages": ["omx.html", "vlm.html"],
+      "legacy_aliases": {
+        "omx.html": "/learning/omx",
+        "vlm.html": "/learning/vlm"
+      }
+    },
+    {
+      "id": "W5",
+      "label": "Sim & Training Ladder",
+      "primary_route": "/learning/tasks",
+      "rail_group": "tasks",
+      "pages": ["workflow.html", "tasks.html", "sim.html", "ladder.html", "canonical.html", "world-experiments.html"],
+      "legacy_aliases": {
+        "workflow.html": "/learning/tasks",
+        "tasks.html": "/learning/tasks/manage",
+        "sim.html": "/learning/sim",
+        "ladder.html": "/learning/ladder",
+        "canonical.html": "/learning/canonical",
+        "world-experiments.html": "/learning/world"
+      }
+    },
+    {
+      "id": "W6",
+      "label": "Evaluation & Gates",
+      "primary_route": "/learning/evaluate",
+      "rail_group": "evaluate",
+      "pages": ["evaluate.html"],
+      "legacy_aliases": {
+        "evaluate.html": "/learning/evaluate"
+      }
+    },
+    {
+      "id": "W7",
+      "label": "Account & Settings",
+      "primary_route": "/accounts",
+      "rail_group": "account",
+      "consolidation_target": "/accounts",
+      "consolidation_note": "topbar data-learning-account-entry on /learning",
+      "pages": ["accounts.html"],
+      "legacy_aliases": {
+        "accounts.html": "/accounts"
+      }
+    }
+  ]
+}
